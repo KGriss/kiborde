@@ -148,7 +148,8 @@ class KibordeImeService : InputMethodService(),
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         lifecycleScope.launch {
-            prefs.changes.collect { (counter, _) ->
+            prefs.changes.collect { (counter, key) ->
+                if (key == Prefs.K.USER_DICT_VERSION) engine.reloadUserFiles()
                 if (counter > 0) {
                     reloadSettings()
                     applySettingsToViews()
@@ -266,7 +267,8 @@ class KibordeImeService : InputMethodService(),
                 nextWordPrediction = prefs.nextWordPrediction,
                 emojiSuggestions = prefs.emojiSuggestions,
                 learning = prefs.learnWords && !prefs.incognito,
-                languages = prefs.languages.split(',').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf(language) },
+                // The current layout's language is the primary one (highest prior in the engine).
+                languages = (listOf(language) + prefs.languages.split(',').map { it.trim() }.filter { it.isNotEmpty() }).distinct(),
             ),
         )
         feedback.reload()
