@@ -1,15 +1,18 @@
 package dev.kiborde.engine.gesture
 
 /**
- * The entries of a [GestureVocabulary] laid out for one keyboard: each entry is the key sequence
- * of a word's ideal path (with its length), and entries are bucketed by (first key, last key) so
- * that a trace only looks at the words that start and end near its own end points.
+ * The entries of a [GestureVocabulary] laid out for one keyboard layout: each entry is the key
+ * sequence of a word's ideal path, and entries are bucketed by (first key, last key) so that a
+ * trace only looks at the words that start and end near its own end points.
+ *
+ * Only key indices are stored (no coordinates), so an index stays valid for every geometry with
+ * the same [GestureKeyboard.signature] (rotation, resize, number row...).
  *
  * A form containing an apostrophe yields two entries when the layout has an apostrophe key: the
  * path through that key and the path that skips it ("j'ai": j ' a i, or j a i).
  */
 internal class GestureIndex private constructor(
-    val keyboard: GestureKeyboard,
+    val keyCount: Int,
     val vocabulary: GestureVocabulary,
     /** CSR offsets by bucket `first * keyCount + last` (size keyCount² + 1). */
     val bucketStart: IntArray,
@@ -17,13 +20,11 @@ internal class GestureIndex private constructor(
     val entry: IntArray,
     val seqStart: IntArray,
     val seqLen: ByteArray,
-    /** Length of the ideal path (normalised units). */
-    val idealLength: FloatArray,
     val seq: ByteArray,
 ) {
     val size: Int get() = entry.size
 
-    fun bucket(first: Int, last: Int): Int = first * keyboard.keyCount + last
+    fun bucket(first: Int, last: Int): Int = first * keyCount + last
 
     companion object {
         fun build(keyboard: GestureKeyboard, vocabulary: GestureVocabulary): GestureIndex {
@@ -58,15 +59,13 @@ internal class GestureIndex private constructor(
             val outEntry = IntArray(count)
             val outStart = IntArray(count)
             val outLen = ByteArray(count)
-            val outLength = FloatArray(count)
             for (i in 0 until count) {
                 val s = starts[i]
                 val b = seqPool[s] * kc + seqPool[s + lens[i] - 1]
                 val k = fill[b]++
                 outEntry[k] = entries[i]; outStart[k] = s; outLen[k] = lens[i]
-                outLength[k] = keyboard.pathLength(seqPool, s, lens[i].toInt())
             }
-            return GestureIndex(keyboard, vocabulary, bucketStart, outEntry, outStart, outLen, outLength, seqPool.copyOf(pool))
+            return GestureIndex(kc, vocabulary, bucketStart, outEntry, outStart, outLen, seqPool.copyOf(pool))
         }
     }
 }

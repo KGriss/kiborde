@@ -1,0 +1,37 @@
+package dev.kiborde.engine.gesture
+
+import dev.kiborde.engine.testutil.MiniCorpus
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertTrue
+
+/**
+ * Gesture quality / latency regression test on the real French dictionary (skipped when it has
+ * not been generated). By default a quick subset runs (a few seconds); set
+ * `KIBORDE_GESTURE_BENCH=full` for the full benchmark (report in `engine/build/gesture-benchmark.txt`).
+ */
+class GestureBenchmarkTest {
+
+    @Test
+    fun benchmark() {
+        val dict = MiniCorpus.realFrench() ?: return
+        val data = File(System.getenv("KIBORDE_DATA") ?: "/path/to/kiborde/build-data/out")
+        val unigrams = File(data, "fr/unigrams.tsv")
+        val sentencesFile = File(data, "fr/test_sentences.txt")
+        if (!unigrams.exists() || !sentencesFile.exists()) return
+        val full = System.getenv("KIBORDE_GESTURE_BENCH") == "full"
+        val bench = GestureBenchmark(dict)
+        val sentences = sentencesFile.readLines().filter { it.isNotBlank() }
+        val words = bench.run("words", GestureBenchmark.frequentWords(unigrams, if (full) 3000 else 600))
+        val withContext = bench.run("sentences", GestureBenchmark.sentenceUnits(sentences.take(if (full) 1000 else 120)))
+        val report = listOf(words, withContext).joinToString("\n") { it.summary() }
+        File("build").mkdirs()
+        File("build/gesture-benchmark.txt").writeText(report + "\n")
+        println(report)
+        // Targets: top-1 >= 80 % and top-3 >= 92 % with context (the quick subset is noisier).
+        assertTrue(withContext.pct(withContext.top1) >= 85.0, report)
+        assertTrue(withContext.pct(withContext.top3) >= 92.0, report)
+        assertTrue(words.pct(words.top3) >= 90.0, report)
+        assertTrue(withContext.latency(0.95) < 40.0 && words.latency(0.95) < 40.0, report)
+    }
+}

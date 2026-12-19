@@ -18,6 +18,9 @@ internal class GestureKeyboard(val geometry: KeyboardGeometry, val yScale: Float
     val cy = FloatArray(keyCount) { geometry.keys[it].centerY / unit * yScale }
     private val chars = CharArray(keyCount) { CharFolding.lower(geometry.keys[it].char) }
 
+    /** The layout's chars in key order: geometries with the same signature share their indices. */
+    val signature: String = String(chars)
+
     /** Index of the apostrophe key, or -1 if the layout has none. */
     val apostropheKey: Int = chars.indexOf('\'')
 

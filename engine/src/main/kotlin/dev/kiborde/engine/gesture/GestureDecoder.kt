@@ -12,6 +12,7 @@ import dev.kiborde.engine.dict.WordFlags
 import dev.kiborde.engine.text.CharFolding
 import dev.kiborde.engine.user.UserLexicon
 import java.util.IdentityHashMap
+import java.util.concurrent.FutureTask
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -38,11 +39,15 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
     var params: GestureParams = params
         private set
 
+    // ---- Caches (owner thread; a warm-up thread may complete the futures, see [prepareAsync]) ----
     private var keyboard: GestureKeyboard? = null
-    private val vocabularies = IdentityHashMap<Dictionary, GestureVocabulary>()
-    private val indices = IdentityHashMap<Any, GestureIndex>()
-    private var userVocabulary: GestureVocabulary? = null
-    private var userVocabularyOf: UserLexicon? = null
+    private val vocabularies = IdentityHashMap<Dictionary, FutureTask<GestureVocabulary>>()
+    /** Indices of the dictionaries for the layout [indexSignature]. */
+    private val indices = IdentityHashMap<Dictionary, FutureTask<GestureIndex>>()
+    private var indexSignature: String? = null
+    private var userIndex: GestureIndex? = null
+    private var userIndexOf: UserLexicon? = null
+    private var userIndexSignature: String? = null
 
     // ---- Scratch buffers ----
     private var n = params.samplePoints
@@ -75,8 +80,8 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
         val rebuild = p.dictionaryWords != params.dictionaryWords || p.successorsPerElision != params.successorsPerElision
         val rekey = p.yScale != params.yScale
         params = p
-        if (rebuild) vocabularies.clear()
-        if (rebuild || rekey) { indices.clear(); keyboard = null }
+        if (rebuild) { vocabularies.clear(); indices.clear(); indexSignature = null; userIndexOf = null }
+        if (rekey) keyboard = null
         if (p.samplePoints != n) {
             n = p.samplePoints
             tx = FloatArray(n); ty = FloatArray(n); sx = FloatArray(n); sy = FloatArray(n)
@@ -85,11 +90,33 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
         }
     }
 
+    /**
+     * Starts building, on a low-priority background thread, the gesture vocabularies of
+     * [dictionaries] and their indices for [geometry]'s layout, so that the first gesture does not
+     * pay for it (a decode that needs them earlier waits for, or takes over, the build).
+     * Dictionaries are immutable, hence safe to read from that thread.
+     */
+    fun prepareAsync(dictionaries: List<Dictionary>, geometry: KeyboardGeometry) {
+        if (geometry.keys.isEmpty()) return
+        val kb = keyboardFor(geometry)
+        val tasks = ArrayList<FutureTask<*>>()
+        for (d in dictionaries) {
+            if (d !in vocabularies) tasks += vocabularyTask(d)
+            if (d !in indices) tasks += indexTask(kb, d)
+        }
+        if (tasks.isEmpty()) return
+        Thread({ for (t in tasks) t.run() }, "kiborde-gesture-warmup").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+            start()
+        }
+    }
+
     /** Builds the indices for [geometry] now (otherwise done on the first gesture). */
     fun prepare(geometry: KeyboardGeometry, slots: List<LanguageSlot>, user: UserLexicon) {
         val kb = keyboardFor(geometry)
         for (slot in slots) indexFor(kb, slot.dict)
-        userIndex(kb, user)
+        userIndexFor(kb, user)
     }
 
     fun decode(request: GestureRequest, geometry: KeyboardGeometry, slots: List<LanguageSlot>, user: UserLexicon): SuggestionResult {
@@ -105,9 +132,9 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
 
         var bestGesture = Float.NEGATIVE_INFINITY
         for ((s, slot) in slots.withIndex()) {
-            bestGesture = scan(indexFor(kb, slot.dict), s, traceLength, bestGesture)
+            bestGesture = scan(kb, indexFor(kb, slot.dict), s, traceLength, bestGesture)
         }
-        userIndex(kb, user)?.let { bestGesture = scan(it, -1, traceLength, bestGesture) }
+        userIndexFor(kb, user)?.let { bestGesture = scan(kb, it, -1, traceLength, bestGesture) }
         if (count == 0) return SuggestionResult.EMPTY
 
         // Language model on the gesture survivors.
@@ -119,12 +146,12 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
             val src = candSource[i]
             val lm: Float
             if (src < 0) {
-                val id = userVocabulary!!.ref[candEntry[i]]
+                val id = userIndex!!.vocabulary.ref[candEntry[i]]
                 candWord[i] = id
                 lm = user.logProb(id)
             } else {
                 val slot = slots[src]
-                val vocab = vocabularies[slot.dict]!!
+                val vocab = vocabularyFor(slot.dict)
                 val node = vocab.ref[candEntry[i]]
                 val e = vocab.elision[candEntry[i]].toInt()
                 var best = Float.NEGATIVE_INFINITY
@@ -188,9 +215,8 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
     private var endCount = 0
 
     /** Scores the entries of [index] compatible with the trace; returns the updated best gesture score. */
-    private fun scan(index: GestureIndex, source: Int, traceLength: Float, bestIn: Float): Float {
+    private fun scan(kb: GestureKeyboard, index: GestureIndex, source: Int, traceLength: Float, bestIn: Float): Float {
         val p = params
-        val kb = index.keyboard
         val pass2 = p.passRadius * p.passRadius
         val band = max(1, (p.dtwBand * n).roundToInt())
         var best = bestIn
@@ -200,10 +226,10 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
                 val bucket = index.bucket(startKeys[a], endKeys[b])
                 for (k in index.bucketStart[bucket] until index.bucketStart[bucket + 1]) {
                     lastExamined++
-                    val ideal = index.idealLength[k]
-                    if (traceLength < p.minLengthRatio * ideal - p.lengthSlack || traceLength > p.maxLengthRatio * ideal + p.lengthSlack) continue
                     val off = index.seqStart[k]
                     val len = index.seqLen[k].toInt()
+                    val ideal = kb.pathLength(seq, off, len)
+                    if (traceLength < p.minLengthRatio * ideal - p.lengthSlack || traceLength > p.maxLengthRatio * ideal + p.lengthSlack) continue
                     if (!PathMath.passesThrough(seq, off, len, kb.cx, kb.cy, tx, ty, n, pass2)) continue
                     val bound = best - p.gestureMargin
                     val g = gestureScore(kb, seq, off, len, band, bound)
@@ -278,7 +304,7 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
         val src = candSource[i]
         if (src < 0) return user.text(candWord[i])
         val slot = slots[src]
-        val e = vocabularies[slot.dict]!!.elision[candEntry[i]].toInt()
+        val e = vocabularyFor(slot.dict).elision[candEntry[i]].toInt()
         val word = slot.vocab.text(candWord[i])
         return if (e < 0) word else slot.vocab.text(slot.dict.elisionIds[e]) + word
     }
@@ -294,22 +320,42 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
     private fun keyboardFor(geometry: KeyboardGeometry): GestureKeyboard {
         val current = keyboard
         if (current != null && (current.geometry === geometry || current.geometry == geometry)) return current
-        indices.clear()
-        return GestureKeyboard(geometry, params.yScale).also { keyboard = it }
-    }
-
-    private fun indexFor(kb: GestureKeyboard, dict: Dictionary): GestureIndex {
-        val vocab = vocabularies.getOrPut(dict) { GestureVocabulary.of(dict, params.dictionaryWords, params.successorsPerElision) }
-        return indices.getOrPut(vocab) { GestureIndex.build(kb, vocab) }
-    }
-
-    private fun userIndex(kb: GestureKeyboard, user: UserLexicon): GestureIndex? {
-        if (user.size == 0) return null
-        if (userVocabularyOf !== user) {
-            userVocabulary?.let { indices.remove(it) }
-            userVocabulary = GestureVocabulary.of(user)
-            userVocabularyOf = user
+        val kb = GestureKeyboard(geometry, params.yScale)
+        keyboard = kb
+        if (kb.signature != indexSignature) {
+            indices.clear()
+            indexSignature = kb.signature
         }
-        return indices.getOrPut(userVocabulary!!) { GestureIndex.build(kb, userVocabulary!!) }
+        return kb
+    }
+
+    private fun vocabularyTask(dict: Dictionary): FutureTask<GestureVocabulary> {
+        val p = params
+        return vocabularies.getOrPut(dict) { FutureTask { GestureVocabulary.of(dict, p.dictionaryWords, p.successorsPerElision) } }
+    }
+
+    private fun indexTask(kb: GestureKeyboard, dict: Dictionary): FutureTask<GestureIndex> {
+        val vocab = vocabularyTask(dict)
+        return indices.getOrPut(dict) { FutureTask { GestureIndex.build(kb, vocab.await()) } }
+    }
+
+    private fun vocabularyFor(dict: Dictionary): GestureVocabulary = vocabularyTask(dict).await()
+
+    private fun indexFor(kb: GestureKeyboard, dict: Dictionary): GestureIndex = indexTask(kb, dict).await()
+
+    private fun userIndexFor(kb: GestureKeyboard, user: UserLexicon): GestureIndex? {
+        if (user.size == 0) return null
+        if (userIndexOf !== user || userIndexSignature != kb.signature) {
+            userIndex = GestureIndex.build(kb, GestureVocabulary.of(user))
+            userIndexOf = user
+            userIndexSignature = kb.signature
+        }
+        return userIndex
+    }
+
+    /** Runs the task here if nobody started it yet, otherwise waits for it. */
+    private fun <T> FutureTask<T>.await(): T {
+        run()
+        return get()
     }
 }

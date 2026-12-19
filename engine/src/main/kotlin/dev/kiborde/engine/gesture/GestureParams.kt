@@ -13,15 +13,15 @@ data class GestureParams(
 
     // ---- Candidate pruning ----
     /** Words of each dictionary that can be swiped (most frequent first), elisions excluded. */
-    val dictionaryWords: Int = 60_000,
+    val dictionaryWords: Int = 100_000,
     /** Elided combinations ("l'homme") per elision: its most probable stored successors. */
-    val successorsPerElision: Int = 3_000,
+    val successorsPerElision: Int = 6_000,
     /** Max distance between the trace's first point and the first key of a candidate. */
-    val startRadius: Float = 1.05f,
+    val startRadius: Float = 1.4f,
     /** Max distance between the trace's last point and the last key of a candidate. */
-    val endRadius: Float = 1.35f,
+    val endRadius: Float = 1.7f,
     /** Every inner key of a candidate must be within this distance of the trace, in order. */
-    val passRadius: Float = 1.2f,
+    val passRadius: Float = 1.5f,
     /** Trace length L vs ideal length I: minRatio·I − slack <= L <= maxRatio·I + slack. */
     val minLengthRatio: Float = 0.5f,
     val maxLengthRatio: Float = 1.8f,
@@ -30,9 +30,9 @@ data class GestureParams(
     // ---- Gesture likelihood (nats): −(location·DTW + letters·Σd² + shape·shapeDistance) ----
     /** Sakoe-Chiba band of the DTW, as a fraction of [samplePoints]. */
     val dtwBand: Float = 0.25f,
-    val locationWeight: Float = 12f,
+    val locationWeight: Float = 30f,
     val letterWeight: Float = 1.5f,
-    val shapeWeight: Float = 6f,
+    val shapeWeight: Float = 12f,
     /** Candidates whose gesture score is this far below the best one are dropped before the LM. */
     val gestureMargin: Float = 16f,
 

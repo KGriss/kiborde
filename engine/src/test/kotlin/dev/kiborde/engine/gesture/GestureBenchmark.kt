@@ -2,7 +2,9 @@ package dev.kiborde.engine.gesture
 
 import dev.kiborde.engine.CapsMode
 import dev.kiborde.engine.GestureRequest
+import dev.kiborde.engine.EngineConfig
 import dev.kiborde.engine.KeyboardGeometry
+import dev.kiborde.engine.KibordeEngine
 import dev.kiborde.engine.correction.LanguageSlot
 import dev.kiborde.engine.dict.Dictionary
 import dev.kiborde.engine.spatial.StandardLayouts
@@ -18,13 +20,21 @@ import kotlin.random.Random
  * measures top-1 / top-3 accuracy and latency. See engine/GESTURE.md.
  */
 internal class GestureBenchmark(
-    dict: Dictionary,
+    private val dict: Dictionary,
     private val geometry: KeyboardGeometry = StandardLayouts.azertyPhone(),
-    params: GestureParams = GestureParams(),
+    private val params: GestureParams = GestureParams(),
     private val sigma: Float = 0.30f,
 ) {
     val decoder = GestureDecoder(params)
     private val slots = listOf(LanguageSlot(dict, 0))
+
+    private val vocabulary: Set<String> by lazy {
+        val v = GestureVocabulary.of(dict, params.dictionaryWords, params.successorsPerElision)
+        (0 until v.size).mapTo(HashSet()) { v.form(it).toString() }
+    }
+
+    /** When set, misses that were pruned (not in the top 10) are explained. */
+    var explainer: GestureExplainer? = null
 
     class Result(val label: String) {
         var units = 0
@@ -32,6 +42,8 @@ internal class GestureBenchmark(
         var top1 = 0
         var top3 = 0
         var top10 = 0
+        /** Targets that the decoder cannot produce (not among its swipeable words). */
+        var outOfVocabulary = 0
         val latenciesMicros = ArrayList<Long>()
         var examined = 0L
         var scored = 0L
@@ -44,8 +56,8 @@ internal class GestureBenchmark(
             return s[((s.size - 1) * p).toInt()] / 1000.0
         }
 
-        fun summary() = "%-30s n=%5d (skipped %4d) | top1 %5.2f%% top3 %5.2f%% top10 %5.2f%% | lat mean %.2f p95 %.2f max %.1f ms | examined %d scored %d".format(
-            label, units, notSwipeable, pct(top1), pct(top3), pct(top10),
+        fun summary() = "%-30s n=%5d (skipped %4d, oov %3d) | top1 %5.2f%% top3 %5.2f%% top10 %5.2f%% | lat mean %.2f p95 %.2f max %.1f ms | examined %d scored %d".format(
+            label, units, notSwipeable, outOfVocabulary, pct(top1), pct(top3), pct(top10),
             if (latenciesMicros.isEmpty()) 0.0 else latenciesMicros.average() / 1000.0, latency(0.95), latency(1.0),
             if (units == 0) 0 else examined / units, if (units == 0) 0 else scored / units,
         )
@@ -68,16 +80,26 @@ internal class GestureBenchmark(
             r.units++
             val want = norm(u.target)
             val got = res.suggestions.map { norm(it.text) }
-            val rank = got.indexOf(want)
+            // Capitals often lose their accent in the source texts ("Egypte"): accept "Égypte".
+            val rank = if (u.target[0].isUpperCase() && !CharFolding.isAccented(u.target[0])) {
+                got.indexOfFirst { CharFolding.fold(it) == CharFolding.fold(want) && it.substring(1) == want.substring(1) }
+            } else got.indexOf(want)
             if (rank == 0) r.top1++
             if (rank in 0..2) r.top3++
             if (rank >= 0) r.top10++
+            if (want !in vocabulary && rank < 0) r.outOfVocabulary++
             if (rank != 0 && r.misses.size < maxMisses) {
-                r.misses += "%-24s %-14s rank %2d  %s".format(u.context.joinToString(" ").takeLast(24), u.target, rank, got.take(4))
+                val a = trace.points.first(); val b = trace.points.last()
+                r.misses += "%-24s %-14s rank %2d  %-40s (trace %s..%s, %d pts)".format(u.context.joinToString(" ").takeLast(24), u.target, rank,
+                    got.take(4), nearest(a.x, a.y), nearest(b.x, b.y), trace.points.size)
+                if (rank < 0) explainer?.let { r.misses += it.explain(u.target, trace).trimEnd() }
             }
         }
         return r
     }
+
+    private fun nearest(x: Float, y: Float): Char =
+        geometry.keys.minBy { (it.centerX - x) * (it.centerX - x) + (it.centerY - y) * (it.centerY - y) }.char
 
     private fun norm(s: String) = CharFolding.lower(Tokenizer.normalizeApostrophes(s))
 
@@ -173,6 +195,7 @@ internal fun runGestureBenchmark(opts: Map<String, String>, log: (String) -> kot
     val sentenceUnits = GestureBenchmark.sentenceUnits(sentences.take(nSentences))
     for (sigma in sigmas) {
         val bench = GestureBenchmark(dict, params = params, sigma = sigma)
+        if (opts["explain"] == "1") bench.explainer = GestureExplainer(dict, StandardLayouts.azertyPhone(), params)
         val t0 = System.nanoTime()
         bench.decoder.prepare(StandardLayouts.azertyPhone(), listOf(LanguageSlot(dict, 0)), UserLexicon.EMPTY)
         out("index build: %.0f ms".format((System.nanoTime() - t0) / 1e6))
@@ -184,10 +207,38 @@ internal fun runGestureBenchmark(opts: Map<String, String>, log: (String) -> kot
             bench.run("sentences, no ctx σ=$sigma", sentenceUnits.map { GestureBenchmark.Unit(it.target, emptyList(), it.caps) }),
         )
         for (r in results) out(r.summary())
+        if (sigma == sigmas.first()) {
+            // Worst cases: random letter strings of 2-30 letters (long, zig-zagging traces).
+            val rnd = Random(5)
+            val letters = "azertyuiopqsdfghjklmwxcvbn"
+            val scribbles = List(500) { GestureBenchmark.Unit(String(CharArray(2 + rnd.nextInt(29)) { letters[rnd.nextInt(letters.length)] }), emptyList()) }
+            out(bench.run("stress: random 2-30 letters", scribbles).summary().replace(Regex("top1.*\\| lat"), "| lat"))
+            out(coldStart(dict))
+        }
         if (opts["misses"] != "0") for (r in results.take(2)) {
             out("  misses (${r.label}):")
             r.misses.forEach { out("    $it") }
         }
     }
     return sb.toString()
+}
+
+/** First gesture through a fresh [KibordeEngine], after its warm-up thread had time to run, and without it. */
+private fun coldStart(dict: Dictionary): String {
+    val geometry = StandardLayouts.azertyPhone()
+    val trace = GestureSimulator(geometry, Random(9)).trace("bonjour")!!
+    val request = GestureRequest(listOf(Tokenizer.SENTENCE_START), trace.points, trace.times)
+    val dir = java.nio.file.Files.createTempDirectory("kiborde-gesture").toFile()
+    val engine = KibordeEngine.create(listOf(dict), dir, null, EngineConfig(learningEnabled = false))
+    engine.setKeyboardGeometry(StandardLayouts.azertyPhone(width = 1080f, rowHeight = 165f)) // same layout, other size
+    Thread.sleep(1500)
+    var t0 = System.nanoTime()
+    engine.decodeGesture(request)
+    val warmed = (System.nanoTime() - t0) / 1e6
+    val decoder = GestureDecoder()
+    t0 = System.nanoTime()
+    decoder.decode(request, geometry, listOf(LanguageSlot(dict, 0)), UserLexicon.EMPTY)
+    val lazy = (System.nanoTime() - t0) / 1e6
+    dir.deleteRecursively()
+    return "first gesture: %.1f ms after the engine's background warm-up, %.0f ms with lazy index building".format(warmed, lazy)
 }
