@@ -5,6 +5,8 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import dev.kiborde.engine.RevisionRequest
+import dev.kiborde.engine.Revision
 import dev.kiborde.engine.CapsMode
 import dev.kiborde.engine.CommitEvent
 import dev.kiborde.engine.GestureRequest
@@ -104,6 +106,13 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
         executor.submit<SuggestionResult> { computeSuggestions(request) }.get(timeoutMs, TimeUnit.MILLISECONDS)
     } catch (t: Throwable) {
         Log.w(TAG, "suggestNow timed out / failed: $t")
+        null
+    }
+
+    override fun reviseNow(request: RevisionRequest, timeoutMs: Long): Revision? = try {
+        executor.submit<Revision?> { engine?.reviseWord(request) }.get(timeoutMs, TimeUnit.MILLISECONDS)
+    } catch (t: Throwable) {
+        Log.w(TAG, "reviseNow timed out / failed: $t")
         null
     }
 

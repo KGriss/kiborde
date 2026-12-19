@@ -1,5 +1,7 @@
 package dev.kiborde.ime
 
+import dev.kiborde.engine.RevisionRequest
+import dev.kiborde.engine.Revision
 import dev.kiborde.engine.CommitEvent
 import dev.kiborde.engine.GestureRequest
 import dev.kiborde.engine.KeyboardGeometry
@@ -135,6 +137,9 @@ class FakeBackend : SuggestionBackend {
     val reverts = mutableListOf<Pair<String, String>>()
     val requests = mutableListOf<SuggestionRequest>()
     val blacklisted = mutableListOf<String>()
+    /** "word next" -> replacement for [reviseNow]. */
+    val revisions = HashMap<String, String>()
+    val revisionRequests = mutableListOf<RevisionRequest>()
 
     private fun result(r: SuggestionRequest) = scripted[r.composing.text] ?: SuggestionResult.EMPTY
 
@@ -144,6 +149,10 @@ class FakeBackend : SuggestionBackend {
     }
 
     override fun suggestNow(request: SuggestionRequest, timeoutMs: Long): SuggestionResult = result(request)
+    override fun reviseNow(request: RevisionRequest, timeoutMs: Long): Revision? {
+        revisionRequests += request
+        return revisions["${request.word} ${request.nextTokens.joinToString(" ")}"]?.let { Revision(it, 5f) }
+    }
     override fun decodeGesture(request: GestureRequest, callback: (SuggestionResult) -> Unit) = callback(SuggestionResult.EMPTY)
     override fun setGeometry(geometry: KeyboardGeometry) = Unit
     override fun onWordCommitted(event: CommitEvent) { commits += event }

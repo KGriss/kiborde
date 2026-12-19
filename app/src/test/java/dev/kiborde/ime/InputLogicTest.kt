@@ -132,6 +132,65 @@ class InputLogicTest {
     }
 
     @Test
+    fun secondLookRevisesThePreviousWord() {
+        backend.revisions["mange une"] = "manger"
+        type("je vais mange une ")
+        assertEquals("je vais manger une ", editor.toString())
+        val req = backend.revisionRequests.last()
+        assertEquals(listOf("vais"), req.previousTokens.takeLast(1))
+        assertEquals(listOf("une"), req.nextTokens)
+        // The next word sees the revised context.
+        type("pomme ")
+        val next = backend.revisionRequests.last()
+        assertEquals("une", next.word)
+        assertEquals(listOf("vais", "manger"), next.previousTokens.takeLast(2))
+    }
+
+    @Test
+    fun backspaceUndoesTheSecondLook() {
+        backend.revisions["mange une"] = "manger"
+        type("je vais mange une <")
+        assertEquals("je vais mange une ", editor.toString())
+        assertEquals("mange" to "manger", backend.reverts.single())
+        // Then it deletes normally.
+        type("<")
+        assertEquals("je vais mange une", editor.toString())
+    }
+
+    @Test
+    fun secondLookThenAutocorrectionUndoneOneAfterTheOther() {
+        backend.revisions["a la"] = "à"
+        correction("al", "la")
+        type("je suis a al <")
+        assertEquals("je suis a la ", editor.toString())
+        type("<")
+        assertEquals("je suis a al", editor.toString())
+        assertEquals(listOf("a" to "à", "al" to "la"), backend.reverts)
+    }
+
+    @Test
+    fun noSecondLookOnAccentsTypedOnPurposeOrWithoutAutocorrect() {
+        backend.revisions["à la"] = "a"
+        type("je pense à la ")
+        assertEquals("je pense à la ", editor.toString())
+        backend.revisions["mange une"] = "manger"
+        start(textField, TypingSettings(autocorrect = false))
+        type("je vais mange une ")
+        assertEquals("je pense à la je vais mange une ", editor.toString())
+    }
+
+    @Test
+    fun noSecondLookAcrossPunctuationOrAfterAPick() {
+        backend.revisions["mange une"] = "manger"
+        type("il mange, une ")
+        assertEquals("il mange, une ", editor.toString())
+        type("mange")
+        logic.pickSuggestion(Suggestion("mange", SuggestionKind.TYPED, 1f))
+        type("une ")
+        assertEquals("il mange, une mange une ", editor.toString())
+    }
+
+    @Test
     fun noAutocorrectionInEmailField() {
         correction("bonjoru", "bonjour")
         start(FieldConfig.from(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0, 0, 0))

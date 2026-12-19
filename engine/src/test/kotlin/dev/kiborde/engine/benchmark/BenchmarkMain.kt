@@ -35,7 +35,7 @@ fun main(args: Array<String>) {
     val variantLimit = opts["variant-limit"]?.toInt() ?: 1500
     val sigma = opts["sigma"]?.toFloat() ?: 0.30f
     val params = ParamOverrides.apply(CorrectionParams(), opts["set"])
-    val modes = (opts["modes"] ?: "fr,sigma,variants,touch,fren").split(',').toSet()
+    val modes = (opts["modes"] ?: "fr,sigma,variants,grammar,touch,fren").split(',').toSet()
     val md = Markdown()
 
     val frLoad = measureLoad(frDictFile)
@@ -68,7 +68,7 @@ fun main(args: Array<String>) {
 
     val main = ArrayList<Benchmark.Result>()
     if ("fr" in modes) {
-        main += Benchmark(frEngine(), azerty, sigma).run(opts["label"] ?: "French, ${limit.coerceAtMost(frSentences.size)} sentences", frSentences.take(limit),
+        main += Benchmark(frEngine(), azerty, sigma, revise = opts["revise"] != "off").run(opts["label"] ?: "French, ${limit.coerceAtMost(frSentences.size)} sentences", frSentences.take(limit),
             kssEvery = opts["kss"]?.toInt() ?: 4)
         md.line("## French")
         md.line()
@@ -76,6 +76,9 @@ fun main(args: Array<String>) {
         md.line()
         md.line("Uncorrected corrupted words by cause (% of all words): " +
             main[0].missCauses.entries.sortedByDescending { it.value }.joinToString { "${it.key} ${"%.2f".format(Benchmark.pct(it.value, main[0].units))}%" } + ".")
+        md.line()
+        md.line("Second look at the previous word: ${main[0].revised} words changed, ${main[0].revisedGood} wrong -> right, " +
+            "${main[0].revisedBad} right -> wrong.")
         md.line()
         md.line("Slowest request: `${main[0].slowest}`.")
         md.line()
@@ -114,6 +117,19 @@ fun main(args: Array<String>) {
         md.line("Configuration and parameter ablations, $variantLimit sentences, σ = $sigma.")
         md.line()
         md.results(runs)
+        md.line()
+    }
+    if ("grammar" in modes) {
+        val g = GrammarNoise(frEngine()).run(variantSentences)
+        md.line("## Second look on grammar mistakes")
+        md.line()
+        md.line("$variantLimit sentences in which half of the words people commonly get wrong are replaced by the usual mistake " +
+            "(à → a, est → et, sont → son, manger → mangé / mange…), committed as is; each word is re-examined once the next one is written.")
+        md.line()
+        md.table(listOf("words", "mistakes", "fixed", "correct words", "broken"), listOf(listOf(
+            "%,d".format(g.words), "%,d".format(g.mistakes), "%.1f%%".format(g.fixRate), "%,d".format(g.correct), "%.2f%%".format(g.breakRate))))
+        md.line()
+        g.examples.take(opts["examples"]?.toInt() ?: 0).forEach { md.line("    $it") }
         md.line()
     }
     if ("touch" in modes) {

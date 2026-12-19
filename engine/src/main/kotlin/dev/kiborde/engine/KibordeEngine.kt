@@ -4,6 +4,7 @@ import dev.kiborde.engine.correction.AutocorrectPolicy
 import dev.kiborde.engine.correction.CandidateList
 import dev.kiborde.engine.correction.CorrectionParams
 import dev.kiborde.engine.correction.Corrector
+import dev.kiborde.engine.correction.Reviser
 import dev.kiborde.engine.correction.LanguageSlot
 import dev.kiborde.engine.dict.Dictionary
 import dev.kiborde.engine.emoji.EmojiData
@@ -56,6 +57,7 @@ class KibordeEngine private constructor(
     private val corrector = Corrector(params)
     private val predictor = Predictor(params)
     private val policy = AutocorrectPolicy(params)
+    private val reviser = Reviser(params.revision)
     private val mixer = LanguageMixer(params.languageEvidenceWeight, params.languageEvidenceDecay)
     private var slots: List<LanguageSlot> = emptyList()
     private var slotBySource: Array<LanguageSlot?> = emptyArray()
@@ -90,6 +92,7 @@ class KibordeEngine private constructor(
         corrector.updateParams(params)
         predictor.updateParams(params)
         policy.updateParams(params)
+        reviser.updateParams(params.revision)
         mixer.setRates(params.languageEvidenceWeight, params.languageEvidenceDecay)
         rebuildSpatial()
         rebuildUserLexicon()
@@ -371,6 +374,32 @@ class KibordeEngine private constructor(
         if (userData.reloadLearnedFilesIfChanged()) onLearnedDataReplaced()
         rebuildBlacklists()
         rebuildUserLexicon()
+    }
+
+    override fun reviseWord(request: RevisionRequest): Revision? {
+        if (!config.autocorrectEnabled || !config.revisePreviousWord) return null
+        val word = request.word
+        if (word.isEmpty() || !word.all { it.isLetter() || it == '-' }) return null
+        val lower = CharFolding.lower(word)
+        if (lower in userData.blacklist || (userLexicon.find(lower) >= 0 && !inDictionaries(lower))) return null
+        val slot = slots.firstOrNull() ?: return null
+        val dict = slot.dict
+        val prev = request.previousTokens
+        val v = dict.tokenId(prev.lastOrNull())
+        val u = if (v >= 0) dict.tokenId(prev.getOrNull(prev.size - 2)) else -1
+        // Following words only: a boundary marker is not a word to score.
+        val next = request.nextTokens.filter { !Tokenizer.isBoundary(it) }
+        val n1 = dict.tokenId(next.getOrNull(0))
+        val n2 = if (n1 >= 0) dict.tokenId(next.getOrNull(1)) else -1
+        val r = reviser.revise(dict, word, u, v, n1, n2) { c ->
+            c in userData.blacklist || userData.history.isRevertedPair(word, c)
+        } ?: return null
+        val text = when {
+            word.length > 1 && word.all { !it.isLetter() || it.isUpperCase() } -> r.text.uppercase()
+            word[0].isUpperCase() -> CharFolding.capitalizeFirst(r.text)
+            else -> r.text
+        }
+        return Revision(text, r.margin)
     }
 
     override fun clearLearnedData() {

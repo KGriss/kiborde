@@ -59,7 +59,30 @@ interface SuggestionEngine {
 
     /** Forgets everything learned from typing (history, undone corrections, tap positions). */
     fun clearLearnedData() = Unit
+
+    /**
+     * Second look at the word before the last one, now that the word after it is known
+     * ("je vais mange une" -> "manger"). Returns a replacement, or null to keep it. Undoing a
+     * revision is reported like an autocorrection: `onAutocorrectReverted(word, replacement)`.
+     */
+    fun reviseWord(request: RevisionRequest): Revision? = null
 }
+
+data class RevisionRequest(
+    /** Tokens before [word] (same convention as [SuggestionRequest.previousTokens]). */
+    val previousTokens: List<String>,
+    /** The committed word to re-examine. */
+    val word: String,
+    /** Tokens committed after [word], oldest first (at least one). */
+    val nextTokens: List<String>,
+)
+
+data class Revision(
+    /** Replacement for the word, in the word's case. */
+    val replacement: String,
+    /** How much better it scores (ln units), for diagnostics. */
+    val margin: Float,
+)
 
 /** One key of the current layout, used by the spatial model. */
 data class KeyBox(

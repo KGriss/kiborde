@@ -13,6 +13,10 @@ object ParamOverrides {
             val f = v.toFloatOrNull()
             val e = p.errors
             p = when (k) {
+                "revMargin" -> p.copy(revision = p.revision.copy(margin = f!!))
+                "revAccent" -> p.copy(revision = p.revision.copy(accentPenalty = f!!))
+                "revHomophone" -> p.copy(revision = p.revision.copy(homophonePenalty = f!!))
+                "revEnding" -> p.copy(revision = p.revision.copy(endingPenalty = f!!))
                 "sigmaX" -> p.copy(errors = e.copy(sigmaX = f!!))
                 "sigmaY" -> p.copy(errors = e.copy(sigmaY = f!!))
                 "maxSub" -> p.copy(errors = e.copy(maxSubstitution = f!!))

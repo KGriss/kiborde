@@ -7,6 +7,8 @@ package dev.kiborde.engine.correction
  */
 data class CorrectionParams(
     val errors: ErrorModelParams = ErrorModelParams(),
+    /** Second look at the previous word ([Reviser]). */
+    val revision: RevisionParams = RevisionParams(),
 
     // ---- Search bounds (nats) ----
     /** Max error cost of a correction for a typed word of n chars: base + perChar * n, capped. */
