@@ -20,6 +20,9 @@ Une ligne par emoji « fully-qualified » (ordre CLDR de `emoji-test.txt`), cham
 | 4 | nom français (CLDR `tts`) | `pouce vers le haut` |
 | 5 | mots-clés français séparés par `|`, en minuscules, apostrophe droite, avec variantes sans accent | `ok|d'accord|top|bravo|...` |
 
+`modifier_bases.txt` liste (un point de code hexadécimal par ligne) les emoji de base qui reçoivent une teinte ;
+il sert à construire les variantes de teinte à l'exécution, indépendamment de la version d'ICU de l'appareil.
+
 Les variantes avec teinte de peau et les composants (`component`) ne sont pas écrits : les teintes sont
 construites à l'exécution (`SkinTone.kt`).
 

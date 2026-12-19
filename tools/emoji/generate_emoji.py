@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 CACHE = HERE / ".cache"
 OUT = ROOT / "app" / "src" / "main" / "assets" / "emoji" / "emoji.tsv"
+BASES_OUT = OUT.with_name("modifier_bases.txt")
 
 EMOJI_TEST_URL = "https://unicode.org/Public/emoji/latest/emoji-test.txt"
 CLDR_BASE = "https://raw.githubusercontent.com/unicode-org/cldr/main/common"
@@ -136,10 +137,13 @@ def main():
 
     # Emoji dont une variante avec teinte existe dans le fichier -> skinToneSupport = 1
     toned_bases = set()
-    all_entries = parse_emoji_test(fetch("emoji-test.txt", False))
-    for emoji, _, _ in all_entries:
+    modifier_bases = set()  # points de code qui reçoivent une teinte (Emoji_Modifier_Base effectivement utilisés)
+    for emoji, _, _ in entries:
         if any(c in TONES for c in emoji):
             toned_bases.add(key(strip_tones(emoji)))
+            for i, c in enumerate(emoji):
+                if c in TONES and i > 0:
+                    modifier_bases.add(ord(emoji[i - 1]))
 
     lines, missing, used_overrides = [], 0, set()
     for emoji, group, en_name in entries:
@@ -182,6 +186,7 @@ def main():
     unused = [o for o in overrides if o not in used_overrides]
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    BASES_OUT.write_text("".join(f"{cp:X}\n" for cp in sorted(modifier_bases)), encoding="utf-8")
     print(f"{len(lines)} emoji écrits dans {OUT} ({OUT.stat().st_size // 1024} Kio)", file=sys.stderr)
     print(f"noms français manquants (repli anglais) : {missing}", file=sys.stderr)
     if unused:
