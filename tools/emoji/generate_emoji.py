@@ -162,12 +162,14 @@ def main():
             missing += 1
             name = en_name
         name = name.replace("’", "'")
-        words = list(kws or [])
+        # Les mots-clés manuels viennent EN PREMIER : le classement de la recherche favorise les
+        # mots-clés placés tôt (ex. « mdr » -> 😂 avant 😄).
+        words = list(overrides.get(k, []))
+        words.extend(kws or [])
         # Mots du nom (et nom complet).
         name_l = norm_kw(name)
         words.append(name_l)
         words.extend(w for w in re.findall(r"[^\W_]+(?:'[^\W_]+)*", name_l) if w not in STOPWORDS)
-        words.extend(overrides.get(k, []))
         if k in overrides:
             used_overrides.add(k)
         # Dédoublonnage + variantes sans accent.

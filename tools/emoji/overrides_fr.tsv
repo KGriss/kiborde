@@ -1,15 +1,15 @@
 # Mots-clés français supplémentaires (argot de messagerie, expressions courantes).
 # Format : emoji<TAB>mots-clés séparés par | ; ajoutés aux annotations CLDR (les variantes sans accent sont générées).
 😂	mdr|ptdr|lol|mort de rire|hilarant|drôle|rire|xd
-🤣	mdr|ptdr|lol|mort de rire|écroulé|rire aux éclats
-😆	lol|haha|rire|content
+🤣	mort de rire|écroulé|rire aux éclats|hilarité
+😆	haha|rire|content
 😅	ouf|gêne|gêné|soulagé|stress
 😀	content|sourire|heureux|joie
 😃	content|sourire|heureux|joie
 😄	content|sourire|heureux|joie
 😁	content|sourire|dents|joie
 🙂	sourire|ok|content
-😊	merci|gentil|timide|content|sourire|mignon
+😊	gentil|timide|content|sourire|mignon
 😍	amour|adorer|j'adore|canon|waouh|wow|top
 🥰	amour|adorer|mignon|câlin|tendresse
 😘	bisous|bisou|bise|je t'aime|smack
@@ -83,15 +83,15 @@
 🙈	honte|gêne|timide|pas voir|singe|ne rien voir
 🙉	pas entendre|singe|ne rien entendre
 🙊	chut|oups|singe|ne rien dire|secret
-❤️	amour|cœur|coeur|je t'aime|love|aimer|rouge|romantique
-🧡	amour|cœur|coeur|orange|aimer
-💛	amour|cœur|coeur|jaune|amitié|amitie
-💚	amour|cœur|coeur|vert|écologie|nature
-💙	amour|cœur|coeur|bleu|confiance|amitié
-💜	amour|cœur|coeur|violet
-🖤	cœur|coeur|noir|deuil|triste|humour noir
-🤍	cœur|coeur|blanc|pureté|mariage
-🤎	cœur|coeur|marron
+❤️	cœur|coeur|amour|je t'aime|love|aimer|rouge|romantique
+🧡	orange|amour|cœur|coeur|aimer
+💛	jaune|amour|cœur|coeur|amitié|amitie
+💚	vert|amour|cœur|coeur|écologie|nature
+💙	bleu|amour|cœur|coeur|confiance|amitié
+💜	violet|amour|cœur|coeur
+🖤	noir|cœur|coeur|deuil|triste|humour noir
+🤍	blanc|cœur|coeur|pureté|mariage
+🤎	marron|cœur|coeur
 💔	cœur brisé|coeur brisé|chagrin|rupture|triste|séparation|peine
 💕	amour|cœur|coeur|deux cœurs|couple|aimer
 💞	amour|cœur|coeur|tournant|aimer

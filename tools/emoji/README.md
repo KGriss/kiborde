@@ -38,4 +38,4 @@ construites à l'exécution (`SkinTone.kt`).
   même licence que le reste du dépôt.
 
 Le générateur ajoute pour chaque emoji : mots-clés CLDR, nom complet et mots du nom (hors mots vides),
-mots-clés des overrides, et la version sans accent (`cœur` -> `coeur`, `fête` -> `fete`) de chacun.
+mots-clés des overrides (placés en premier : la recherche classe mieux les mots-clés situés tôt), et la version sans accent (`cœur` -> `coeur`, `fête` -> `fete`) de chacun.
