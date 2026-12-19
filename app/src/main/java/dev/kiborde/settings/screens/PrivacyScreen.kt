@@ -63,12 +63,18 @@ fun PrivacyScreen(prefs: Prefs, onBack: () -> Unit) {
             text = { Text("Cette action est définitive et ne peut pas être annulée.") },
             confirmButton = {
                 TextButton(onClick = {
-                    val n = when (what) {
-                        Wipe.Learned -> PrivacyCleaner.clearLearnedData(context.filesDir).also { prefs.userDictVersion = prefs.userDictVersion + 1 }
-                        Wipe.Clipboard -> PrivacyCleaner.clearClipboardHistory(context.filesDir)
+                    val message = when (what) {
+                        Wipe.Learned -> {
+                            PrivacyCleaner.clearLearnedData(context.filesDir)
+                            // Also clears what the running keyboard holds in memory.
+                            prefs.learnedDataVersion = prefs.learnedDataVersion + 1
+                            "Données apprises effacées"
+                        }
+                        Wipe.Clipboard ->
+                            if (PrivacyCleaner.clearClipboardHistory(context.filesDir) > 0) "Données effacées" else "Rien à effacer"
                     }
                     confirm = null
-                    Toast.makeText(context, if (n > 0) "Données effacées" else "Rien à effacer", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
                 }) { Text("Effacer", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Annuler") } },

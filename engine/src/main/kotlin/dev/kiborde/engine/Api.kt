@@ -53,9 +53,12 @@ interface SuggestionEngine {
 
     /**
      * Reloads the user-editable files (personal dictionary, blacklist, shortcuts) after the
-     * settings screen changed them.
+     * settings screen changed them, and the learned files if they were replaced (restored backup).
      */
     fun reloadUserFiles() = Unit
+
+    /** Forgets everything learned from typing (history, undone corrections, tap positions). */
+    fun clearLearnedData() = Unit
 }
 
 /** One key of the current layout, used by the spatial model. */

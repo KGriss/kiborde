@@ -1,5 +1,6 @@
 package dev.kiborde.settings.data
 
+import dev.kiborde.engine.EngineFiles
 import java.io.File
 import java.text.Collator
 import java.util.Locale
@@ -126,9 +127,9 @@ class UserDictionaryRepository(
 
     companion object {
         const val ENGINE_DIR = "engine"
-        const val WORDS_FILE = "user_words.txt"
-        const val BLACKLIST_FILE = "blacklist.txt"
-        const val SHORTCUTS_FILE = "shortcuts.tsv"
+        const val WORDS_FILE = EngineFiles.USER_WORDS
+        const val BLACKLIST_FILE = EngineFiles.BLACKLIST
+        const val SHORTCUTS_FILE = EngineFiles.SHORTCUTS
 
         fun engineDir(filesDir: File) = File(filesDir, ENGINE_DIR)
     }

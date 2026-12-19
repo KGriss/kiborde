@@ -45,5 +45,7 @@ interface SuggestionBackend {
 
     /** The settings screens edited the user's dictionary files: reload them. */
     fun reloadUserFiles() {}
+    /** The user cleared what was learned from typing (privacy settings). */
+    fun clearLearnedData() {}
     fun flush()
 }
