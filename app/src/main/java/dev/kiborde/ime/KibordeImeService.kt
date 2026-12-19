@@ -38,6 +38,8 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.kiborde.R
 import dev.kiborde.engine.KeyboardGeometry
+import dev.kiborde.feature.clipboard.ClipboardRepository
+import dev.kiborde.feature.emoji.EmojiRepository
 import dev.kiborde.engine.Suggestion
 import dev.kiborde.engine.TouchPoint
 import dev.kiborde.keyboard.layout.Key
@@ -103,11 +105,10 @@ class KibordeImeService : InputMethodService(),
     private val themeState = mutableStateOf(KeyboardTheme.LIGHT)
     private lateinit var panelHost: ImePanelHost
 
-    /**
-     * Source of the strip's clipboard chip.
-     * TODO(integration): set by the clipboard feature (ClipboardRepository) at integration time.
-     */
-    var recentClipProvider: RecentClipProvider? = null
+    private lateinit var clipboard: ClipboardRepository
+
+    /** Source of the strip's clipboard chip: text copied less than [RECENT_CLIP_MAX_AGE_MS] ago. */
+    private val recentClipProvider = RecentClipProvider { clipboard.recentClip(RECENT_CLIP_MAX_AGE_MS)?.text }
 
     // ------------------------------------------------------------------------------ views
     private var root: FrameLayout? = null
@@ -140,6 +141,8 @@ class KibordeImeService : InputMethodService(),
         feedback = KeyFeedback(this, prefs)
         voice = VoiceInputController(this, this)
         panelHost = ImePanelHost(this, themeState)
+        clipboard = ClipboardRepository.get(applicationContext).also { it.start() }
+        EmojiRepository.get(applicationContext).ensureLoaded()
         reloadSettings()
         // The window is always "resumed" for Compose: the recomposer pauses below STARTED.
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
@@ -152,10 +155,19 @@ class KibordeImeService : InputMethodService(),
                 }
             }
         }
+        // Keep the "paste what you just copied" chip in sync while the keyboard is visible.
+        lifecycleScope.launch {
+            clipboard.items.collect { refreshRecentClip() }
+        }
+    }
+
+    private fun refreshRecentClip() {
+        ui.recentClip = if (prefs.clipboardSuggestion && !field.isPassword) recentClipProvider.recentClip() else null
     }
 
     override fun onDestroy() {
         voice.cancel()
+        clipboard.stop()
         engine.shutdown()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
@@ -193,7 +205,8 @@ class KibordeImeService : InputMethodService(),
         mode = baseMode
         inputLogic.startInput(field)
         ui.suggestionsEnabled = field.suggestionsAllowed && prefs.showSuggestions
-        ui.recentClip = if (prefs.clipboardSuggestion && !field.isPassword) recentClipProvider?.recentClip() else null
+        clipboard.suppressRecording = field.isPassword
+        refreshRecentClip()
         keyboardView?.apply {
             setEnterAction(field.enterAction)
             setGestureAllowed(field.gestureAllowed)
@@ -685,6 +698,8 @@ class KibordeImeService : InputMethodService(),
     override fun onVoiceMessage(resId: Int) = showMessage(getString(resId))
 
     companion object {
+        /** The clipboard chip only offers text copied within the last minute. */
+        private const val RECENT_CLIP_MAX_AGE_MS = 60_000L
         private val SYMBOL_MODES = setOf(KeyboardMode.SYMBOLS, KeyboardMode.SYMBOLS_MORE)
         private val LETTER_MODES = setOf(KeyboardMode.TEXT, KeyboardMode.EMAIL, KeyboardMode.URL)
     }

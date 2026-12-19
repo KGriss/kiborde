@@ -31,7 +31,7 @@ enum class ToolbarAction { EMOJI, CLIPBOARD, TRANSLATE, MEMES, BROWSER, TEXT_EDI
 
 /**
  * Provider of the most recent clipboard text, for the strip's "paste" chip.
- * TODO(integration): implemented by the clipboard feature's repository.
+ * Implemented in KibordeImeService on top of ClipboardRepository.
  */
 fun interface RecentClipProvider {
     /** Text copied less than a minute ago, or null. */
