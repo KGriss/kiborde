@@ -63,7 +63,7 @@ private const val STEP_TRY = 3
  * as enabled / selected; steps 3 and 4 are driven by the user.
  */
 @Composable
-fun OnboardingScreen(prefs: Prefs) {
+fun OnboardingScreen(prefs: Prefs, onDone: () -> Unit) {
     val context = LocalContext.current
     val status = rememberImeStatus()
     var manualStep by rememberSaveable { mutableIntStateOf(STEP_PREFERENCES) }
@@ -77,7 +77,7 @@ fun OnboardingScreen(prefs: Prefs) {
         title = "Bienvenue",
         onBack = null,
         actions = {
-            TextButton(onClick = { prefs.onboardingDone = true }) { Text("Passer") }
+            TextButton(onClick = onDone) { Text("Passer") }
         },
     ) {
         StepProgress(step)
@@ -110,7 +110,7 @@ fun OnboardingScreen(prefs: Prefs) {
                         Spacer(Modifier.height(8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             OutlinedButton(onClick = { manualStep = STEP_PREFERENCES }) { Text("Précédent") }
-                            Button(onClick = { prefs.onboardingDone = true }) { Text("Terminer") }
+                            Button(onClick = onDone) { Text("Terminer") }
                         }
                     }
                 }
