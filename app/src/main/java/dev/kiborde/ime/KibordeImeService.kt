@@ -349,6 +349,9 @@ class KibordeImeService : InputMethodService(),
         }
         val row = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
+            // Baseline alignment makes LinearLayout measure weighted children with an UNSPECIFIED
+            // width first, which crashes Compose lazy rows (emoji tabs) with infinite constraints.
+            isBaselineAligned = false
             addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(side, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0f))
         }
