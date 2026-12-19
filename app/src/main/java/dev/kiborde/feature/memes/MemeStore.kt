@@ -2,6 +2,8 @@ package dev.kiborde.feature.memes
 
 import android.content.Context
 import android.net.Uri
+import dev.kiborde.feature.net.ImageSender
+import dev.kiborde.feature.net.MimeTypes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -107,7 +109,7 @@ class MemeStore private constructor(private val context: Context) {
             persist(); publish()
             return@withLock false
         }
-        val shared = ImageSender.prepare(context, meme)
+        val shared = ImageSender.prepareFrom(context, meme.fullUrl)
         val name = "fav_${System.currentTimeMillis()}.${shared.file.extension}"
         withContext(Dispatchers.IO) {
             shared.file.copyTo(File(dir, name), overwrite = true)

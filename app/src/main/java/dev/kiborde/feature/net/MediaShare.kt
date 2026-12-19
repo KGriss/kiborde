@@ -1,4 +1,4 @@
-package dev.kiborde.feature.memes
+package dev.kiborde.feature.net
 
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -6,10 +6,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.core.content.FileProvider
-import dev.kiborde.feature.net.Http
-import dev.kiborde.feature.net.NetError
-import dev.kiborde.feature.net.NetException
-import dev.kiborde.feature.net.downloadTo
 import dev.kiborde.panel.PanelHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -87,9 +83,10 @@ object SharedMedia {
 /** Sends images to the app (or falls back gracefully). */
 object ImageSender {
 
-    /** Downloads / copies [meme]'s full image into cache/shared_media. Runs on IO. */
-    suspend fun prepare(context: Context, meme: Meme): SharedImage = prepareFrom(context, meme.fullUrl)
-
+    /**
+     * Downloads (http/https URL) or copies (absolute file path) an image into cache/shared_media
+     * under a unique name, detecting its real type. Failures are [NetException]s.
+     */
     suspend fun prepareFrom(context: Context, urlOrPath: String): SharedImage {
         val remote = urlOrPath.startsWith("http://") || urlOrPath.startsWith("https://")
         return if (remote) {

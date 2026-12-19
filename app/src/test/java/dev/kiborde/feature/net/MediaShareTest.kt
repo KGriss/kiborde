@@ -1,4 +1,4 @@
-package dev.kiborde.feature.memes
+package dev.kiborde.feature.net
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class MemeMediaTest {
+class MediaShareTest {
     @Test
     fun accepts() {
         assertTrue(MimeTypes.accepts(listOf("image/png", "image/gif"), "image/png"))

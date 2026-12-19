@@ -9,6 +9,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import dev.kiborde.feature.net.Http
+import dev.kiborde.feature.net.ImageSender
+import dev.kiborde.feature.net.SharedImage
+import dev.kiborde.feature.net.SharedMedia
 import dev.kiborde.feature.net.NetException
 import dev.kiborde.feature.net.downloadTo
 import dev.kiborde.panel.InternalEditor
@@ -178,7 +181,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { SharedMedia.cleanOld(appContext) }
-                val image = ImageSender.prepare(appContext, meme)
+                val image = ImageSender.prepareFrom(appContext, meme.fullUrl)
                 val msg = ImageSender.deliver(host, image, meme.title.ifBlank { "Mème" }, meme.remoteUrl)
                 if (msg != null) host.showMessage(msg)
             } catch (e: CancellationException) {
