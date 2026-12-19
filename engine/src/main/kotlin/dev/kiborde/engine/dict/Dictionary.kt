@@ -59,7 +59,7 @@ class Dictionary internal constructor(
     /** Word id of a context token (`<s>` included), or -1. */
     internal fun tokenId(token: String?): Int = when (token) {
         null -> -1
-        Tokenizer.SENTENCE_START -> lm.bos
+        Tokenizer.SENTENCE_START, Tokenizer.CLAUSE_START -> lm.bos
         else -> vocab.resolveToken(token, lm.uniCode)
     }
 

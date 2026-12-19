@@ -100,9 +100,13 @@ class KibordeEngine private constructor(
     }
 
     override fun suggest(request: SuggestionRequest): SuggestionResult {
+        // After a clause break the n-grams (trained without commas) help predict the next word
+        // but not correct it (measured on the benchmark): correct without context there.
+        val clauseStart = request.previousTokens.lastOrNull() == Tokenizer.CLAUSE_START
+        val context = if (clauseStart && request.composing.text.isNotEmpty()) emptyList() else request.previousTokens
         for (slot in slots) {
             slot.logPrior = mixer.logPrior(slot.source)
-            slot.setContext(request.previousTokens)
+            slot.setContext(context)
         }
         val typed = request.composing.text
         if (typed.isEmpty()) return predict(request)
@@ -119,7 +123,7 @@ class KibordeEngine private constructor(
         val ranked = candidates.topIndices(MAX_RANKED, order) { true }
         val protected = AutocorrectPolicy.isProtected(typed, caps, ::isKnownWord) || userData.history.isReverted(typed) ||
             shortcuts.isShortcut(typed) || corrector.literalIsUserWord
-        val sentenceStart = request.previousTokens.lastOrNull().let { it == null || it == Tokenizer.SENTENCE_START }
+        val sentenceStart = context.lastOrNull().let { it == null || it == Tokenizer.SENTENCE_START }
         val capitalizedName = !sentenceStart && typed[0].isUpperCase() && caps != CapsMode.ALL
         val ac = if (config.autocorrectEnabled && !protected) {
             policy.choose(corrector, order, ranked, ::textOf, config.autocorrectStrength, capitalizedName)
@@ -208,7 +212,7 @@ class KibordeEngine private constructor(
             }
             if (elisions > 0) completeElisions(request.previousTokens, out)
         }
-        if (config.emojiSuggestions && last != null && last != Tokenizer.SENTENCE_START) {
+        if (config.emojiSuggestions && last != null && !Tokenizer.isBoundary(last)) {
             for (e in emoji.suggest(last, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
         }
         return if (out.isEmpty()) SuggestionResult.EMPTY else SuggestionResult(out, null, false)

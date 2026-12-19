@@ -94,9 +94,9 @@ class Benchmark(
         var falseExamples = 0
         var missExamples = 0
         for ((si, sentence) in sentences.withIndex()) {
-            for (segment in Tokenizer.segments(sentence)) {
+            for (segment in clauseSegments(sentence)) {
                 val tokens = segment
-                var i = if (tokens[0] == Tokenizer.SENTENCE_START) 1 else 0
+                var i = if (Tokenizer.isBoundary(tokens[0])) 1 else 0
                 while (i < tokens.size) {
                     val context = tokens.subList(maxOf(0, i - 3), i)
                     // Next-word prediction for every token.
@@ -201,6 +201,21 @@ class Benchmark(
             if (top3.any { CharFolding.lower(it.text) == lower }) return (k + 1) to total
         }
         return total to total
+    }
+
+    /**
+     * [Tokenizer.segments], except that a run starting right after `, ; :` begins with
+     * [Tokenizer.CLAUSE_START], as [Tokenizer.previousTokens] gives the IME.
+     */
+    private fun clauseSegments(sentence: String): List<List<String>> {
+        val pieces = sentence.split(',', ';', ':')
+        val out = ArrayList<List<String>>()
+        for ((k, piece) in pieces.withIndex()) {
+            for ((j, seg) in Tokenizer.segments(piece).withIndex()) {
+                out += if (k > 0 && j == 0 && seg[0] == Tokenizer.SENTENCE_START) listOf(Tokenizer.CLAUSE_START) + seg.drop(1) else seg
+            }
+        }
+        return out
     }
 
     private fun capsFor(tokens: List<String>, i: Int) =
