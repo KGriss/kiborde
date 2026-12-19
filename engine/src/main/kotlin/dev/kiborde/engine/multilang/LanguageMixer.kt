@@ -10,7 +10,7 @@ import kotlin.math.ln
  */
 internal class LanguageMixer(
     /** Weight of the accumulated evidence in the priors. */
-    private var beta: Float = 0.35f,
+    private var beta: Float = 0.2f,
     /** Per-word decay of the evidence (memory of about 1 / (1 - decay) words). */
     private var decay: Float = 0.6f,
 ) {

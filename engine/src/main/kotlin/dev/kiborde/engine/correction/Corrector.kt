@@ -43,7 +43,10 @@ internal class Corrector(private var params: CorrectionParams) {
     var literalIsUserWord = false
         private set
 
-    /** The literal is only known in a non-primary language. */
+    /**
+     * The literal is only known in languages that are not currently dominant (prior well below
+     * the most likely language's): typed in French, "pour" stays French even if English has it.
+     */
     var literalOnlySecondary = false
         private set
 
@@ -177,7 +180,9 @@ internal class Corrector(private var params: CorrectionParams) {
         literalOnlySecondary = false
         literalScore = Float.NEGATIVE_INFINITY
         val lower = input.text
-        var knownInPrimary = false
+        var knownInDominant = false
+        var maxPrior = Float.NEGATIVE_INFINITY
+        for (slot in slots) maxPrior = maxOf(maxPrior, slot.logPrior)
         for (slot in slots) {
             val node = slot.trie.find(lower)
             if (node < 0 || slot.trie.ownWordCount(node) == 0) continue
@@ -186,12 +191,12 @@ internal class Corrector(private var params: CorrectionParams) {
                 literalKnownAnyCase = true
                 if (!caseCompatible(slot, id, typed, caps)) continue
                 literalKnown = true
-                if (slot.isPrimary) knownInPrimary = true
+                if (slot.logPrior >= maxPrior - DOMINANT_PRIOR_GAP) knownInDominant = true
                 val s = params.lmWeight * (slot.logProb(id, -1, params.historyWeight) + slot.logPrior)
                 if (s > literalScore) literalScore = s
             }
         }
-        literalOnlySecondary = literalKnown && !knownInPrimary
+        literalOnlySecondary = literalKnown && !knownInDominant
         val uid = user.find(lower)
         if (uid >= 0) {
             literalKnown = true
@@ -249,5 +254,7 @@ internal class Corrector(private var params: CorrectionParams) {
 
     private companion object {
         const val MAX_SUCCESSORS_PER_ROW = 400
+        /** A language within this ln-prior of the most likely one counts as dominant (ln 3). */
+        const val DOMINANT_PRIOR_GAP = 1.1f
     }
 }

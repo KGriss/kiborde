@@ -303,7 +303,7 @@ class KibordeEngine private constructor(
         val chosen = config.languages.mapNotNull { lc -> dictionaries.firstOrNull { it.language == lc.code }?.let { it to lc.weight } }
             .distinctBy { it.first.language }
             .ifEmpty { listOf(dictionaries[0] to 1f) }
-        slots = chosen.mapIndexed { i, (d, _) -> LanguageSlot(d, i).also { it.isPrimary = i == 0 } }
+        slots = chosen.mapIndexed { i, (d, _) -> LanguageSlot(d, i) }
         slotBySource = Array(slots.size) { slots[it] }
         mixer.configure(FloatArray(chosen.size) { chosen[it].second.coerceAtLeast(0.01f) })
         for (slot in slots) slot.rebuildHistory(userData.history)

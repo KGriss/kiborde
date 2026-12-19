@@ -23,9 +23,6 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
     /** ln of the language prior (multilingual typing); 0 for a single language. */
     var logPrior = 0f
 
-    /** True for the primary language (the first enabled one). */
-    var isPrimary = true
-
     val ctx = LmContext()
     private val elisionCtx = Array(Dictionary.ELISIONS.size) { LmContext() }
     private var elisionCtxReady = 0

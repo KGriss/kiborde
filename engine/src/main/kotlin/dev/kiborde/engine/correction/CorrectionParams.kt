@@ -37,7 +37,7 @@ data class CorrectionParams(
     /** A predicted elision is shown merged with its best successor when ln P(successor) >= this. */
     val elisionMergeMinLogProb: Float = -0.7f,
     /** Multilingual priors: weight of the recent-language evidence (see LanguageMixer). */
-    val languageEvidenceWeight: Float = 0.35f,
+    val languageEvidenceWeight: Float = 0.2f,
     /** Multilingual priors: per-word decay of the recent-language evidence. */
     val languageEvidenceDecay: Float = 0.6f,
     /** Completions expanded per request: roots, and best words per root. */
