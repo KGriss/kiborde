@@ -338,10 +338,7 @@ class KibordeImeService : InputMethodService(),
             addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(side, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0f))
         }
-        val rootView = FrameLayout(ctx).apply {
-            addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-            addView(overlayView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        }
+        val rootView = KeyboardRootLayout(ctx, row, overlayView)
         // Keep the keys above the navigation bar / gesture area (edge-to-edge on Android 15+).
         ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
             val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout())

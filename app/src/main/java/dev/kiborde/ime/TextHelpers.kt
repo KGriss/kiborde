@@ -48,17 +48,10 @@ object TextHelpers {
         if (c == '\n') return true
         // Skip closing quotes / parens after the terminator: `fin.» Suite`, `(fin.) Suite`
         var j = i
-        while (j > 0 && "\"'»”’)]}".indexOf(textBefore[j - 1]) >= 0) j--
+        while (j > 0 && ("\"'»”’)]}".indexOf(textBefore[j - 1]) >= 0 || isSpace(textBefore[j - 1]))) j--
         if (j == 0) return false
-        val t = textBefore[j - 1]
-        if (SENTENCE_END.indexOf(t) < 0) return false
-        if (t == '.') {
-            // "etc." / "M." / "p. ex." are not reliable sentence ends but we accept them like
-            // other keyboards; however a period between digits/letters without space ("3.5") never
-            // reaches here because a space is required above.
-            return true
-        }
-        return true
+        // Like other keyboards, abbreviations ("M. Dupont") are treated as sentence ends.
+        return SENTENCE_END.indexOf(textBefore[j - 1]) >= 0
     }
 
     /** Length (in chars) of the last grapheme cluster of [text] (emoji ZWJ sequences, flags, skin tones...). */
