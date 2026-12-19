@@ -76,4 +76,6 @@ dependencies {
     implementation(libs.androidx.webkit)
 
     testImplementation(libs.junit)
+    // Android's org.json is a stub on the JVM: use the real implementation in unit tests.
+    testImplementation(libs.json)
 }
