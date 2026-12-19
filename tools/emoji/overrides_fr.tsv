@@ -1,0 +1,591 @@
+# Mots-clés français supplémentaires (argot de messagerie, expressions courantes).
+# Format : emoji<TAB>mots-clés séparés par | ; ajoutés aux annotations CLDR (les variantes sans accent sont générées).
+😂	mdr|ptdr|lol|mort de rire|hilarant|drôle|rire|xd
+🤣	mdr|ptdr|lol|mort de rire|écroulé|rire aux éclats
+😆	lol|haha|rire|content
+😅	ouf|gêne|gêné|soulagé|stress
+😀	content|sourire|heureux|joie
+😃	content|sourire|heureux|joie
+😄	content|sourire|heureux|joie
+😁	content|sourire|dents|joie
+🙂	sourire|ok|content
+😊	merci|gentil|timide|content|sourire|mignon
+😍	amour|adorer|j'adore|canon|waouh|wow|top
+🥰	amour|adorer|mignon|câlin|tendresse
+😘	bisous|bisou|bise|je t'aime|smack
+😗	bisou|bise
+😚	bisou|bise
+😙	bisou|bise
+😋	miam|délicieux|bon|gourmand|savoureux
+😛	langue|taquin|blague
+😜	blague|clin d'oeil|taquin|fou|folie
+🤪	fou|folie|délire|dingue|zinzin
+😝	langue|taquin|beurk|blague
+🤔	réfléchir|hmm|hum|doute|question|bizarre|réflexion
+🤨	suspect|doute|sceptique|bizarre|sourcil
+😐	bof|neutre|sans expression|ennui
+😑	bof|blasé|blasée|exaspéré
+😶	silence|muet|rien à dire|gêné
+🙄	soupir|bof|agacé|raler|râler|ras le bol|pfff
+😏	narquois|sourire en coin|coquin|malin|suffisant
+😒	bof|agacé|dépité|pas content|jaloux
+😞	déçu|triste|déprimé|dommage
+😔	triste|déçu|pensif|désolé
+😟	inquiet|soucis|stress
+😕	perplexe|confus|bof|hésitation
+🙁	triste|déçu|moue
+☹️	triste|déçu|moue
+😣	galère|effort|souffrir|persévérer
+😖	galère|frustré|énervé
+😫	fatigué|épuisé|marre|ras le bol
+😩	fatigué|épuisé|marre|lassé|désespéré
+😢	triste|pleurer|larme|chagrin|pleure
+😭	triste|pleurer|pleure|sanglots|chagrin|beaucoup de larmes|mdr|mort de rire
+😤	énervé|fâché|colère|souffle|déterminé|fier
+😠	énervé|fâché|colère|grr|furieux
+😡	énervé|fâché|colère|rage|furieux|rouge
+🤬	insulte|gros mots|énervé|colère|rage|putain|merde
+😱	peur|horreur|choqué|cri|waouh|angoisse|effrayé
+😨	peur|angoisse|effrayé|inquiet
+😰	stress|sueur froide|anxieux|angoisse
+😥	déçu|ouf|soulagé|triste
+😓	sueur|stress|fatigue|galère|ouf
+🤗	câlin|calin|bienvenue|merci|accueil|hug
+🤭	oups|gêne|gloussement|secret|pouffer
+🤫	chut|silence|secret|discret
+🫡	respect|salut|à vos ordres|bien reçu|chef
+🤐	chut|bouche cousue|secret|silence
+🥱	bâiller|fatigué|ennuyé|sommeil|dormir|ennui
+😴	dormir|dodo|fatigué|sommeil|zzz|bonne nuit
+😪	fatigué|sommeil|dormir
+🥵	chaud|canicule|transpiration|il fait chaud|sexy
+🥶	froid|gelé|il fait froid|frisquet
+🤢	malade|dégoût|nausée|beurk|écœurant|écoeurant
+🤮	vomir|malade|dégoût|beurk
+🤧	rhume|atchoum|malade|éternuer
+😷	malade|masque|covid|grippe
+🤒	malade|fièvre|grippe|température
+🤕	blessé|bobo|accident|pansement
+😎	cool|lunettes|classe|la classe|vacances|soleil|swag
+🤓	intello|nerd|geek|premier de la classe
+🥳	fête|fete|anniversaire|bravo|félicitations|party|champagne|joyeux
+🤩	waouh|wow|génial|incroyable|étoiles|super
+😇	ange|innocent|bénédiction|gentil|sage
+😈	diable|coquin|méchant|malin|démon
+👿	diable|méchant|furieux|démon
+💀	mort|crâne|je suis mort|mdr|ptdr|squelette
+☠️	mort|crâne|danger|poison|squelette
+💩	caca|merde|crotte|nul|prout
+🤡	clown|pitre|ridicule|rigolo
+👻	fantôme|fantome|halloween|boo|peur
+👽	extraterrestre|alien|ovni|martien
+🤖	robot|ia|intelligence artificielle|bot
+🙈	honte|gêne|timide|pas voir|singe|ne rien voir
+🙉	pas entendre|singe|ne rien entendre
+🙊	chut|oups|singe|ne rien dire|secret
+❤️	amour|cœur|coeur|je t'aime|love|aimer|rouge|romantique
+🧡	amour|cœur|coeur|orange|aimer
+💛	amour|cœur|coeur|jaune|amitié|amitie
+💚	amour|cœur|coeur|vert|écologie|nature
+💙	amour|cœur|coeur|bleu|confiance|amitié
+💜	amour|cœur|coeur|violet
+🖤	cœur|coeur|noir|deuil|triste|humour noir
+🤍	cœur|coeur|blanc|pureté|mariage
+🤎	cœur|coeur|marron
+💔	cœur brisé|coeur brisé|chagrin|rupture|triste|séparation|peine
+💕	amour|cœur|coeur|deux cœurs|couple|aimer
+💞	amour|cœur|coeur|tournant|aimer
+💓	amour|cœur|coeur|battement|aimer
+💗	amour|cœur|coeur|grandissant|aimer
+💖	amour|cœur|coeur|brillant|aimer|étincelles
+💘	amour|cœur|coeur|flèche|cupidon|coup de foudre
+💝	cadeau|amour|cœur|coeur|ruban|saint valentin
+💋	bisous|bisou|baiser|rouge à lèvres|lèvres|smack
+💯	cent|parfait|100|top|excellent|score parfait|bravo
+✅	ok|oui|validé|fait|coche|d'accord|terminé
+☑️	ok|oui|validé|fait|coche
+✔️	ok|oui|validé|fait|coche|bon
+❌	non|faux|erreur|croix|annuler|supprimer|interdit|stop
+⭕	cercle|rond|rouge|ok
+❗	attention|important|alerte|danger|exclamation
+❓	question|comment|pourquoi|quoi|interrogation
+⚠️	attention|danger|alerte|avertissement|prudence
+🚫	interdit|non|défendu|stop
+⛔	interdit|stop|sens interdit|défense d'entrer|danger
+🔞	interdit aux moins de 18 ans|adulte|18|sexe
+👍	ok|d'accord|top|bien|oui|super|bravo|validé|pouce|like|cool|bon|génial|parfait
+👎	non|nul|pas bien|mauvais|dislike|pouce vers le bas|bof|pas d'accord
+👌	ok|parfait|d'accord|nickel|top|super|excellent|impeccable
+🤌	italien|c'est quoi|ma che|doigts|geste italien|question
+✌️	paix|victoire|peace|deux|yeah
+🤞	croiser les doigts|chance|espoir|souhait|bonne chance|j'espère
+🤟	je t'aime|rock|love
+🤘	rock|metal|cornes|rock'n'roll|concert
+🤙	appelle-moi|appel|téléphone|cool|chill|décontracté|surf
+👈	gauche|là|indice|doigt
+👉	droite|là|indice|doigt|regarde|lien
+👆	haut|là|dessus|doigt
+👇	bas|là|dessous|doigt|lien|ci-dessous
+☝️	haut|un|attention|doigt|une seconde|important
+✋	stop|main|arrête|halte|main levée|salut|high five
+🖐️	main|salut|stop|cinq|5
+👋	salut|coucou|bonjour|bye|au revoir|hello|salutation|bonsoir
+🤚	main|stop|arrête
+🖖	spock|vulcain|salut vulcain|star trek|longue vie
+👏	bravo|applaudir|félicitations|applaudissements|bien joué|clap
+🙌	bravo|hourra|youpi|célébration|victoire|champion|yes
+👐	câlin|mains ouvertes|ouvert|accueil
+🤲	prière|offrir|merci|demander
+🤝	accord|deal|affaire|poignée de main|partenariat|marché conclu|merci
+🙏	merci|stp|svp|s'il te plaît|s'il vous plaît|prier|prière|please|espoir|s'il vous plait|namaste|remerciement
+✍️	écrire|stylo|signature|noter|écriture
+💅	vernis|manucure|ongles|cool|je m'en fous|nonchalant|beauté
+🤳	selfie|photo|téléphone
+💪	muscle|fort|force|biceps|sport|courage|bras|musculation|gym
+🦾	robot|bras mécanique|prothèse|force|cyborg
+🧠	cerveau|intelligent|réfléchir|intelligence|cervelle|neurone|idée
+👀	regarder|yeux|voir|regarde|curieux|surveiller|observer|suspect
+👁️	œil|oeil|voir|regarder
+👅	langue|goût|lécher|miam
+👄	bouche|lèvres|bisou|embrasser
+🫶	cœur avec les mains|coeur avec les mains|amour|love|je t'aime
+🫰	argent|claquer|chic|snap|geste
+🫵	toi|vous|c'est toi|pointer
+🙋	moi|je|question|lever la main|présent|présente
+🙆	ok|d'accord|c'est bon
+🙅	non|interdit|pas d'accord|refus|pas question
+🤷	sais pas|je ne sais pas|aucune idée|bof|ça dépend|comment ça|haussement d'épaules|ne pas savoir
+🤦	facepalm|consterné|la honte|désespoir|pas possible|oups|boulette|gaffe
+🤰	enceinte|grossesse|bébé|maman
+🙇	pardon|désolé|désolée|excuse|je m'incline|respect|merci|salut
+💁	bof|information|renseignement|sassy|geste
+💃	danser|danse|fête|flamenco|soirée
+🕺	danser|danse|disco|fête|soirée
+🏃	courir|course|jogging|sport|vite|pressé
+🚶	marcher|marche|promenade|balade
+🧘	méditation|yoga|zen|relaxation|calme|détente
+👶	bébé|bebe|nourrisson|naissance
+👨	homme|monsieur|papa|garçon
+👩	femme|madame|maman|fille|dame
+🧑	personne|adulte
+👴	grand-père|papy|vieux|papi|pépé
+👵	grand-mère|mamie|vieille|mémé
+👮	police|policier|flic|gendarme|agent
+🤴	prince|roi
+👸	princesse|reine
+🎅	père noël|noël|noel|cadeaux
+🤶	mère noël|noël|noel
+🐶	chien|toutou|animal|cabot|chiot
+🐕	chien|toutou|animal|cabot
+🐱	chat|minou|animal|chaton|chatte
+🐈	chat|minou|animal|matou
+🐭	souris|rat|animal
+🐹	hamster|rongeur|animal
+🐰	lapin|animal|lièvre
+🦊	renard|animal|roux|malin
+🐻	ours|animal|nounours
+🐼	panda|animal|ours
+🐨	koala|animal|australie
+🐯	tigre|animal|fauve
+🦁	lion|animal|roi|fauve
+🐮	vache|animal|ferme|meuh|bœuf
+🐷	cochon|porc|animal|ferme|groin
+🐸	grenouille|crapaud|animal|ribbit
+🐵	singe|animal|ouistiti
+🐔	poule|poulet|animal|coq|ferme
+🐧	pingouin|manchot|animal|froid
+🐦	oiseau|animal|piou
+🐤	poussin|oiseau|animal|mignon
+🦆	canard|oiseau|animal|coin coin
+🦉	hibou|chouette|animal|oiseau|sagesse
+🦄	licorne|magique|fantastique|arc-en-ciel|conte
+🐴	cheval|animal|équitation
+🐝	abeille|miel|animal|insecte|bzz
+🦋	papillon|insecte|animal|beau
+🐌	escargot|lent|animal|lenteur
+🐢	tortue|lent|animal|lenteur
+🐍	serpent|animal|reptile|vipère|traître
+🐙	pieuvre|poulpe|animal|mer
+🐟	poisson|animal|mer|pêche
+🐠	poisson|tropical|aquarium|animal
+🐬	dauphin|animal|mer|flipper
+🐳	baleine|animal|mer|océan
+🦈	requin|animal|mer|dents|danger
+🐘	éléphant|animal|trompe|mémoire
+🦒	girafe|animal|cou|grand
+🦓	zèbre|animal|rayures
+🌹	rose|fleur|amour|romantique|saint valentin
+🌷	tulipe|fleur|printemps
+🌸	cerisier|fleur|printemps|japon|sakura
+🌻	tournesol|fleur|soleil|été|ete
+🌳	arbre|forêt|nature|feuillu
+🌴	palmier|vacances|plage|tropical|été|ete
+🍀	trèfle|trefle|chance|bonne chance|irlande|porte-bonheur|porte bonheur
+🌱	pousse|plante|jeune|nature|germer
+🔥	feu|chaud|incroyable|flamme|brûler|bruler|canon|fou|génial|excellent|top|hot|en feu
+✨	étoiles|brillant|magie|nouveau|paillettes|magique|brille|étincelles
+⭐	étoile|favori|top|bravo|nuit
+🌟	étoile|brillant|star|brille|génial
+💫	étourdi|étoile|vertige|magie|étincelle
+💥	explosion|boum|choc|bam|collision|bang
+💢	colère|énervé|veine|fâché
+💦	eau|gouttes|transpiration|sueur|éclaboussure|goutte
+💨	vite|vent|fuite|course|peur|pet|fumée|rapide
+💤	dormir|dodo|zzz|sommeil|fatigué|ennui|bonne nuit
+💭	pensée|penser|réflexion|idée|rêve|bulle
+💬	message|bulle|discussion|parler|sms|dire|conversation|texto
+🗨️	message|bulle|discussion|parler
+💡	idée|ampoule|lumière|inspiration|astuce|trouvé|eureka
+🕳️	trou|gouffre|vide|fosse
+💣	bombe|explosion|danger|bam|boum
+🔔	cloche|notification|alerte|sonnerie|rappel
+🔕	silencieux|muet|pas de son|ne pas déranger|silence
+🎵	musique|note|chanson|son
+🎶	musique|notes|chanson|chanter|chant|son
+🎤	micro|chanter|karaoké|karaoke|chanteur|chant
+🎧	casque|musique|écouter|écouteurs|podcast
+🎸	guitare|musique|rock
+🎹	piano|clavier|musique
+🥁	batterie|tambour|musique|rythme
+🎬	cinéma|film|clap|tournage|action
+🎮	jeu vidéo|manette|jeux|gaming|console|gamer|jouer
+🕹️	jeu vidéo|joystick|arcade|jeux
+🎲	dé|dés|jeu|hasard|chance|jeux de société
+🧩	puzzle|pièce|jeu|solution
+🎯	cible|objectif|but|dans le mille|mission|fléchettes|réussi
+🎳	bowling|quilles|sport|strike
+⚽	foot|football|sport|ballon|match|coupe du monde
+🏀	basket|basketball|sport|ballon|nba
+🏈	football américain|rugby|sport|ballon
+⚾	baseball|sport|balle
+🎾	tennis|sport|raquette|balle
+🏐	volley|volley-ball|sport|ballon|volleyball
+🏉	rugby|sport|ballon
+🎱	billard|jeu|boule
+🏓	ping-pong|tennis de table|sport|raquette
+🏸	badminton|volant|sport|raquette
+🥊	boxe|sport|gant|combat
+🥇	médaille d'or|premier|gagnant|champion|victoire|gagner|numéro 1|numéro un
+🏆	trophée|coupe|champion|victoire|gagner|récompense|bravo|gagnant|félicitations
+🎉	bravo|fête|fete|félicitations|party|célébration|anniversaire|confettis|hourra|youpi|réussite|joyeux|fêter|celebration
+🎊	fête|fete|confettis|célébration|party|anniversaire|bravo|félicitations
+🎈	ballon|fête|fete|anniversaire|gonflable|baudruche
+🎂	gâteau|anniversaire|fête|joyeux anniversaire|bougies|gateau
+🍰	gâteau|dessert|part de gâteau|gateau|sucré
+🎁	cadeau|anniversaire|noël|noel|surprise|offrir|présent
+🎄	noël|noel|sapin|fêtes|fêtes de fin d'année
+🎃	halloween|citrouille|potiron|peur
+🎆	feu d'artifice|fête|fete|14 juillet|nouvel an
+🎇	feu d'artifice|fête|fete|étincelles
+🍺	bière|biere|pinte|boire|bar|apéro|apero|pression|chope
+🍻	bières|bieres|santé|à la tienne|trinquer|cul sec|tchin|tchin tchin|apéro|apero|soirée
+🍷	vin|verre de vin|rouge|apéro|apero|boire|santé
+🍾	champagne|fête|fete|célébration|bouteille|bouchon|nouvel an
+🥂	champagne|trinquer|santé|tchin|tchin tchin|fête|toast|cheers|mariage
+🥃	whisky|alcool|verre|boire|digestif
+🍸	cocktail|martini|boire|apéro|apero|soirée
+🍹	cocktail|vacances|boire|tropical
+☕	café|cafe|boire|petit déjeuner|pause|thé|the|chaud|expresso
+🍵	thé|the|boire|chaud|tisane|matcha
+🥤	soda|boisson|gobelet|boire|paille
+🧃	jus|boisson|brique|boire
+🍼	biberon|bébé|bebe|lait
+🥛	lait|verre de lait|boire
+🍕	pizza|manger|italien|repas|part de pizza
+🍔	burger|hamburger|manger|fast food|fast-food|repas
+🍟	frites|manger|fast food|friture|patates frites
+🌭	hot-dog|hot dog|manger|saucisse|fast food
+🌮	taco|tacos|mexicain|manger|repas
+🌯	burrito|wrap|kebab|manger|durum|dürüm
+🥪	sandwich|manger|casse-croûte|casse-croute|jambon-beurre|repas
+🥖	baguette|pain|boulangerie|manger|français|francais
+🥐	croissant|viennoiserie|petit déjeuner|boulangerie|manger
+🧀	fromage|manger|camembert|gruyère
+🥚	œuf|oeuf|manger|oeufs
+🍳	œuf au plat|oeuf au plat|poêle|cuisine|cuisiner|petit déjeuner
+🥞	crêpes|crepes|pancakes|petit déjeuner|crêpe|crepe
+🥓	bacon|lard|manger|petit déjeuner
+🍖	viande|manger|os|jambon
+🍗	poulet|cuisse de poulet|manger|volaille|viande
+🍝	pâtes|pates|spaghetti|manger|italien|repas|nouilles
+🍜	nouilles|ramen|soupe|manger|asiatique|bol
+🍲	ragoût|ragout|marmite|plat|repas|cuisine|soupe
+🍣	sushi|japonais|poisson cru|manger|japon
+🍱	bento|boîte repas|boite repas|japonais|manger
+🍛	curry|riz|manger|indien|repas
+🍚	riz|manger|bol de riz|repas
+🍦	glace|crème glacée|creme glacee|dessert|cornet|été|ete
+🍨	glace|crème glacée|creme glacee|dessert|coupe glacée
+🍩	donut|beignet|dessert|sucré|sucre|gourmandise
+🍪	cookie|biscuit|gâteau|gateau|goûter|gouter|sucré
+🍫	chocolat|tablette|dessert|sucré|gourmandise|friandise
+🍬	bonbon|sucré|friandise|sucrerie|gourmandise
+🍭	sucette|bonbon|friandise|sucré
+🍎	pomme|fruit|rouge|manger|santé
+🍏	pomme verte|fruit|manger|santé
+🍌	banane|fruit|manger|jaune
+🍓	fraise|fruit|rouge|manger|dessert
+🍇	raisin|fruit|vin|manger
+🍉	pastèque|pasteque|fruit|été|ete|manger
+🍊	orange|mandarine|clémentine|clementine|fruit|agrume
+🍋	citron|fruit|agrume|acide|jaune
+🍒	cerises|cerise|fruit|rouge
+🍑	pêche|peche|fruit|fesses|derrière|derriere
+🍍	ananas|fruit|tropical|manger
+🥑	avocat|fruit|guacamole|manger|santé
+🍅	tomate|légume|legume|rouge|manger
+🥕	carotte|légume|legume|manger|lapin
+🌽	maïs|mais|épi|epi|légume|legume|manger
+🥔	pomme de terre|patate|légume|legume|manger
+🍆	aubergine|légume|legume|violet
+🌶️	piment|épicé|epice|épice|piquant|fort|chaud
+🥦	brocoli|légume|legume|vert|santé
+🥗	salade|manger|santé|légumes|repas|régime|regime
+🍿	pop-corn|popcorn|cinéma|cinema|film|snack
+🏠	maison|chez moi|domicile|foyer|logement|habitation
+🏡	maison|jardin|domicile|foyer
+🏢	immeuble|bureau|travail|boulot|entreprise|bâtiment|batiment
+🏥	hôpital|hopital|santé|médecin|urgences|clinique
+🏫	école|ecole|classe|collège|lycée|cours|enseignement
+🏪	magasin|supérette|superette|dépanneur|commerce|boutique
+🏦	banque|argent|compte|finance
+🏨	hôtel|hotel|nuit|vacances|chambre|séjour
+🏰	château|chateau|roi|conte|princesse|médiéval
+🗼	tour eiffel|paris|france|français|francais|monument|tour
+🗽	statue de la liberté|new york|états-unis|usa|etats-unis
+🗺️	carte|monde|plan|voyage|itinéraire
+🧭	boussole|direction|nord|orientation|aventure
+🏖️	plage|vacances|été|ete|mer|soleil|sable|parasol|détente
+🏝️	île|ile|plage|vacances|désert|paradis|tropical
+🏔️	montagne|neige|alpes|sommet|ski|randonnée|rando
+⛰️	montagne|sommet|randonnée|rando
+🏕️	camping|tente|nature|vacances|bivouac
+⛺	tente|camping|nature|bivouac
+🚗	voiture|auto|bagnole|conduire|route|véhicule|vehicule|trajet|caisse
+🚕	taxi|voiture|uber|course
+🚙	voiture|suv|4x4|véhicule|vehicule
+🚌	bus|autobus|transport|car|transports en commun
+🚎	trolleybus|bus|transport
+🏎️	voiture de course|course|formule 1|f1|vitesse|rapide
+🚓	police|voiture de police|gendarmerie|flics|police|patrouille
+🚑	ambulance|urgence|secours|samu|hôpital|hopital
+🚒	pompiers|camion de pompiers|incendie|urgence|secours
+🚚	camion|livraison|déménagement|demenagement|transport
+🚜	tracteur|ferme|agriculture|champ|agriculteur
+🏍️	moto|deux-roues|scooter|motard|vitesse
+🛵	scooter|mobylette|moto|vespa
+🚲	vélo|velo|bicyclette|bike|cyclisme|pédaler
+🛴	trottinette|patinette
+🚂	train|locomotive|vapeur|chemin de fer
+🚄	tgv|train|rapide|grande vitesse|sncf
+🚆	train|transport|rer|sncf
+🚇	métro|metro|transport|souterrain|ratp
+🚊	tramway|tram|transport
+✈️	avion|vol|voyage|aéroport|aeroport|vacances|décoller|decoller
+🛫	décollage|decollage|départ|depart|avion|vol
+🛬	atterrissage|arrivée|arrivee|avion|vol
+🚀	fusée|fusee|espace|lancement|décoller|decoller|rapide|startup|bravo|top|success|succès
+🛸	ovni|soucoupe volante|extraterrestre|alien|espace
+🚁	hélicoptère|helicoptere|vol
+⛵	voilier|bateau|voile|mer|navigation
+🚤	bateau|vedette|hors-bord|vitesse|mer
+🛳️	paquebot|bateau|croisière|croisiere|navire
+⚓	ancre|bateau|port|marin|mer
+⛽	essence|carburant|station-service|plein|pompe|gazole
+🚦	feu tricolore|feu de circulation|route|attendre|stop|feu
+🚧	travaux|chantier|attention|route barrée|danger
+🚨	urgence|alerte|gyrophare|police|sirène|danger|alarme
+🛑	stop|arrêt|arret|panneau stop|arrêter|arreter
+🌍	terre|monde|planète|planete|europe|afrique|globe|international
+🌎	terre|monde|planète|planete|amérique|amerique|globe
+🌏	terre|monde|planète|planete|asie|globe
+🌐	internet|web|monde|réseau|reseau|globe|site
+🌙	lune|nuit|croissant|dormir
+🌞	soleil|jour|été|ete|beau temps|chaud|sourire
+☀️	soleil|beau temps|été|ete|chaud|jour|lumière|météo|meteo
+⛅	nuageux|soleil|nuage|météo|meteo|éclaircies|eclaircies
+☁️	nuage|nuageux|ciel|météo|meteo|couvert
+🌧️	pluie|pluvieux|il pleut|averse|météo|meteo
+⛈️	orage|tonnerre|éclair|eclair|tempête|tempete|pluie
+🌩️	orage|éclair|eclair|foudre|tonnerre
+❄️	neige|flocon|froid|hiver|glace|il neige
+☃️	bonhomme de neige|neige|hiver|froid|noël|noel
+⛄	bonhomme de neige|neige|hiver|froid|noël|noel
+🌈	arc-en-ciel|couleurs|fierté|fierte|lgbt|pluie|joie
+☔	parapluie|pluie|il pleut|météo|meteo|averse
+⚡	éclair|eclair|foudre|électricité|electricite|énergie|energie|rapide|électrique|puissance
+🌊	vague|mer|océan|ocean|plage|surf|eau|tsunami
+🌪️	tornade|cyclone|tempête|tempete|vent|ouragan
+🌫️	brouillard|brume|météo|meteo
+🌅	lever de soleil|coucher de soleil|aube|matin|horizon
+🌇	coucher de soleil|ville|soir|crépuscule|crepuscule
+📱	téléphone|telephone|portable|mobile|smartphone|appel|natel
+☎️	téléphone|telephone|fixe|appel
+📞	téléphone|telephone|appeler|appel|combiné|allô|allo
+💻	ordinateur|ordi|portable|pc|laptop|mac|informatique|travail|bureau
+🖥️	ordinateur|ordi|écran|ecran|pc|bureau|informatique
+⌨️	clavier|taper|ordinateur|informatique
+🖱️	souris|ordinateur|clic|informatique
+🖨️	imprimante|imprimer|papier|impression
+📷	appareil photo|photo|photographie|image
+📸	flash|photo|appareil photo|selfie|photographie
+📹	caméra|camera|vidéo|video|filmer
+🎥	caméra|camera|cinéma|cinema|film|tournage|vidéo
+📺	télé|tele|télévision|television|écran|ecran|regarder
+📻	radio|musique|poste|écouter
+🔋	batterie|pile|énergie|energie|charge|chargé|charge
+🔌	prise|électricité|electricite|branché|branche|brancher|chargeur|courant
+💾	disquette|sauvegarde|enregistrer|sauvegarder|disque|save|informatique
+💿	cd|disque|musique|dvd
+📀	dvd|disque|film
+🔍	loupe|recherche|chercher|rechercher|trouver|zoom|regarder|enquête|enquete
+🔎	loupe|recherche|chercher|rechercher|trouver|zoom|enquête|enquete
+🔒	cadenas|verrouillé|verrouille|sécurité|securite|fermé|ferme|privé|prive|mot de passe|sécurisé
+🔓	cadenas ouvert|déverrouillé|deverrouille|ouvert|accès|acces
+🔑	clé|cle|clef|ouvrir|accès|acces|sécurité|securite|mot de passe
+🔨	marteau|bricolage|outil|travaux|cogner
+🛠️	outils|réparation|reparation|bricolage|réparer|reparer|maintenance|travaux
+🔧	clé à molette|cle a molette|outil|réparation|reparation|bricolage|plomberie
+⚙️	engrenage|paramètres|parametres|réglages|reglages|mécanique|mecanique|options|configuration
+🧲	aimant|attirer|magnétique|magnetique
+💊	médicament|medicament|pilule|santé|sante|cachet|pharmacie|comprimé|comprime
+💉	seringue|vaccin|piqûre|piqure|prise de sang|injection|médecin|medecin
+🩺	stéthoscope|stethoscope|médecin|medecin|santé|sante|docteur|consultation
+🌡️	thermomètre|thermometre|température|temperature|fièvre|fievre|malade|chaleur
+🩹	pansement|blessure|bobo|soigner
+🧪	éprouvette|eprouvette|science|chimie|laboratoire|test|expérience|experience
+🔬	microscope|science|laboratoire|recherche
+💰	argent|sac d'argent|riche|fric|thune|oseille|pognon|blé|ble|richesse|pièces|pieces
+💵	argent|dollar|billet|cash|liquide|thune
+💶	argent|euro|billet|cash|liquide|thune|fric
+💸	argent|dépenser|depenser|envolé|envole|perdre|fric|thune|gaspillage|cher
+💳	carte bancaire|carte bleue|cb|payer|paiement|crédit|credit|acheter
+🧾	ticket|reçu|recu|facture|addition|caisse
+🛒	caddie|panier|courses|supermarché|supermarche|achat|acheter|chariot|shopping
+🛍️	shopping|achats|sacs|courses|magasins|boutique
+🏷️	étiquette|etiquette|prix|tag|solde|promotion
+📦	colis|paquet|carton|livraison|boîte|boite|envoi|cadeau
+📫	boîte aux lettres|boite aux lettres|courrier|lettre|poste|facteur|mail
+📧	email|e-mail|mail|courriel|message|courrier électronique
+✉️	enveloppe|lettre|courrier|mail|message|courriel|envoyer
+📩	message reçu|message recu|mail|envoyer|envoi|courriel|enveloppe
+📝	note|écrire|ecrire|mémo|memo|liste|crayon|bloc-notes|rédiger|redaction|devoirs
+📄	document|page|feuille|papier|fichier
+📃	document|page|feuille|papier|fichier|parchemin
+📑	documents|pages|marque-pages|signets
+📊	graphique|statistiques|diagramme|barres|données|donnees|chiffres|rapport|résultats|resultats
+📈	hausse|graphique|croissance|augmentation|statistiques|courbe|progrès|progres|bourse|bénéfice|benefice
+📉	baisse|graphique|chute|diminution|statistiques|courbe|crise|bourse|perte
+📅	calendrier|date|jour|agenda|planning|rendez-vous|rdv|événement|evenement
+📆	calendrier|date|jour|agenda|planning|rendez-vous|rdv|éphéméride
+🗓️	calendrier|planning|agenda|rendez-vous|rdv
+⏰	réveil|reveil|alarme|heure|horloge|réveille-matin|matin|se lever|retard
+⏳	sablier|attendre|temps|patience|chargement|patienter|en attente
+⌛	sablier|attendre|temps|patience|chargement|délai|delai
+🕐	une heure|heure|horloge|temps|1h
+⌚	montre|heure|temps|horloge|montre connectée
+📌	épingle|epingle|punaise|important|fixer|épingler|epingler|lieu|ici
+📍	position|lieu|localisation|adresse|ici|repère|repere|carte|rdv|rendez-vous|gps
+📎	trombone|pièce jointe|piece jointe|joindre|attacher|document|fichier|bureau
+✂️	ciseaux|couper|découper|decouper|bricolage|coiffeur
+🗑️	poubelle|corbeille|supprimer|jeter|déchets|dechets|ordures|effacer
+📚	livres|bibliothèque|bibliotheque|lecture|lire|étudier|etudier|études|etudes|réviser|reviser|école|ecole|cours
+📖	livre ouvert|lire|lecture|roman|histoire|étude|etude|livre
+📕	livre|rouge|lecture|livre fermé|manuel
+🎓	diplôme|diplome|études|etudes|université|universite|fac|bac|chapeau de diplômé|remise de diplômes|graduation
+✏️	crayon|écrire|ecrire|dessiner|noter|papier
+🖊️	stylo|écrire|ecrire|signer|noter|bille
+🖋️	stylo plume|écrire|ecrire|signer|plume
+🖌️	pinceau|peinture|dessin|art|peindre
+🎨	peinture|palette|art|dessin|couleurs|artiste|créatif|creatif|peindre
+👑	couronne|roi|reine|champion|royal|majesté|majeste|chef|boss|top
+💍	bague|alliance|mariage|fiançailles|fiancailles|bijou|demande en mariage|diamant|se marier
+💎	diamant|bijou|précieux|precieux|pierre|luxe|riche|gemme|valeur
+👗	robe|vêtement|vetement|mode|habit|soirée|soiree
+👕	t-shirt|tee-shirt|vêtement|vetement|habit|haut|maillot
+👖	jean|pantalon|vêtement|vetement|habit
+🧥	manteau|veste|vêtement|vetement|habit|froid|hiver
+👟	basket|baskets|chaussures|sport|sneakers|tennis|chaussure
+👠	talons|talon|chaussures|chaussure|mode|escarpin|talon haut
+👜	sac à main|sac a main|sac|mode|femme
+🎒	sac à dos|sac a dos|cartable|école|ecole|voyage|randonnée|rentrée|rentree
+🕶️	lunettes de soleil|soleil|cool|été|ete|lunettes noires|classe|vacances
+👓	lunettes|vue|optique|voir|lire
+🌂	parapluie|pluie|météo|meteo
+🧢	casquette|chapeau|mode|sport
+🇫🇷	france|français|francais|drapeau français|bleu blanc rouge|bleu-blanc-rouge|paris|hexagone|les bleus|allez les bleus
+🇧🇪	belgique|belge|drapeau belge|bruxelles|frites
+🇨🇭	suisse|helvétique|helvetique|drapeau suisse|berne|genève|geneve
+🇨🇦	canada|canadien|québec|quebec|drapeau canadien|érable|erable
+🇱🇺	luxembourg|luxembourgeois|drapeau luxembourgeois
+🇲🇦	maroc|marocain|drapeau marocain|rabat|casablanca
+🇩🇿	algérie|algerie|algérien|algerien|drapeau algérien|alger
+🇹🇳	tunisie|tunisien|drapeau tunisien|tunis
+🇸🇳	sénégal|senegal|sénégalais|senegalais|drapeau sénégalais|dakar
+🇨🇮	côte d'ivoire|cote d'ivoire|ivoirien|drapeau ivoirien|abidjan
+🇪🇺	europe|union européenne|union europeenne|ue|drapeau européen|drapeau europeen|euro
+🇬🇧	royaume-uni|royaume uni|angleterre|anglais|drapeau britannique|londres|uk
+🇺🇸	états-unis|etats-unis|usa|américain|americain|amérique|amerique|drapeau américain
+🇩🇪	allemagne|allemand|drapeau allemand|berlin
+🇪🇸	espagne|espagnol|drapeau espagnol|madrid
+🇮🇹	italie|italien|drapeau italien|rome
+🇵🇹	portugal|portugais|drapeau portugais|lisbonne
+🏳️‍🌈	arc-en-ciel|fierté|fierte|lgbt|lgbtq|gay|pride|drapeau arc-en-ciel|égalité|egalite
+🏴‍☠️	pirate|corsaire|drapeau pirate|jolly roger|piraterie
+🏁	arrivée|arrivee|damier|course|finish|fin|drapeau à damier|terminé|termine
+🚩	drapeau rouge|alerte|attention|danger|mauvais signe|red flag
+🔴	rouge|cercle rouge|point rouge|stop|enregistrer
+🟢	vert|cercle vert|ok|disponible|en ligne
+🔵	bleu|cercle bleu
+🟡	jaune|cercle jaune
+🟠	orange|cercle orange
+🟣	violet|cercle violet
+⚫	noir|cercle noir
+⚪	blanc|cercle blanc
+➕	plus|ajouter|addition|positif
+➖	moins|retirer|soustraction|négatif|negatif
+➗	diviser|division|partage
+✖️	multiplier|multiplication|fois|croix
+♻️	recyclage|recycler|écologie|ecologie|environnement|tri|recyclé
+🆗	ok|d'accord|bon|c'est bon|validé|valide
+🆕	nouveau|nouvelle|nouveauté|nouveaute|neuf|new
+🆓	gratuit|free|offert|sans frais
+🔝	haut|top|sommet|en haut|meilleur
+🔜	bientôt|bientot|prochainement|à venir|a venir|soon
+🔙	retour|dos|précédent|precedent|back
+🔄	actualiser|rafraîchir|rafraichir|recharger|synchroniser|rotation|refresh|boucle
+🔁	répéter|repeter|boucle|répétition|repetition|repeat
+🔀	aléatoire|aleatoire|mélanger|melanger|shuffle
+▶️	lecture|lire|play|démarrer|demarrer|jouer|vidéo|video
+⏸️	pause|attendre|arrêter|arreter|suspendre
+⏹️	stop|arrêt|arret|arrêter|arreter
+⏭️	suivant|passer|prochain|piste suivante
+⏮️	précédent|precedent|retour|piste précédente
+🔊	volume|fort|son|haut-parleur|bruit|audio|augmenter
+🔉	volume|moyen|son|haut-parleur|audio
+🔈	volume|bas|son|haut-parleur|audio
+🔇	muet|silence|sans son|couper le son|mute
+🔱	trident|poséidon|poseidon|neptune|fourche
+⚜️	fleur de lys|france|royauté|royaute|héraldique|heraldique|scout
+🏛️	bâtiment|batiment|monument|musée|musee|antique|grec|cour|tribunal|institution|banque
+⚖️	justice|balance|tribunal|loi|avocat|équilibre|equilibre|juge|droit
+🧿	mauvais œil|mauvais oeil|nazar|porte-bonheur|protection|talisman
+🪄	baguette magique|magie|magicien|sorcier|sortilège|sortilege
+🔮	boule de cristal|voyance|avenir|magie|voyante|prédire|predire|mystère|mystere
+🧸	ours en peluche|nounours|peluche|doudou|enfant|jouet
+🪩	boule à facettes|boule a facettes|disco|soirée|soiree|fête|fete|danse
+🧨	pétard|petard|explosion|feu d'artifice|nouvel an
+🥳	fête|fete|anniversaire|bravo|félicitations|party|champagne
+🧑‍💻	développeur|developpeur|informaticien|codeur|programmeur|dev|code|geek|coder
+🧑‍🍳	cuisinier|cuisinière|cuisiniere|chef|cuistot|cuisine
+🧑‍⚕️	médecin|medecin|docteur|santé|sante|infirmier|soignant
+🧑‍🏫	professeur|prof|enseignant|maître|maitre|instituteur|école|ecole
+🧑‍🎓	étudiant|etudiant|élève|eleve|diplômé|diplome|fac
+🧑‍🚀	astronaute|espace|cosmonaute|fusée|fusee
+🧑‍🚒	pompier|incendie|secours|feu
+🧑‍✈️	pilote|avion|aviation
+🧑‍🌾	agriculteur|paysan|fermier|ferme|agricultrice|champ
+🧑‍🎨	artiste|peintre|art|créateur|createur
+🧑‍🔧	mécanicien|mecanicien|garagiste|réparateur|reparateur|plombier|électricien|electricien
+🧑‍🔬	scientifique|chercheur|laboratoire|science
+🧑‍💼	employé|employe|bureau|cadre|travail|boulot|entrepreneur|costard
