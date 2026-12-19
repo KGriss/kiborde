@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ime_name">Kiborde Keyboard</string>
+    <string name="subtype_fr">French (AZERTY)</string>
+    <string name="subtype_en">English (QWERTY)</string>
+    <string name="kb_toolbar">Toolbar</string>
+    <string name="kb_suggestions">Suggestions</string>
+    <string name="kb_settings">Settings</string>
+    <string name="kb_one_handed">One-handed mode</string>
+    <string name="kb_one_handed_switch">Switch side</string>
+    <string name="kb_one_handed_exit">Exit one-handed mode</string>
+    <string name="kb_back">Back to keyboard</string>
+    <string name="kb_cancel">Cancel</string>
+    <string name="kb_remove">Remove</string>
+    <string name="kb_remove_word">Stop suggesting “%1$s”?</string>
+    <string name="kb_word_removed">“%1$s” will no longer be suggested</string>
+    <string name="kb_voice">Voice typing</string>
+    <string name="kb_voice_listening">Speak now…</string>
+    <string name="kb_voice_stop">Stop voice typing</string>
+    <string name="kb_voice_unavailable">No speech recognition service available</string>
+    <string name="kb_voice_permission">Allow the microphone to use voice typing</string>
+    <string name="kb_voice_error">Voice typing failed, try again</string>
+    <string name="kb_voice_no_match">Didn\'t catch that, try again</string>
+    <string name="kb_paste">Paste</string>
+    <string name="kb_no_image_support">This app does not accept images</string>
+    <string name="panel_emoji">Emoji</string>
+    <string name="panel_clipboard">Clipboard</string>
+    <string name="panel_translate">Translate</string>
+    <string name="panel_memes">Memes</string>
+    <string name="panel_browser">Browser</string>
+    <string name="panel_text_edit">Text editing</string>
+    <string name="panel_kaomoji">Kaomoji</string>
+    <string name="permission_mic_title">Microphone</string>
+    <string name="permission_mic_denied">Without microphone access, voice typing is unavailable</string>
+</resources>

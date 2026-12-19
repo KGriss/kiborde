@@ -35,6 +35,15 @@
                 android:resource="@xml/method" />
         </service>
 
+        <!-- Asks runtime permissions (microphone) on behalf of the IME. -->
+        <activity
+            android:name=".ime.PermissionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity
             android:name=".settings.SettingsActivity"
             android:exported="true"

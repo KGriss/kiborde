@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application>
+        <!-- Debug-only screen with text fields of every input type, to test the keyboard. -->
+        <activity
+            android:name="dev.kiborde.debug.TypingTestActivity"
+            android:exported="true"
+            android:label="Kiborde – test de saisie"
+            android:windowSoftInputMode="adjustResize|stateAlwaysVisible">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <receiver
+            android:name="dev.kiborde.debug.DebugPrefsReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="dev.kiborde.debug.SET_PREF" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
