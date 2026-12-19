@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -285,6 +286,7 @@ object ClipboardPanel : KeyboardPanel {
         onToggleExpanded: () -> Unit,
     ) {
         val theme = host.theme.value
+        val currentToggle by rememberUpdatedState(onToggleExpanded)
         Column(
             Modifier
                 .fillMaxWidth()
@@ -302,7 +304,7 @@ object ClipboardPanel : KeyboardPanel {
                             },
                             onLongPress = {
                                 host.keyFeedback()
-                                onToggleExpanded()
+                                currentToggle()
                             },
                         )
                     }

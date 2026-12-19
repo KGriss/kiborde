@@ -47,14 +47,17 @@ import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SportsSoccer
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.snapshotFlow
@@ -142,6 +145,7 @@ object EmojiPanel : KeyboardPanel {
         }
         val theme = host.theme.value
 
+        CompositionLocalProvider(LocalContentColor provides theme.textColor) {
         Box(Modifier.fillMaxSize().background(theme.backgroundColor)) {
             val cat = catalog
             if (cat == null) {
@@ -166,6 +170,7 @@ object EmojiPanel : KeyboardPanel {
                     },
                 )
             }
+        }
         }
     }
 
@@ -384,23 +389,26 @@ object EmojiPanel : KeyboardPanel {
         onTap: (EmojiEntry) -> Unit,
         onLongPress: (EmojiEntry, Rect) -> Unit,
     ) {
-        var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+        // Plain holder (not state): updating it on every scroll frame must not recompose the cell.
+        val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+        val currentTap by rememberUpdatedState(onTap)
+        val currentLongPress by rememberUpdatedState(onLongPress)
         Box(
             Modifier
                 .height(44.dp)
                 .fillMaxWidth()
-                .onGloballyPositioned { coords = it }
+                .onGloballyPositioned { coords[0] = it }
                 .pointerInput(entry) {
                     detectTapGestures(
-                        onTap = { onTap(entry) },
+                        onTap = { currentTap(entry) },
                         onLongPress = {
-                            coords?.takeIf { c -> c.isAttached }?.let { c -> onLongPress(entry, c.boundsInRoot()) }
+                            coords[0]?.takeIf { c -> c.isAttached }?.let { c -> currentLongPress(entry, c.boundsInRoot()) }
                         },
                     )
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text(display, fontSize = 27.sp, maxLines = 1, color = Color.Unspecified)
+            Text(display, fontSize = 27.sp, maxLines = 1)
         }
     }
 
