@@ -1,0 +1,380 @@
+package dev.kiborde.ime
+
+import android.text.InputType
+import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
+import dev.kiborde.engine.Suggestion
+import dev.kiborde.engine.SuggestionKind
+import dev.kiborde.engine.SuggestionResult
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class InputLogicTest {
+
+    private lateinit var editor: FakeEditor
+    private lateinit var backend: FakeBackend
+    private lateinit var logic: InputLogic
+    private var now = 1_000_000L
+    private val updates = mutableListOf<SuggestionsUpdate>()
+
+    private val textField = FieldConfig.from(
+        InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
+        EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION,
+        0, 0,
+    )
+
+    @Before
+    fun setUp() {
+        editor = FakeEditor()
+        backend = FakeBackend()
+        logic = InputLogic(editor, backend) { now }
+        editor.onUpdate = { s, e, cs, ce -> logic.onUpdateSelection(s, e, cs, ce) }
+        logic.listener = object : InputLogic.Listener {
+            override fun onSuggestions(update: SuggestionsUpdate) { updates += update }
+            override fun onShiftStateChanged(state: ShiftState) = Unit
+        }
+        start(textField)
+    }
+
+    private fun start(field: FieldConfig, settings: TypingSettings = TypingSettings()) {
+        logic.settings = settings
+        logic.startInput(field.copy(initialSelStart = editor.selStart, initialSelEnd = editor.selEnd))
+    }
+
+    /** Types [s] key by key (no shift handling: letters are given already cased). */
+    private fun type(s: String) {
+        for (c in s) {
+            now += 120
+            when (c) {
+                '<' -> logic.onDelete()
+                else -> logic.onCharacter(c.toString())
+            }
+            editor.flushUpdates()
+        }
+    }
+
+    private fun correction(typed: String, corrected: String) {
+        backend.scripted[typed] = SuggestionResult(
+            listOf(Suggestion(corrected, SuggestionKind.CORRECTION, 1f)),
+            autoCorrection = Suggestion(corrected, SuggestionKind.CORRECTION, 1f),
+            typedWordIsValid = false,
+        )
+    }
+
+    @Test
+    fun typingWordAndSpaceCommitsIt() {
+        type("bonjour ")
+        assertEquals("bonjour ", editor.toString())
+        assertEquals(-1, editor.compStart)
+        assertEquals("bonjour", backend.commits.single().committed)
+    }
+
+    @Test
+    fun autocorrectionAppliedOnSpace() {
+        correction("bonjoru", "bonjour")
+        type("bonjoru ")
+        assertEquals("bonjour ", editor.toString())
+        val commit = backend.commits.single()
+        assertTrue(commit.wasAutoCorrected)
+        assertEquals("bonjoru", commit.typed)
+    }
+
+    @Test
+    fun autocorrectionAppliedOnPunctuation() {
+        correction("bonjoru", "bonjour")
+        type("bonjoru,")
+        assertEquals("bonjour,", editor.toString())
+    }
+
+    @Test
+    fun backspaceRightAfterAutocorrectionRevertsIt() {
+        correction("bonjoru", "bonjour")
+        type("bonjoru <")
+        assertEquals("bonjoru ", editor.toString())
+        assertEquals("bonjoru" to "bonjour", backend.reverts.single())
+        // A second backspace deletes normally.
+        type("<")
+        assertEquals("bonjoru", editor.toString())
+    }
+
+    @Test
+    fun noRevertAfterAnotherKey() {
+        correction("bonjoru", "bonjour")
+        type("bonjoru a<")
+        assertEquals("bonjour ", editor.toString())
+        assertTrue(backend.reverts.isEmpty())
+    }
+
+    @Test
+    fun noAutocorrectionInEmailField() {
+        correction("bonjoru", "bonjour")
+        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0, 0, 0))
+        type("bonjoru ")
+        assertEquals("bonjoru ", editor.toString())
+    }
+
+    @Test
+    fun noAutocorrectionWhenDisabled() {
+        correction("bonjoru", "bonjour")
+        start(textField, TypingSettings(autocorrect = false))
+        type("bonjoru ")
+        assertEquals("bonjoru ", editor.toString())
+    }
+
+    @Test
+    fun pickingSuggestionAddsPhantomSpaceThatPunctuationAbsorbs() {
+        type("bonj")
+        logic.pickSuggestion(Suggestion("bonjour", SuggestionKind.COMPLETION, 1f))
+        editor.flushUpdates()
+        assertEquals("bonjour ", editor.toString())
+        type(".")
+        assertEquals("bonjour. ", editor.toString())
+        assertTrue(backend.commits.last().wasPickedFromSuggestions)
+    }
+
+    @Test
+    fun phantomSpaceNotDoubledBySpaceWithoutDoubleSpacePeriod() {
+        start(textField, TypingSettings(doubleSpacePeriod = false))
+        type("bonj")
+        logic.pickSuggestion(Suggestion("bonjour", SuggestionKind.COMPLETION, 1f))
+        editor.flushUpdates()
+        type(" ")
+        assertEquals("bonjour ", editor.toString())
+    }
+
+    @Test
+    fun frenchSpacingBeforeQuestionMarkAfterPick() {
+        start(textField, TypingSettings(frenchPunctuationSpacing = true))
+        type("quoi")
+        logic.pickSuggestion(Suggestion("quoi", SuggestionKind.TYPED, 1f))
+        editor.flushUpdates()
+        type("?")
+        assertEquals("quoi ? ", editor.toString())
+    }
+
+    @Test
+    fun frenchSpacingWhenTypingDirectly() {
+        start(textField, TypingSettings(frenchPunctuationSpacing = true))
+        type("quoi?")
+        assertEquals("quoi ?", editor.toString())
+        editor.setTextExternally("")
+        editor.flushUpdates()
+        type("il dit :")
+        assertEquals("il dit :", editor.toString())
+    }
+
+    @Test
+    fun frenchGuillemets() {
+        start(textField, TypingSettings(frenchPunctuationSpacing = true))
+        type("«oui»")
+        assertEquals("« oui »", editor.toString())
+    }
+
+    @Test
+    fun noFrenchSpacingInTimes() {
+        start(textField, TypingSettings(frenchPunctuationSpacing = true))
+        type("12:30")
+        assertEquals("12:30", editor.toString())
+    }
+
+    @Test
+    fun elisionIsCommittedAsItsOwnToken() {
+        type("j'ai ")
+        assertEquals("j'ai ", editor.toString())
+        assertEquals(listOf("j'", "ai"), backend.commits.map { it.committed })
+        assertEquals("j'", backend.commits[1].previousTokens.last())
+    }
+
+    @Test
+    fun elisionWithTypographicApostrophe() {
+        start(textField, TypingSettings(typographicApostrophe = true))
+        type("qu'il ")
+        assertEquals("qu’il ", editor.toString())
+        assertEquals(listOf("qu'", "il"), backend.commits.map { it.committed })
+    }
+
+    @Test
+    fun apostropheInsideWordIsKept() {
+        type("aujourd'hui ")
+        assertEquals("aujourd'hui ", editor.toString())
+        assertEquals("aujourd'hui", backend.commits.single().committed)
+    }
+
+    @Test
+    fun hyphenIsPartOfWord() {
+        type("peut-être ")
+        assertEquals("peut-être", backend.commits.single().committed)
+    }
+
+    @Test
+    fun suggestionEndingWithApostropheHasNoTrailingSpace() {
+        type("bonjour ")
+        logic.pickSuggestion(Suggestion("j'", SuggestionKind.PREDICTION, 1f))
+        editor.flushUpdates()
+        assertEquals("bonjour j'", editor.toString())
+    }
+
+    @Test
+    fun doubleSpaceInsertsPeriod() {
+        type("salut  ")
+        assertEquals("salut. ", editor.toString())
+    }
+
+    @Test
+    fun slowDoubleSpaceDoesNotInsertPeriod() {
+        type("salut ")
+        now += 2_000
+        type(" ")
+        assertEquals("salut  ", editor.toString())
+    }
+
+    @Test
+    fun doubleSpaceDisabled() {
+        start(textField, TypingSettings(doubleSpacePeriod = false))
+        type("salut  ")
+        assertEquals("salut  ", editor.toString())
+    }
+
+    @Test
+    fun deletesWholeEmojiClusters() {
+        val emojis = listOf("👍🏽", "👨‍👩‍👧", "🇫🇷", "❤️", "é")
+        for (e in emojis) {
+            editor.setTextExternally("a$e")
+            editor.flushUpdates()
+            logic.onDelete()
+            editor.flushUpdates()
+            assertEquals("deleting $e", "a", editor.toString())
+        }
+    }
+
+    @Test
+    fun deleteOnEmptyFieldDoesNothing() {
+        logic.onDelete()
+        assertTrue(editor.keys.isEmpty())
+        assertEquals("", editor.toString())
+    }
+
+    @Test
+    fun deleteRemovesComposingChars() {
+        type("bonj<<")
+        assertEquals("bo", editor.toString())
+        assertEquals(0, editor.compStart)
+        assertEquals(2, editor.compEnd)
+    }
+
+    @Test
+    fun deletingBackIntoWordReopensIt() {
+        type("salut ")
+        type("<")
+        assertEquals("salut", editor.toString())
+        assertEquals(0, editor.compStart)
+        assertEquals(5, editor.compEnd)
+        assertEquals("salut", logic.composingText)
+    }
+
+    @Test
+    fun movingCursorToWordReopensItAndPickReplacesIt() {
+        editor.setTextExternally("bonjour monde", cursor = 13)
+        editor.flushUpdates()
+        editor.userMoveCursor(7)
+        assertEquals("bonjour", logic.composingText)
+        assertEquals(0 to 7, editor.compStart to editor.compEnd)
+        logic.pickSuggestion(Suggestion("Bonjour", SuggestionKind.CORRECTION, 1f))
+        editor.flushUpdates()
+        assertEquals("Bonjour monde", editor.toString())
+    }
+
+    @Test
+    fun typingInMiddleOfWordInsertsAtCursor() {
+        editor.setTextExternally("bonjour", cursor = 7)
+        editor.flushUpdates()
+        editor.userMoveCursor(3)
+        type("x")
+        assertEquals("bonxjour", editor.toString())
+    }
+
+    @Test
+    fun deletesSelection() {
+        editor.setTextExternally("bonjour monde", cursor = 13)
+        editor.flushUpdates()
+        editor.userMoveCursor(0, 8)
+        logic.onDelete()
+        editor.flushUpdates()
+        assertEquals("monde", editor.toString())
+    }
+
+    @Test
+    fun enterPerformsActionOrNewline() {
+        type("salut\n")
+        assertEquals("salut\n", editor.toString())
+        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEND, 0, 0))
+        type("ok")
+        logic.onEnter()
+        assertEquals(listOf(EditorInfo.IME_ACTION_SEND), editor.actions)
+    }
+
+    @Test
+    fun rawFieldSendsKeyEvents() {
+        start(FieldConfig.from(InputType.TYPE_NULL, 0))
+        logic.onDelete()
+        logic.onEnter()
+        assertEquals(listOf(KeyEvent.KEYCODE_DEL, KeyEvent.KEYCODE_ENTER), editor.keys)
+    }
+
+    @Test
+    fun autoCapsAtSentenceStart() {
+        assertEquals(ShiftState.AUTO, logic.shift.state)
+        type("Salut")
+        assertEquals(ShiftState.OFF, logic.shift.state)
+        type(". ")
+        assertEquals(ShiftState.AUTO, logic.shift.state)
+    }
+
+    @Test
+    fun noAutoCapsWhenDisabled() {
+        start(textField, TypingSettings(autoCapitalization = false))
+        assertEquals(ShiftState.OFF, logic.shift.state)
+    }
+
+    @Test
+    fun noSuggestionsInPasswordField() {
+        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, 0))
+        updates.clear()
+        backend.requests.clear()
+        type("secret")
+        assertTrue(backend.requests.isEmpty())
+        assertTrue(updates.all { !it.enabled })
+        assertTrue(backend.commits.isEmpty())
+    }
+
+    @Test
+    fun previousTokensPassedToEngine() {
+        type("je pense qu'il")
+        val last = backend.requests.last()
+        assertEquals("il", last.composing.text)
+        assertEquals(listOf("je", "pense", "qu'"), last.previousTokens.takeLast(3))
+    }
+
+    @Test
+    fun wordGluedToDigitIsNotAutocorrected() {
+        correction("e", "é")
+        type("2e ")
+        assertEquals("2e ", editor.toString())
+    }
+
+    @Test
+    fun emojiSuggestionKeepsTheWord() {
+        type("chat")
+        logic.pickSuggestion(Suggestion("🐱", SuggestionKind.EMOJI, 1f))
+        editor.flushUpdates()
+        assertEquals("chat 🐱 ", editor.toString())
+    }
+
+    @Test
+    fun blacklistForwardsToEngine() {
+        logic.blacklist("cnnard")
+        assertEquals(listOf("cnnard"), backend.blacklisted)
+    }
+}
