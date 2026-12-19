@@ -6,6 +6,11 @@ confort d'un clavier moderne, sans envoyer vos frappes à qui que ce soit.
 
 > 🚧 Projet en cours de développement actif.
 
+<p align="center">
+  <img src="docs/screenshots/clavier.png" width="45%" alt="Clavier AZERTY avec barre d'outils" />
+  <img src="docs/screenshots/emoji.png" width="45%" alt="Panneau emoji et recherche en français" />
+</p>
+
 ## Fonctionnalités
 
 - Autocorrection et suggestions optimisées pour le français (accents, élisions, homophones)
@@ -17,6 +22,12 @@ confort d'un clavier moderne, sans envoyer vos frappes à qui que ce soit.
 - Dictée vocale, panneau d'édition (curseur, sélection, copier / coller)
 - Traducteur, banque de mèmes, mini-navigateur
 - Thèmes clair / sombre / noir AMOLED / Material You, mode une main, hauteur réglable
+
+## Captures
+
+| Panneaux (presse-papiers, traduction, mèmes, navigateur, édition) | Thèmes |
+|---|---|
+| ![Panneaux](docs/screenshots/panneaux.png) | ![Thèmes](docs/screenshots/themes.png) |
 
 ## Compiler
 
