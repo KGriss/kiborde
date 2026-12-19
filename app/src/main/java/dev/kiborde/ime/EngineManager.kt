@@ -9,7 +9,13 @@ import dev.kiborde.engine.CapsMode
 import dev.kiborde.engine.CommitEvent
 import dev.kiborde.engine.GestureRequest
 import dev.kiborde.engine.KeyboardGeometry
+import dev.kiborde.engine.AutocorrectStrength
+import dev.kiborde.engine.dict.Dictionary
+import dev.kiborde.engine.KibordeEngine
+import dev.kiborde.engine.LanguageConfig
 import dev.kiborde.engine.StubEngine
+import dev.kiborde.engine.emoji.EmojiData
+import java.io.File
 import dev.kiborde.engine.Suggestion
 import dev.kiborde.engine.SuggestionEngine
 import dev.kiborde.engine.SuggestionKind
@@ -40,6 +46,12 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
 
     /** Accessed only from the engine thread. */
     private var engine: SuggestionEngine? = null
+
+    /** Languages whose dictionaries are loaded in [engine]. Engine thread only. */
+    private var loadedLanguages: List<String> = emptyList()
+
+    /** Last geometry sent, replayed when the engine is recreated. Engine thread only. */
+    private var geometry: KeyboardGeometry? = null
     @Volatile private var config = EngineConfig()
     @Volatile var isLoaded = false
         private set
@@ -47,17 +59,24 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
     private val pendingSuggest = AtomicReference<Pair<SuggestionRequest, (SuggestionResult) -> Unit>?>(null)
 
     init {
-        executor.execute {
-            val start = SystemClock.elapsedRealtime()
-            engine = try {
-                createEngine(appContext)
-            } catch (t: Throwable) {
-                Log.e(TAG, "Engine creation failed, falling back to StubEngine", t)
-                StubEngine()
-            }
-            isLoaded = true
-            Log.i(TAG, "Engine ready in ${SystemClock.elapsedRealtime() - start} ms")
+        executor.execute { recreateEngine() }
+    }
+
+    /** (Re)creates the engine for the languages of the current [config]. Engine thread only. */
+    private fun recreateEngine() {
+        val start = SystemClock.elapsedRealtime()
+        val c = config
+        engine?.flush()
+        engine = try {
+            createEngine(appContext, c)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Engine creation failed, falling back to StubEngine", t)
+            StubEngine()
         }
+        loadedLanguages = c.languages
+        geometry?.let { engine?.setKeyboardGeometry(it) }
+        isLoaded = true
+        Log.i(TAG, "Engine ready for ${c.languages} in ${SystemClock.elapsedRealtime() - start} ms")
     }
 
     private inline fun onEngine(crossinline block: (SuggestionEngine) -> Unit) {
@@ -136,7 +155,10 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
         }
     }
 
-    override fun setGeometry(geometry: KeyboardGeometry) = onEngine { it.setKeyboardGeometry(geometry) }
+    override fun setGeometry(geometry: KeyboardGeometry) = onEngine {
+        this.geometry = geometry
+        it.setKeyboardGeometry(geometry)
+    }
 
     override fun onWordCommitted(event: CommitEvent) {
         val learning = config.learning
@@ -148,10 +170,19 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
     override fun addUserWord(word: String) = onEngine { it.addUserWord(word) }
 
     override fun setConfig(config: EngineConfig) {
+        if (config == this.config) return
         this.config = config
-        // TODO(integration): map EngineConfig (autocorrectStrength, languages, nextWordPrediction...)
-        //  to the real engine's own configuration type here, on the engine thread.
+        executor.execute {
+            val current = engine ?: return@execute // The initial creation will use this config.
+            if (config.languages != loadedLanguages) {
+                recreateEngine() // Dictionaries are loaded per language: reload (< 100 ms per language).
+            } else {
+                (current as? KibordeEngine)?.updateConfig(config.toEngineConfig())
+            }
+        }
     }
+
+    override fun reloadUserFiles() = onEngine { it.reloadUserFiles() }
 
     override fun flush() = onEngine { it.flush() }
 
@@ -163,11 +194,37 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
     companion object {
         private const val TAG = "KibordeEngine"
 
+        /** Directory of the user's dictionary files, shared with the settings screens. */
+        fun userDataDir(context: Context) = File(context.filesDir, "engine")
+
         /**
-         * THE engine factory. Runs on the engine thread (may load dictionaries from assets).
-         * TODO(integration): replace StubEngine() by the real KibordeEngine, e.g.
-         *  `KibordeEngine.load(context.assets, languages)`.
+         * THE engine factory. Runs on the engine thread: loads the dictionaries of the enabled
+         * languages from the assets (`dict/<lang>.kdict`) and the emoji keywords.
          */
-        fun createEngine(context: Context): SuggestionEngine = StubEngine()
+        fun createEngine(context: Context, config: EngineConfig): SuggestionEngine {
+            val dictionaries = config.languages.mapNotNull { lang ->
+                runCatching { context.assets.open("dict/$lang.kdict").use { Dictionary.load(it) } }
+                    .onFailure { Log.w(TAG, "No dictionary for '$lang'", it) }
+                    .getOrNull()
+            }
+            if (dictionaries.isEmpty()) return StubEngine()
+            val emoji = runCatching { context.assets.open("emoji/emoji.tsv").use { EmojiData.parse(it) } }
+                .onFailure { Log.w(TAG, "Emoji keywords unavailable", it) }
+                .getOrNull()
+            return KibordeEngine.create(dictionaries, userDataDir(context), emoji, config.toEngineConfig())
+        }
+
+        /** Maps the IME settings to the engine configuration (primary language first). */
+        fun EngineConfig.toEngineConfig() = dev.kiborde.engine.EngineConfig(
+            autocorrectStrength = when (autocorrectStrength) {
+                "mild" -> AutocorrectStrength.MILD
+                "aggressive" -> AutocorrectStrength.AGGRESSIVE
+                else -> AutocorrectStrength.NORMAL
+            },
+            nextWordPrediction = nextWordPrediction,
+            emojiSuggestions = emojiSuggestions,
+            learningEnabled = learning,
+            languages = languages.mapIndexed { i, code -> LanguageConfig(code, if (i == 0) 1f else 0.5f) },
+        )
     }
 }

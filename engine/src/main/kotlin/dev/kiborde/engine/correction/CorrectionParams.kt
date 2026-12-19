@@ -1,0 +1,63 @@
+package dev.kiborde.engine.correction
+
+/**
+ * All tunable parameters of correction and ranking (error model, search bounds, scoring,
+ * autocorrection thresholds). Defaults are the best values found with the benchmark
+ * (`./gradlew :engine:benchmark`, see engine/BENCHMARK.md).
+ */
+data class CorrectionParams(
+    val errors: ErrorModelParams = ErrorModelParams(),
+
+    // ---- Search bounds (nats) ----
+    /** Max error cost of a correction for a typed word of n chars: base + perChar * n, capped. */
+    val maxCostBase: Float = 2.0f,
+    val maxCostPerChar: Float = 1.3f,
+    val maxCostCap: Float = 10.5f,
+    /** Max cost of the typed word as a (fuzzy) prefix of a completion. */
+    val maxCompletionPrefixCost: Float = 4.5f,
+
+    // ---- Scoring ----
+    /** Weight of ln P(word | context) against the error cost. */
+    val lmWeight: Float = 1.0f,
+    /** Score penalty of a prefix completion (the user has not typed the rest yet). */
+    val completionPenalty: Float = 2.5f,
+    /** Score penalty of vulgar words offered as corrections. */
+    val vulgarPenalty: Float = 3.0f,
+    /** Error cost of a missing space ("jesuis" -> "je suis"). */
+    val missingSpaceCost: Float = 4.5f,
+    /**
+     * ln P that an unknown typed word was intended as-is (out-of-vocabulary word):
+     * `unknownWordLogProb - unknownPerChar * length`. Long garbled strings are unlikely words.
+     */
+    val unknownWordLogProb: Float = -11.0f,
+    val unknownPerChar: Float = 1.0f,
+    /** ln P floor of user dictionary words, and history interpolation weight. */
+    val userWordLogProb: Float = -10.0f,
+    val historyWeight: Float = 0.15f,
+    /** A predicted elision is shown merged with its best successor when ln P(successor) >= this. */
+    val elisionMergeMinLogProb: Float = -0.7f,
+    /** Multilingual priors: weight of the recent-language evidence (see LanguageMixer). */
+    val languageEvidenceWeight: Float = 0.2f,
+    /** Multilingual priors: per-word decay of the recent-language evidence. */
+    val languageEvidenceDecay: Float = 0.6f,
+    /** Completions expanded per request: roots, and best words per root. */
+    val completionRoots: Int = 6,
+    val completionsPerRoot: Int = 6,
+
+    // ---- Autocorrection (margins in nats, by strength MILD / NORMAL / AGGRESSIVE) ----
+    /** Unknown typed word: best correction must beat the literal hypothesis by this margin. */
+    val unknownMargin: FloatArray = floatArrayOf(3.0f, 1.0f, -0.5f),
+    /** Extra margin for very short unknown words (1-2 chars). */
+    val shortWordExtraMargin: Float = 3.0f,
+    /** Extra margin for an unknown word capitalised in the middle of a sentence (likely a name). */
+    val capitalizedExtraMargin: Float = 4.0f,
+    /** Known typed word: an accent / apostrophe / case variant must beat it by this margin. */
+    val knownVariantMargin: FloatArray = floatArrayOf(5.0f, 2.5f, 1.5f),
+    /**
+     * Known typed word replaced by a non-variant word at most one edit away ("que bous" ->
+     * "vous"): margin by strength (MILD never).
+     */
+    val knownOtherMargin: FloatArray = floatArrayOf(Float.POSITIVE_INFINITY, 8.0f, 6.0f),
+    /** Max error cost of such a real-word correction. */
+    val knownOtherMaxCost: Float = 4.5f,
+)

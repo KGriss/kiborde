@@ -7,8 +7,8 @@ import dev.kiborde.engine.SuggestionRequest
 import dev.kiborde.engine.SuggestionResult
 
 /**
- * User settings that influence the engine. The real engine will have its own configuration
- * type; [EngineManager] maps this structure to it (see TODO(integration) there).
+ * User settings that influence the engine, mapped by [EngineManager] to the engine's own
+ * configuration type.
  */
 data class EngineConfig(
     /** "mild", "normal" or "aggressive". */
@@ -42,5 +42,8 @@ interface SuggestionBackend {
     fun blacklistWord(word: String)
     fun addUserWord(word: String)
     fun setConfig(config: EngineConfig)
+
+    /** The settings screens edited the user's dictionary files: reload them. */
+    fun reloadUserFiles() {}
     fun flush()
 }
