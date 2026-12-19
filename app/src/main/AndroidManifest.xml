@@ -46,6 +46,14 @@
             </intent-filter>
         </activity>
 
+        <!-- Invisible trampoline that shows the system Photo Picker for the meme bank ("Mes images"). -->
+        <activity
+            android:name=".feature.memes.ImportImagesActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

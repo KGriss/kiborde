@@ -1,0 +1,397 @@
+package dev.kiborde.feature.memes
+
+import android.content.Context
+import android.graphics.Bitmap
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import dev.kiborde.feature.net.Http
+import dev.kiborde.feature.net.ImageSender
+import dev.kiborde.feature.net.SharedImage
+import dev.kiborde.feature.net.SharedMedia
+import dev.kiborde.feature.net.NetException
+import dev.kiborde.feature.net.downloadTo
+import dev.kiborde.panel.InternalEditor
+import dev.kiborde.panel.PanelHost
+import dev.kiborde.prefs.Prefs
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+import java.io.File
+
+enum class MemeTab(val label: String) {
+    TRENDING("Tendances"),
+    REDDIT("Reddit"),
+    FAVORITES("Favoris"),
+    MINE("Mes images"),
+    CREATE("Créer"),
+}
+
+sealed interface Load<out T> {
+    data object Idle : Load<Nothing>
+    data object Loading : Load<Nothing>
+    data class Ok<T>(val value: T) : Load<T>
+    data class Failed(val message: String) : Load<Nothing>
+}
+
+/** Which text field the keyboard currently types into. */
+enum class EditTarget { SEARCH, TOP, BOTTOM }
+
+/** State of the meme creator screen. */
+class CreatorState(val template: Meme) {
+    var top by mutableStateOf("")
+    var bottom by mutableStateOf("")
+    var loading by mutableStateOf(true)
+    var error: String? by mutableStateOf(null)
+    var preview: ImageBitmap? by mutableStateOf(null)
+    var busy by mutableStateOf(false)
+
+    /** Downscaled template used for the live preview. */
+    var previewBase: Bitmap? = null
+
+    /** Template at export resolution (<= 1080 px). */
+    var full: Bitmap? = null
+
+    fun release() {
+        preview = null
+        previewBase?.recycle(); previewBase = null
+        full?.recycle(); full = null
+    }
+}
+
+/**
+ * State of the meme panel. Kept alive between panel openings (tabs, loaded lists, search) and
+ * owning the coroutines that load the web sources, so a slow request finishes even if the user
+ * switches panel and the result is waiting when they come back.
+ */
+class MemesModel(private val appContext: Context, private val prefs: Prefs) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    val store = MemeStore.get(appContext)
+    private val imgflipApi = ImgflipApi(appContext)
+    private val redditApi = RedditApi(appContext)
+
+    var tab by mutableStateOf(MemeTab.TRENDING)
+    var trending: Load<List<Meme>> by mutableStateOf(Load.Idle)
+    var reddit: Load<List<Meme>> by mutableStateOf(Load.Idle)
+    private var redditLoadedAt = 0L
+    private var redditSubs = ""
+
+    var query by mutableStateOf("")
+    var editing: EditTarget? by mutableStateOf(null)
+
+    /** Meme whose long-press menu is open. */
+    var overlay: Meme? by mutableStateOf(null)
+
+    /** Id of the meme being downloaded / sent (shows a spinner on its tile). */
+    var sendingId: String? by mutableStateOf(null)
+    var creator: CreatorState? by mutableStateOf(null)
+
+    private var trendingJob: Job? = null
+    private var redditJob: Job? = null
+
+    init {
+        scope.launch { store.load() }
+    }
+
+    // ------------------------------------------------------------------ loading
+
+    fun ensureLoaded(forTab: MemeTab = tab) {
+        when (forTab) {
+            MemeTab.TRENDING, MemeTab.CREATE -> if (trending is Load.Idle || trending is Load.Failed) loadTrending(false)
+            MemeTab.REDDIT -> {
+                val stale = System.currentTimeMillis() - redditLoadedAt > REDDIT_TTL_MS || redditSubs != prefs.memeSubreddits
+                if (reddit is Load.Idle || reddit is Load.Failed || (stale && reddit !is Load.Loading)) loadReddit()
+            }
+            else -> Unit
+        }
+    }
+
+    fun refresh() {
+        when (tab) {
+            MemeTab.TRENDING, MemeTab.CREATE -> loadTrending(true)
+            MemeTab.REDDIT -> loadReddit()
+            else -> Unit
+        }
+    }
+
+    fun loadTrending(force: Boolean) {
+        trendingJob?.cancel()
+        if (trending !is Load.Ok) trending = Load.Loading
+        trendingJob = scope.launch {
+            trending = try {
+                Load.Ok(imgflipApi.templates(force))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NetException) {
+                Load.Failed(e.message ?: "Erreur réseau.")
+            } catch (e: Exception) {
+                Load.Failed("Erreur inattendue.")
+            }
+        }
+    }
+
+    fun loadReddit() {
+        redditJob?.cancel()
+        if (reddit !is Load.Ok) reddit = Load.Loading
+        val subsPref = prefs.memeSubreddits
+        redditJob = scope.launch {
+            reddit = try {
+                val list = redditApi.hot(subsPref.split(',', ';', ' '))
+                redditLoadedAt = System.currentTimeMillis()
+                redditSubs = subsPref
+                Load.Ok(list)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NetException) {
+                Load.Failed(e.message ?: "Erreur réseau.")
+            } catch (e: Exception) {
+                Load.Failed("Erreur inattendue.")
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ search
+
+    /** All known memes whose title matches [query] (every loaded source). */
+    fun searchResults(favorites: List<Meme>, mine: List<Meme>): List<Meme> {
+        val all = ArrayList<Meme>()
+        (trending as? Load.Ok)?.value?.let(all::addAll)
+        (reddit as? Load.Ok)?.value?.let(all::addAll)
+        all += favorites
+        all += mine
+        val seen = HashSet<String>()
+        return all.filter { MemeParsers.matches(it.title, query) && seen.add(it.id) }
+    }
+
+    // ------------------------------------------------------------------ sending
+
+    /** Downloads [meme] and hands it to the app; shows the outcome through [host]. */
+    fun send(host: PanelHost, meme: Meme) {
+        if (sendingId != null) return
+        sendingId = meme.id
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { SharedMedia.cleanOld(appContext) }
+                val image = ImageSender.prepareFrom(appContext, meme.fullUrl)
+                val msg = ImageSender.deliver(host, image, meme.title.ifBlank { "Mème" }, meme.remoteUrl)
+                if (msg != null) host.showMessage(msg)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NetException) {
+                host.showMessage(e.message ?: "Téléchargement impossible.")
+            } catch (e: Exception) {
+                host.showMessage("Envoi impossible.")
+            } finally {
+                sendingId = null
+            }
+        }
+    }
+
+    fun toggleFavorite(host: PanelHost, meme: Meme) {
+        scope.launch {
+            try {
+                val nowFav = store.toggleFavorite(meme)
+                host.showMessage(if (nowFav) "Ajouté aux favoris" else "Retiré des favoris")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NetException) {
+                host.showMessage(e.message ?: "Impossible d'ajouter aux favoris.")
+            } catch (e: Exception) {
+                host.showMessage("Impossible d'ajouter aux favoris.")
+            }
+        }
+    }
+
+    fun delete(host: PanelHost, meme: Meme) {
+        scope.launch {
+            store.deleteMine(meme.id)
+            host.showMessage("Image supprimée")
+        }
+    }
+
+    // ------------------------------------------------------------------ creator
+
+    fun openCreator(meme: Meme) {
+        creator?.release()
+        val st = CreatorState(meme)
+        creator = st
+        overlay = null
+        scope.launch {
+            try {
+                val bmp = withContext(Dispatchers.IO) { loadTemplate(meme) }
+                if (creator !== st) { bmp.recycle(); return@launch }
+                st.full = bmp
+                st.previewBase = withContext(Dispatchers.Default) {
+                    val s = PREVIEW_SIDE.toFloat() / maxOf(bmp.width, bmp.height)
+                    if (s >= 1f) bmp.copy(Bitmap.Config.ARGB_8888, false)
+                    else Bitmap.createScaledBitmap(bmp, (bmp.width * s).toInt().coerceAtLeast(1), (bmp.height * s).toInt().coerceAtLeast(1), true)
+                }
+                st.loading = false
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NetException) {
+                st.error = e.message ?: "Image indisponible."
+                st.loading = false
+            } catch (e: Exception) {
+                st.error = "Impossible d'ouvrir cette image."
+                st.loading = false
+            }
+        }
+    }
+
+    fun closeCreator() {
+        creator?.release()
+        creator = null
+    }
+
+    private suspend fun loadTemplate(meme: Meme): Bitmap {
+        val file: File = if (meme.isLocal) {
+            File(meme.fullUrl)
+        } else {
+            val dir = File(appContext.cacheDir, "meme_templates").also { it.mkdirs() }
+            val ext = meme.fullUrl.substringBefore('?').substringAfterLast('.', "jpg").take(4)
+            val f = File(dir, "${meme.id.hashCode().toUInt()}.$ext")
+            if (!f.isFile || f.length() == 0L) {
+                Http.client(appContext).downloadTo(Request.Builder().url(meme.fullUrl).build(), f, 15L * 1024 * 1024)
+            }
+            // keep the template cache small
+            dir.listFiles()?.sortedBy { it.lastModified() }?.dropLast(40)?.forEach { it.delete() }
+            f
+        }
+        return MemeRenderer.decode(file, EXPORT_SIDE)
+            ?: throw NetException(dev.kiborde.feature.net.NetError.BAD_RESPONSE, "Image illisible.")
+    }
+
+    /** Renders the final PNG (export resolution) into cache/shared_media. */
+    suspend fun renderFinal(st: CreatorState): SharedImage? = withContext(Dispatchers.Default) {
+        val base = st.full ?: return@withContext null
+        val out = MemeRenderer.render(base, st.top, st.bottom)
+        val file = SharedMedia.newFile(appContext, "png")
+        withContext(Dispatchers.IO) {
+            file.outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+        out.recycle()
+        SharedImage(file, "image/png")
+    }
+
+    fun sendCreation(host: PanelHost) {
+        val st = creator ?: return
+        if (st.busy || st.full == null) return
+        st.busy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { SharedMedia.cleanOld(appContext) }
+                val img = renderFinal(st) ?: return@launch
+                val desc = listOf(st.top, st.bottom).filter { it.isNotBlank() }.joinToString(" / ").ifBlank { "Mème" }
+                ImageSender.deliver(host, img, desc, null)?.let(host::showMessage)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                host.showMessage("Création impossible.")
+            } finally {
+                st.busy = false
+            }
+        }
+    }
+
+    fun saveCreation(host: PanelHost) {
+        val st = creator ?: return
+        if (st.busy || st.full == null) return
+        st.busy = true
+        scope.launch {
+            try {
+                val img = renderFinal(st) ?: return@launch
+                val title = listOf(st.top, st.bottom).filter { it.isNotBlank() }.joinToString(" ")
+                store.addGenerated(img.file, title)
+                img.file.delete()
+                host.showMessage("Enregistré dans « Mes images »")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                host.showMessage("Enregistrement impossible.")
+            } finally {
+                st.busy = false
+            }
+        }
+    }
+
+    companion object {
+        private const val REDDIT_TTL_MS = 10L * 60 * 1000
+        private const val PREVIEW_SIDE = 480
+        private const val EXPORT_SIDE = 1080
+
+        @Volatile
+        private var instance: MemesModel? = null
+
+        fun get(host: PanelHost): MemesModel =
+            instance ?: synchronized(this) {
+                instance ?: MemesModel(host.context.applicationContext, host.prefs).also { instance = it }
+            }
+    }
+}
+
+/**
+ * The three text fields of the meme panel (search, top caption, bottom caption) as
+ * [InternalEditor]s. Enter on the top caption moves to the bottom one, Enter elsewhere gives
+ * the keys back to the app.
+ */
+class MemesEditors(private val model: MemesModel, private val host: PanelHost) {
+
+    inner class Field(private val target: EditTarget) : InternalEditor {
+        override val text: State<String> = object : State<String> {
+            override val value: String
+                get() = when (target) {
+                    EditTarget.SEARCH -> model.query
+                    EditTarget.TOP -> model.creator?.top.orEmpty()
+                    EditTarget.BOTTOM -> model.creator?.bottom.orEmpty()
+                }
+        }
+        override val hint: String = when (target) {
+            EditTarget.SEARCH -> "Rechercher un mème"
+            EditTarget.TOP -> "Texte du haut"
+            EditTarget.BOTTOM -> "Texte du bas"
+        }
+
+        private fun set(v: String) {
+            when (target) {
+                EditTarget.SEARCH -> model.query = v
+                EditTarget.TOP -> model.creator?.top = v
+                EditTarget.BOTTOM -> model.creator?.bottom = v
+            }
+        }
+
+        override fun insert(text: String) = set(this.text.value + text)
+
+        override fun deleteBackward() {
+            val s = text.value
+            if (s.isNotEmpty()) set(s.substring(0, s.offsetByCodePoints(s.length, -1)))
+        }
+
+        override fun onAction() {
+            if (target == EditTarget.TOP && model.creator != null) activate(EditTarget.BOTTOM) else release()
+        }
+    }
+
+    private val fields = EditTarget.entries.associateWith { Field(it) }
+
+    fun activate(target: EditTarget) {
+        model.editing = target
+        host.setInternalEditor(fields.getValue(target))
+    }
+
+    fun release() {
+        if (model.editing != null) {
+            model.editing = null
+            host.setInternalEditor(null)
+        }
+    }
+}

@@ -1,0 +1,328 @@
+package dev.kiborde.feature.browser
+
+import android.annotation.SuppressLint
+import android.content.ComponentCallbacks2
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.net.http.SslError
+import android.os.Handler
+import android.os.Looper
+import android.view.ContextThemeWrapper
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.GeolocationPermissions
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.SslErrorHandler
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
+import org.json.JSONTokener
+
+/** What a long press on the page found. */
+data class PageTarget(val url: String, val isImage: Boolean)
+
+/**
+ * Owns the single [WebView] of the mini browser and its observable state.
+ *
+ * Lifecycle: the WebView is created lazily on first display and survives the panel being
+ * closed (so the page is still there when the user comes back). Once the panel has been
+ * hidden for [DESTROY_DELAY_MS], or when the system is low on memory, it is destroyed (and the
+ * last URL remembered so the page reloads on demand). All calls are on the main thread.
+ *
+ * Known limitation: text fields of web pages cannot be typed into — the keyboard is the IME
+ * itself and a page cannot receive its own keyboard's input. The address bar is the only
+ * text field (see [BrowserPanel]).
+ */
+class BrowserSession private constructor(private val appContext: Context) {
+
+    var url by mutableStateOf("")
+        private set
+    var title by mutableStateOf("")
+        private set
+    var progress by mutableIntStateOf(100)
+        private set
+    var loading by mutableStateOf(false)
+        private set
+    var canGoBack by mutableStateOf(false)
+        private set
+    var canGoForward by mutableStateOf(false)
+        private set
+    var error: String? by mutableStateOf(null)
+        private set
+
+    /** Image or link under the finger after a long press, waiting for the user's choice. */
+    var target: PageTarget? by mutableStateOf(null)
+
+    /** Receives short messages for the user (set by the panel while it is visible). */
+    var onMessage: (String) -> Unit = {}
+
+    private var webView: WebView? = null
+    private var createdDark = false
+    private var lastUrl: String? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val destroyRunnable = Runnable { destroy() }
+    private var attached = false
+
+    private val memoryCallbacks = object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+            if (!attached && level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) destroy()
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+        override fun onLowMemory() {
+            if (!attached) destroy()
+        }
+    }
+
+    init {
+        appContext.registerComponentCallbacks(memoryCallbacks)
+    }
+
+    /** True when the page has nothing loaded yet (the panel then loads the home page). */
+    val isBlank: Boolean get() = lastUrl.isNullOrBlank() && url.isBlank()
+
+    /** Returns the WebView (creating it if needed), detached from any parent and resumed. */
+    fun obtain(dark: Boolean): WebView {
+        handler.removeCallbacks(destroyRunnable)
+        if (webView != null && createdDark != dark) {
+            // The WebView's color scheme is fixed at creation: recreate it, keeping the page.
+            val keep = url.ifBlank { lastUrl.orEmpty() }
+            destroy()
+            lastUrl = keep
+        }
+        val wv = webView ?: create(dark).also { webView = it; createdDark = dark }
+        (wv.parent as? ViewGroup)?.removeView(wv)
+        wv.onResume()
+        wv.resumeTimers()
+        attached = true
+        if (wv.url == null && !lastUrl.isNullOrBlank()) {
+            wv.loadUrl(lastUrl!!)
+        }
+        return wv
+    }
+
+    /** The panel left the screen: park the WebView, destroy it later if nobody comes back. */
+    fun detach() {
+        attached = false
+        webView?.let {
+            (it.parent as? ViewGroup)?.removeView(it)
+            it.onPause()
+            it.pauseTimers()
+        }
+        target = null
+        handler.removeCallbacks(destroyRunnable)
+        handler.postDelayed(destroyRunnable, DESTROY_DELAY_MS)
+    }
+
+    fun destroy() {
+        handler.removeCallbacks(destroyRunnable)
+        val wv = webView ?: return
+        lastUrl = url.ifBlank { lastUrl }
+        webView = null
+        attached = false
+        (wv.parent as? ViewGroup)?.removeView(wv)
+        wv.stopLoading()
+        wv.webChromeClient = null
+        wv.setOnLongClickListener(null)
+        wv.removeAllViews()
+        wv.destroy()
+        loading = false
+        progress = 100
+        canGoBack = false
+        canGoForward = false
+    }
+
+    fun load(url: String) {
+        error = null
+        lastUrl = url
+        webView?.loadUrl(url)
+    }
+
+    fun reload() {
+        error = null
+        webView?.let { if (it.url != null) it.reload() else lastUrl?.let(it::loadUrl) }
+    }
+
+    fun stop() = webView?.stopLoading() ?: Unit
+    fun goBack() { error = null; webView?.goBack() }
+    fun goForward() { error = null; webView?.goForward() }
+
+    /** Page text selection, or null when nothing is selected. */
+    fun selection(callback: (String?) -> Unit) {
+        val wv = webView ?: return callback(null)
+        wv.evaluateJavascript("(function(){return window.getSelection().toString();})()") { raw ->
+            callback(JsResult.decodeString(raw)?.trim()?.takeIf { it.isNotEmpty() })
+        }
+    }
+
+    // ------------------------------------------------------------------ creation
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun create(dark: Boolean): WebView {
+        val themed = ContextThemeWrapper(
+            appContext,
+            if (dark) android.R.style.Theme_Material else android.R.style.Theme_Material_Light,
+        )
+        val wv = WebView(themed)
+        configure(wv.settings, dark)
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(wv, false)
+        }
+        wv.webViewClient = client
+        wv.webChromeClient = chrome
+        wv.setDownloadListener { _, _, _, _, _ -> onMessage("Les téléchargements ne sont pas pris en charge ici.") }
+        wv.setOnLongClickListener {
+            val hit = wv.hitTestResult
+            val extra = hit.extra
+            when (hit.type) {
+                WebView.HitTestResult.IMAGE_TYPE, WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE ->
+                    if (extra != null && extra.startsWith("http")) {
+                        target = PageTarget(extra, isImage = true); true
+                    } else false
+                WebView.HitTestResult.SRC_ANCHOR_TYPE ->
+                    if (extra != null && extra.startsWith("http")) {
+                        target = PageTarget(extra, isImage = false); true
+                    } else false
+                else -> false
+            }
+        }
+        return wv
+    }
+
+    @Suppress("DEPRECATION")
+    private fun configure(s: WebSettings, dark: Boolean) {
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.allowFileAccess = false
+        s.allowContentAccess = false
+        s.allowFileAccessFromFileURLs = false
+        s.allowUniversalAccessFromFileURLs = false
+        s.setSupportMultipleWindows(false)
+        s.setGeolocationEnabled(false)
+        s.javaScriptCanOpenWindowsAutomatically = false
+        s.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        s.mediaPlaybackRequiresUserGesture = true
+        s.builtInZoomControls = true
+        s.displayZoomControls = false
+        s.useWideViewPort = true
+        s.loadWithOverviewMode = true
+        // Sites such as Google refuse embedded WebViews: drop the "; wv" marker like Chrome does.
+        s.userAgentString = s.userAgentString.replace("; wv", "")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
+            WebSettingsCompat.setSafeBrowsingEnabled(s, true)
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(s, dark)
+        } else if (WebViewFeature.isFeatureSupported(WebViewFeature.FORCE_DARK)) {
+            WebSettingsCompat.setForceDark(
+                s,
+                if (dark) WebSettingsCompat.FORCE_DARK_ON else WebSettingsCompat.FORCE_DARK_OFF,
+            )
+        }
+    }
+
+    private val client = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val scheme = request.url.scheme?.lowercase()
+            // http(s) stays in the page; intent:, market:, tel:, file:... are refused.
+            return scheme != "http" && scheme != "https"
+        }
+
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            this@BrowserSession.url = url
+            loading = true
+            error = null
+            target = null
+            sync(view)
+        }
+
+        override fun onPageFinished(view: WebView, url: String) {
+            this@BrowserSession.url = url
+            lastUrl = url
+            loading = false
+            sync(view)
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+            this@BrowserSession.url = url
+            sync(view)
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, err: WebResourceError) {
+            if (request.isForMainFrame) {
+                error = "Impossible de charger la page (${err.description})."
+                loading = false
+            }
+        }
+
+        override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, e: SslError) {
+            handler.cancel()
+            error = "Connexion non sécurisée : certificat invalide."
+            loading = false
+        }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            val keep = url
+            destroy()
+            lastUrl = keep
+            error = "La page a rencontré un problème. Touchez Réessayer."
+            return true
+        }
+
+        private fun sync(view: WebView) {
+            canGoBack = view.canGoBack()
+            canGoForward = view.canGoForward()
+        }
+    }
+
+    private val chrome = object : WebChromeClient() {
+        override fun onProgressChanged(view: WebView, newProgress: Int) {
+            progress = newProgress
+            loading = newProgress < 100
+        }
+
+        override fun onReceivedTitle(view: WebView, t: String?) {
+            title = t.orEmpty()
+        }
+
+        override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+            callback.invoke(origin, false, false)
+        }
+    }
+
+    companion object {
+        const val DESTROY_DELAY_MS = 3L * 60 * 1000
+
+        @Volatile
+        private var instance: BrowserSession? = null
+
+        fun get(context: Context): BrowserSession =
+            instance ?: synchronized(this) {
+                instance ?: BrowserSession(context.applicationContext).also { instance = it }
+            }
+    }
+}
+
+/** Decoding of `evaluateJavascript` results (pure, unit tested). */
+object JsResult {
+    /** The callback receives a JSON value: `"text with \n escapes"`, `null`, or the literal `null` string. */
+    fun decodeString(raw: String?): String? {
+        if (raw == null || raw == "null") return null
+        return try {
+            JSONTokener(raw).nextValue() as? String
+        } catch (e: Exception) {
+            null
+        }
+    }
+}
