@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Kiborde</string>
+    <string name="app_name" translatable="false">Kiborde</string>
     <string name="ime_name">Clavier Kiborde</string>
     <string name="subtype_fr">Français (AZERTY)</string>
     <string name="subtype_en">Anglais (QWERTY)</string>
