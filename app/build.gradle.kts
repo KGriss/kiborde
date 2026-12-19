@@ -77,5 +77,5 @@ dependencies {
 
     testImplementation(libs.junit)
     // Android's org.json is a stub on the JVM: use the real implementation in unit tests.
-    testImplementation("org.json:json:20250517")
+    testImplementation(libs.json)
 }

@@ -105,6 +105,12 @@ class Prefs private constructor(context: Context) {
     var memeSubreddits by StringPref(K.MEME_SUBREDDITS, "rance,FrenchMemes,memes,me_irl")
     var skinTone by StringPref(K.SKIN_TONE, "")
     var onboardingDone by BoolPref(K.ONBOARDING_DONE, false)
+    /**
+     * Bumped by the settings app each time the user dictionary files (user_words.txt, blacklist.txt,
+     * shortcuts.tsv) or the learned history change on disk. The IME observes [changes] for
+     * [K.USER_DICT_VERSION] and calls `engine.reloadUserFiles()`.
+     */
+    var userDictVersion by IntPref(K.USER_DICT_VERSION, 0)
 
     object K {
         const val LAYOUT = "layout"
@@ -153,6 +159,7 @@ class Prefs private constructor(context: Context) {
         const val MEME_SUBREDDITS = "meme_subreddits"
         const val SKIN_TONE = "skin_tone"
         const val ONBOARDING_DONE = "onboarding_done"
+        const val USER_DICT_VERSION = "user_dict_version"
     }
 
     private inner class BoolPref(private val key: String, private val def: Boolean) {
