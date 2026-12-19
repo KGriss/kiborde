@@ -29,15 +29,19 @@ import dev.kiborde.settings.screens.PrivacyScreen
 import dev.kiborde.settings.screens.ToolbarScreen
 import dev.kiborde.settings.screens.TypingScreen
 import dev.kiborde.settings.ui.KibordeSettingsTheme
-import dev.kiborde.settings.ui.observed
 
 /** Root composable: onboarding until done, then a tiny state-based navigation between screens. */
 @Composable
 fun SettingsApp(prefs: Prefs) {
     KibordeSettingsTheme {
-        val onboardingDone = prefs::onboardingDone.observed(prefs)
+        // Local state flipped by the wizard itself: leaving the onboarding must not depend on the
+        // global preference-change notification (a missed or no-op write left users stuck on it).
+        var onboardingDone by rememberSaveable { mutableStateOf(prefs.onboardingDone) }
         if (!onboardingDone) {
-            OnboardingScreen(prefs)
+            OnboardingScreen(prefs, onDone = {
+                prefs.onboardingDone = true
+                onboardingDone = true
+            })
             return@KibordeSettingsTheme
         }
 
