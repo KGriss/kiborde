@@ -128,6 +128,11 @@ internal class LearnedHistory {
         }
     }
 
+    fun clear() {
+        unigrams.clear(); bigrams.clear(); reverted.clear(); total = 0f; bigramEntries = 0
+        version++
+    }
+
     /** Writes the history atomically. */
     fun save(file: File) = AtomicFiles.write(file) { w ->
         w.write("$HEADER\n")

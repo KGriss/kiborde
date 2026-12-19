@@ -184,6 +184,8 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
 
     override fun reloadUserFiles() = onEngine { it.reloadUserFiles() }
 
+    override fun clearLearnedData() = onEngine { it.clearLearnedData() }
+
     override fun flush() = onEngine { it.flush() }
 
     fun shutdown() {

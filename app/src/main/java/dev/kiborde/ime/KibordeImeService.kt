@@ -151,6 +151,7 @@ class KibordeImeService : InputMethodService(),
         lifecycleScope.launch {
             prefs.changes.collect { (counter, key) ->
                 if (key == Prefs.K.USER_DICT_VERSION) engine.reloadUserFiles()
+                if (key == Prefs.K.LEARNED_DATA_VERSION) engine.clearLearnedData()
                 if (counter > 0) {
                     reloadSettings()
                     applySettingsToViews()

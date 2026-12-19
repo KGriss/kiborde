@@ -1,5 +1,6 @@
 package dev.kiborde.settings.data
 
+import dev.kiborde.engine.EngineFiles
 import dev.kiborde.prefs.Prefs.K
 import org.json.JSONObject
 import java.io.File
@@ -17,7 +18,7 @@ enum class PrefType { BOOL, INT, STRING }
  *
  * - `prefs.json`: the exportable preferences (see [SCHEMA]),
  * - `engine/user_words.txt`, `engine/blacklist.txt`, `engine/shortcuts.tsv`: the user files,
- * - `engine/history*` only when [export] is called with `includeHistory = true`.
+ * - `engine/` learned files ([EngineFiles.LEARNED]) only when [export] is called with `includeHistory = true`.
  *
  * Deliberately excluded from [SCHEMA]: onboarding state, the dictionary version counter and the
  * LibreTranslate API key (a secret that should not travel in a shareable file).
@@ -72,7 +73,7 @@ object BackupManager {
         zip.closeEntry()
 
         val files = USER_FILES.map { File(engineDir, it) } +
-            if (includeHistory) engineDir.listFiles { f -> f.isFile && f.name.startsWith("history") }.orEmpty().toList() else emptyList()
+            if (includeHistory) EngineFiles.LEARNED.map { File(engineDir, it) } else emptyList()
         for (f in files.filter { it.isFile }) {
             zip.putNextEntry(ZipEntry(ENGINE_PREFIX + f.name))
             f.inputStream().use { it.copyTo(zip) }
@@ -118,7 +119,7 @@ object BackupManager {
                 name.startsWith(ENGINE_PREFIX) -> {
                     val fileName = name.removePrefix(ENGINE_PREFIX)
                     // Whitelist: no sub-directories, no path traversal.
-                    if (fileName in USER_FILES || (fileName.startsWith("history") && '/' !in fileName && ".." !in fileName)) {
+                    if (fileName in USER_FILES || fileName in EngineFiles.LEARNED) {
                         files[fileName] = bytes
                     }
                 }

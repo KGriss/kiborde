@@ -116,6 +116,11 @@ class Prefs private constructor(context: Context) {
      * [K.USER_DICT_VERSION] and calls `engine.reloadUserFiles()`.
      */
     var userDictVersion by IntPref(K.USER_DICT_VERSION, 0)
+    /**
+     * Bumped when the user clears the learned data: the IME then makes the engine forget what it
+     * holds in memory too (the files alone are not enough, the engine would write them back).
+     */
+    var learnedDataVersion by IntPref(K.LEARNED_DATA_VERSION, 0)
 
     object K {
         const val LAYOUT = "layout"
@@ -166,6 +171,7 @@ class Prefs private constructor(context: Context) {
         const val SKIN_TONE = "skin_tone"
         const val ONBOARDING_DONE = "onboarding_done"
         const val USER_DICT_VERSION = "user_dict_version"
+        const val LEARNED_DATA_VERSION = "learned_data_version"
     }
 
     private inner class BoolPref(private val key: String, private val def: Boolean) {

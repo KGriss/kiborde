@@ -69,9 +69,10 @@ internal class TouchAdaptation {
         out[1] = y.coerceIn(-MAX_SHIFT, MAX_SHIFT)
     }
 
+    /** Forgets everything; the caller deletes the file (nothing left to save). */
     fun clear() {
         layouts.clear()
-        dirty = true
+        dirty = false
     }
 
     fun save(file: File) {

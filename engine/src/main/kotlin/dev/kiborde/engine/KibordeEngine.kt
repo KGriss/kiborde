@@ -368,8 +368,22 @@ class KibordeEngine private constructor(
     override fun reloadUserFiles() {
         userData.reloadEditableFiles()
         shortcuts = Shortcuts(userData.shortcuts)
+        if (userData.reloadLearnedFilesIfChanged()) onLearnedDataReplaced()
         rebuildBlacklists()
         rebuildUserLexicon()
+    }
+
+    override fun clearLearnedData() {
+        userData.clearLearned()
+        onLearnedDataReplaced()
+        rebuildUserLexicon()
+    }
+
+    private fun onLearnedDataReplaced() {
+        lastTyped = null
+        pendingTouches = null
+        for (slot in slots) slot.rebuildHistory(userData.history)
+        rebuildSpatial()
     }
 
     // ---- Internals -------------------------------------------------------------------------------

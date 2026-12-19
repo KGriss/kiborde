@@ -60,4 +60,44 @@ class KibordeEngineSmokeTest {
         e.flush()
         assertEquals(before, saved.readText())
     }
+
+    @Test
+    fun clearingLearnedDataForgetsMemoryAndFiles() {
+        val dir = Files.createTempDirectory("kiborde-clear").toFile()
+        val e = KibordeEngine.create(listOf(MiniCorpus.french()), dir)
+        e.setKeyboardGeometry(Typing.AZERTY)
+        repeat(3) {
+            e.suggest(SuggestionRequest(listOf("<s>"), Typing.tapped("kiborde")))
+            e.onWordCommitted(CommitEvent(listOf("<s>"), "kiborde", "kiborde", false, false))
+        }
+        e.onAutocorrectReverted("bonjoir", "bonjour")
+        e.flush()
+        assertTrue(java.io.File(dir, EngineFiles.HISTORY).exists())
+        assertTrue(e.isKnownWord("kiborde"))
+        // Unsaved learning must go too.
+        e.onWordCommitted(CommitEvent(listOf("<s>"), "zorglub", "zorglub", false, false))
+        e.clearLearnedData()
+        e.flush()
+        assertTrue(EngineFiles.LEARNED.none { java.io.File(dir, it).exists() })
+        assertTrue(!e.isKnownWord("kiborde"))
+        assertEquals("bonjour", auto("", "bonjoir")?.lowercase())
+        assertEquals("bonjour", KibordeEngine.create(listOf(MiniCorpus.french()), dir)
+            .suggest(Typing.request("", "bonjoir")).autoCorrection?.text?.lowercase())
+    }
+
+    @Test
+    fun reloadPicksUpARestoredHistory() {
+        val src = Files.createTempDirectory("kiborde-src").toFile()
+        KibordeEngine.create(listOf(MiniCorpus.french()), src).apply {
+            repeat(3) { onWordCommitted(CommitEvent(listOf("<s>"), "kiborde", "kiborde", false, false)) }
+            flush()
+        }
+        val dst = Files.createTempDirectory("kiborde-dst").toFile()
+        val e = KibordeEngine.create(listOf(MiniCorpus.french()), dst)
+        assertTrue(!e.isKnownWord("kiborde"))
+        Thread.sleep(20)
+        java.io.File(src, EngineFiles.HISTORY).copyTo(java.io.File(dst, EngineFiles.HISTORY))
+        e.reloadUserFiles()
+        assertTrue(e.isKnownWord("kiborde"))
+    }
 }

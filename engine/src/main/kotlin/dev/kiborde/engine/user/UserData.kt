@@ -1,5 +1,6 @@
 package dev.kiborde.engine.user
 
+import dev.kiborde.engine.EngineFiles
 import dev.kiborde.engine.spatial.TouchAdaptation
 import java.io.File
 
@@ -23,6 +24,9 @@ internal class UserData(private val dir: File) {
         private set
 
     private var historyDirty = false
+    /** lastModified of the learned files when last read or written (detects external changes). */
+    private var historyStamp = 0L
+    private var touchStamp = 0L
 
     private val userWordsFile get() = File(dir, USER_WORDS)
     private val blacklistFile get() = File(dir, BLACKLIST)
@@ -33,8 +37,35 @@ internal class UserData(private val dir: File) {
     /** Loads everything (missing files are empty). */
     fun load() {
         reloadEditableFiles()
+        reloadLearnedFiles()
+    }
+
+    private fun reloadLearnedFiles() {
         runCatching { history.load(historyFile) }
         runCatching { touch.load(touchFile) }
+        historyDirty = false
+        historyStamp = historyFile.lastModified()
+        touchStamp = touchFile.lastModified()
+    }
+
+    /**
+     * Reloads the learned files if something else replaced them (a restored backup). Returns
+     * true when they were reloaded.
+     */
+    fun reloadLearnedFilesIfChanged(): Boolean {
+        if (historyFile.lastModified() == historyStamp && touchFile.lastModified() == touchStamp) return false
+        reloadLearnedFiles()
+        return true
+    }
+
+    /** Forgets everything learned from typing, in memory and on disk. */
+    fun clearLearned() {
+        history.clear()
+        touch.clear()
+        for (f in listOf(historyFile, touchFile)) f.delete()
+        historyDirty = false
+        historyStamp = 0L
+        touchStamp = 0L
     }
 
     /** Reloads the files the settings screen may edit. */
@@ -72,9 +103,10 @@ internal class UserData(private val dir: File) {
 
     /** Persists the learned history if it changed. */
     fun flush() {
-        if (touch.dirty) runCatching { touch.save(touchFile) }
+        if (touch.dirty) runCatching { touch.save(touchFile); touchStamp = touchFile.lastModified() }
         if (!historyDirty) return
         history.save(historyFile)
+        historyStamp = historyFile.lastModified()
         historyDirty = false
     }
 
@@ -82,10 +114,10 @@ internal class UserData(private val dir: File) {
         AtomicFiles.write(file) { w -> lines.forEach { w.write(it); w.write("\n") } }
 
     companion object {
-        const val USER_WORDS = "user_words.txt"
-        const val BLACKLIST = "blacklist.txt"
-        const val SHORTCUTS = "shortcuts.tsv"
-        const val HISTORY = "learned_history.tsv"
-        const val TOUCH = "touch_offsets.tsv"
+        const val USER_WORDS = EngineFiles.USER_WORDS
+        const val BLACKLIST = EngineFiles.BLACKLIST
+        const val SHORTCUTS = EngineFiles.SHORTCUTS
+        const val HISTORY = EngineFiles.HISTORY
+        const val TOUCH = EngineFiles.TOUCH
     }
 }

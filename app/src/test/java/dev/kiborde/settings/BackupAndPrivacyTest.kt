@@ -5,7 +5,6 @@ import dev.kiborde.settings.data.BackupManager
 import dev.kiborde.settings.data.PrivacyCleaner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -24,7 +23,8 @@ class BackupAndPrivacyTest {
         File(d, "user_words.txt").writeText("été\nKiborde\n")
         File(d, "blacklist.txt").writeText("zut\n")
         File(d, "shortcuts.tsv").writeText("stp\ts'il te plaît\n")
-        File(d, "history_unigrams.bin").writeText("secret")
+        File(d, "learned_history.tsv").writeText("secret")
+        File(d, "touch_offsets.tsv").writeText("taps")
         return d
     }
 
@@ -50,7 +50,8 @@ class BackupAndPrivacyTest {
         assertFalse(K.USER_DICT_VERSION in res.prefs)
         assertEquals(listOf("blacklist.txt", "shortcuts.tsv", "user_words.txt"), res.restoredFiles)
         assertEquals("été\nKiborde\n", File(dst, "user_words.txt").readText(Charsets.UTF_8))
-        assertFalse(File(dst, "history_unigrams.bin").exists())
+        assertFalse(File(dst, "learned_history.tsv").exists())
+        assertFalse(File(dst, "touch_offsets.tsv").exists())
     }
 
     @Test fun historyOnlyWhenRequested() {
@@ -59,7 +60,8 @@ class BackupAndPrivacyTest {
         BackupManager.export(out, prefs, src, includeHistory = true)
         val dst = File(tmp.root, "dst")
         BackupManager.import(ByteArrayInputStream(out.toByteArray()), dst)
-        assertEquals("secret", File(dst, "history_unigrams.bin").readText())
+        assertEquals("secret", File(dst, "learned_history.tsv").readText())
+        assertEquals("taps", File(dst, "touch_offsets.tsv").readText())
     }
 
     @Test fun rejectsArchiveWithoutPrefs() {
@@ -88,11 +90,12 @@ class BackupAndPrivacyTest {
     @Test fun clearLearnedDataKeepsUserFiles() {
         val files = File(tmp.root, "files").also { it.mkdirs() }
         val eng = File(files, "engine").also { it.mkdirs() }
-        File(eng, "history.bin").writeText("a"); File(eng, "history_bigrams.bin").writeText("b")
+        // The real names written by the engine (a previous version looked for "history*").
+        File(eng, "learned_history.tsv").writeText("a"); File(eng, "touch_offsets.tsv").writeText("b")
         File(eng, "user_words.txt").writeText("x\n")
         assertEquals(2, PrivacyCleaner.clearLearnedData(files))
         assertTrue(File(eng, "user_words.txt").exists())
-        assertNull(eng.list()!!.firstOrNull { it.startsWith("history") })
+        assertEquals(listOf("user_words.txt"), eng.list()!!.toList())
     }
 
     @Test fun clearClipboardRemovesMatchingFilesOnly() {
