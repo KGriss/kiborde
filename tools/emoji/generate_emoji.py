@@ -46,6 +46,11 @@ GROUPS = {
 
 FE0F = "️"
 ZWJ = "‍"
+# Mots vides français ignorés quand on éclate un nom en mots-clés (le nom complet reste cherchable).
+STOPWORDS = {
+    "le", "la", "les", "l", "de", "du", "des", "d", "un", "une", "au", "aux", "avec", "sans", "en",
+    "et", "ou", "se", "sur", "sous", "dans", "par", "pour", "a", "à", "qui", "que", "son", "sa", "ses",
+}
 TONES = {chr(c) for c in range(0x1F3FB, 0x1F400)}
 
 
