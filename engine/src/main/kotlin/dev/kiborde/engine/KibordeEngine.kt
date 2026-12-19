@@ -1,0 +1,354 @@
+package dev.kiborde.engine
+
+import dev.kiborde.engine.correction.AutocorrectPolicy
+import dev.kiborde.engine.correction.CandidateList
+import dev.kiborde.engine.correction.CorrectionParams
+import dev.kiborde.engine.correction.Corrector
+import dev.kiborde.engine.correction.LanguageSlot
+import dev.kiborde.engine.dict.Dictionary
+import dev.kiborde.engine.emoji.EmojiData
+import dev.kiborde.engine.emoji.EmojiSuggester
+import dev.kiborde.engine.multilang.LanguageMixer
+import dev.kiborde.engine.prediction.Predictor
+import dev.kiborde.engine.shortcuts.Shortcuts
+import dev.kiborde.engine.spatial.SpatialModel
+import dev.kiborde.engine.spatial.StandardLayouts
+import dev.kiborde.engine.text.CharFolding
+import dev.kiborde.engine.text.Tokenizer
+import dev.kiborde.engine.user.UserData
+import dev.kiborde.engine.user.UserLexicon
+import java.io.File
+import kotlin.math.ln
+import kotlin.math.min
+
+/**
+ * The Kiborde text engine: autocorrection, suggestions, completions and next-word prediction
+ * for one or more languages (French first), with local learning.
+ *
+ * Usage from the IME (all calls on ONE background thread; the instance is not thread-safe):
+ * ```
+ * val fr = Dictionary.load(assets.open("dict/fr.kdict"))       // any thread
+ * val emoji = EmojiData.parse(assets.open("emoji/emoji.tsv"))   // optional
+ * val engine = KibordeEngine.create(listOf(fr), File(filesDir, "engine"), emoji, EngineConfig())
+ * engine.setKeyboardGeometry(geometry)
+ * val result = engine.suggest(SuggestionRequest(Tokenizer.previousTokens(textBeforeWord), typedWord))
+ * ```
+ * [create] reads the user files: call it on the background thread too.
+ */
+class KibordeEngine private constructor(
+    private val dictionaries: List<Dictionary>,
+    userDataDir: File,
+    emojiData: EmojiData?,
+    private var config: EngineConfig,
+    private var params: CorrectionParams,
+) : SuggestionEngine {
+
+    private val userData = UserData(userDataDir).also { it.load() }
+    private val emoji = EmojiSuggester(emojiData)
+    private var shortcuts = Shortcuts(userData.shortcuts)
+    private var spatial = SpatialModel(DEFAULT_GEOMETRY, params.errors)
+    private var geometry = KeyboardGeometry.EMPTY
+    private val corrector = Corrector(params)
+    private val predictor = Predictor(params)
+    private val policy = AutocorrectPolicy(params)
+    private val mixer = LanguageMixer()
+    private var slots: List<LanguageSlot> = emptyList()
+    private var slotBySource: Array<LanguageSlot?> = emptyArray()
+    private var userLexicon = UserLexicon.EMPTY
+
+    private val order = IntArray(MAX_RANKED)
+    private val textIndex = IntArray(MAX_RANKED)
+    private val textValue = arrayOfNulls<String>(MAX_RANKED)
+    private var textCount = 0
+    private var activeCandidates: CandidateList = corrector.candidates
+
+    init {
+        require(dictionaries.isNotEmpty()) { "at least one dictionary is required" }
+        applyConfig()
+    }
+
+    /** Applies new user settings (cheap: no dictionary reload). */
+    fun updateConfig(config: EngineConfig) {
+        this.config = config
+        applyConfig()
+    }
+
+    /** Replaces the tuning parameters (benchmarks and experiments). */
+    fun updateParams(params: CorrectionParams) {
+        this.params = params
+        corrector.updateParams(params)
+        predictor.updateParams(params)
+        policy.updateParams(params)
+        spatial = SpatialModel(if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, params.errors)
+        rebuildUserLexicon()
+    }
+
+    /** Languages actually used, primary first (enabled languages that have a dictionary). */
+    val activeLanguages: List<String> get() = slots.map { it.dict.language }
+
+    override fun setKeyboardGeometry(geometry: KeyboardGeometry) {
+        this.geometry = geometry
+        spatial = SpatialModel(if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, params.errors)
+    }
+
+    override fun suggest(request: SuggestionRequest): SuggestionResult {
+        for (slot in slots) {
+            slot.logPrior = mixer.logPrior(slot.source)
+            slot.setContext(request.previousTokens)
+        }
+        val typed = request.composing.text
+        if (typed.isEmpty()) return predict(request)
+        val caps = effectiveCaps(typed, request.capsMode)
+        val literalOnly = typed.any { !it.isLetter() && it != '\'' && it != '-' && it != '’' }
+        if (literalOnly || !corrector.run(slots, userLexicon, request.composing, caps, spatial, config.blockOffensiveWords, config.splitMissingSpace)) {
+            return SuggestionResult(listOf(Suggestion(typed, SuggestionKind.TYPED, 0f)), null, isKnownWord(typed))
+        }
+        val candidates = corrector.candidates
+        activeCandidates = candidates
+        textCount = 0
+        val ranked = candidates.topIndices(MAX_RANKED, order) { true }
+        val protected = AutocorrectPolicy.isProtected(typed, caps) || userData.history.isReverted(typed) ||
+            shortcuts.isShortcut(typed) || corrector.literalIsUserWord
+        val ac = if (config.autocorrectEnabled && !protected) {
+            policy.choose(corrector, order, ranked, ::textOf, config.autocorrectStrength)
+        } else -1
+
+        val max = request.maxSuggestions.coerceAtLeast(1)
+        val out = ArrayList<Suggestion>(max + MAX_EMOJI)
+        val seen = HashSet<String>()
+        val literalScore = if (corrector.literalKnown) corrector.literalScore else params.unknownWordLogProb
+        var autoCorrection: Suggestion? = null
+        if (ac >= 0) {
+            autoCorrection = Suggestion(applyCaps(textOf(ac), caps), SuggestionKind.CORRECTION, candidates.score[ac], fromHistory(ac))
+            out += autoCorrection
+            seen += CharFolding.lower(autoCorrection.text)
+            out += Suggestion(typed, SuggestionKind.TYPED, literalScore)
+            seen += CharFolding.lower(typed)
+        } else if (corrector.literalKnown) {
+            out += Suggestion(typed, SuggestionKind.TYPED, literalScore)
+            seen += CharFolding.lower(typed)
+        }
+        shortcuts.expansion(typed)?.let { exp ->
+            if (seen.add(CharFolding.lower(exp))) out += Suggestion(applyCaps(exp, caps), SuggestionKind.SHORTCUT, literalScore)
+        }
+        for (k in 0 until ranked) {
+            if (out.size >= max) break
+            val i = order[k]
+            val text = applyCaps(textOf(i), caps)
+            if (!seen.add(CharFolding.lower(text))) continue
+            val kind = if (candidates.kind[i].toInt() == CandidateList.KIND_COMPLETION) SuggestionKind.COMPLETION else SuggestionKind.CORRECTION
+            out += Suggestion(text, kind, candidates.score[i], fromHistory(i))
+        }
+        if (out.none { it.kind == SuggestionKind.TYPED }) {
+            out.add(min(1, out.size), Suggestion(typed, SuggestionKind.TYPED, literalScore))
+            while (out.size > max) out.removeAt(out.size - 1)
+        }
+        if (config.emojiSuggestions) {
+            for (e in emoji.suggest(autoCorrection?.text ?: typed, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
+        }
+        return SuggestionResult(out, autoCorrection, corrector.literalKnown || corrector.literalKnownAnyCase)
+    }
+
+    private fun predict(request: SuggestionRequest): SuggestionResult {
+        val last = request.previousTokens.lastOrNull()
+        val out = ArrayList<Suggestion>(request.maxSuggestions + MAX_EMOJI)
+        if (config.nextWordPrediction) {
+            predictor.run(slots, userLexicon, userData.history, last, config.blockOffensiveWords)
+            val candidates = predictor.candidates
+            activeCandidates = candidates
+            textCount = 0
+            val ranked = candidates.topIndices(MAX_RANKED, order) { true }
+            val seen = HashSet<String>()
+            for (k in 0 until ranked) {
+                if (out.size >= request.maxSuggestions) break
+                val i = order[k]
+                val text = applyCaps(textOf(i), request.capsMode)
+                if (seen.add(CharFolding.lower(text))) out += Suggestion(text, SuggestionKind.PREDICTION, candidates.score[i], fromHistory(i))
+            }
+        }
+        if (config.emojiSuggestions && last != null && last != Tokenizer.SENTENCE_START) {
+            for (e in emoji.suggest(last, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
+        }
+        return if (out.isEmpty()) SuggestionResult.EMPTY else SuggestionResult(out, null, false)
+    }
+
+    override fun onWordCommitted(event: CommitEvent) {
+        val tokens = Tokenizer.segments(event.committed).flatten().filter { it != Tokenizer.SENTENCE_START }
+        if (tokens.isEmpty()) return
+        observeLanguage(event.previousTokens, tokens.last())
+        if (!config.learningEnabled || !event.learningAllowed) return
+        if (event.committed.any { it.isDigit() || it == '@' || it == '/' }) return
+        var previous = event.previousTokens.lastOrNull()
+        var lexiconChanged = false
+        val history = userData.history
+        for (token in tokens) {
+            if (token.length > MAX_LEARNED_LENGTH) return
+            val before = history.count(token)
+            history.recordCommit(previous, token)
+            for (slot in slots) slot.recordCommit(previous, token, 1f)
+            if (before < LEARN_THRESHOLD && history.count(token) >= LEARN_THRESHOLD && !inDictionaries(token)) lexiconChanged = true
+            previous = token
+        }
+        userData.markHistoryDirty()
+        if (lexiconChanged) rebuildUserLexicon()
+    }
+
+    override fun onAutocorrectReverted(typed: String, corrected: String) {
+        val history = userData.history
+        history.recordRevert(typed)
+        if (config.learningEnabled) {
+            val before = history.count(typed)
+            history.recordCommit(null, typed)
+            if (before < LEARN_THRESHOLD && history.count(typed) >= LEARN_THRESHOLD && !inDictionaries(typed)) rebuildUserLexicon()
+        }
+        userData.markHistoryDirty()
+    }
+
+    override fun addUserWord(word: String) {
+        val w = word.trim()
+        if (w.isEmpty()) return
+        userData.addUserWord(w)
+        rebuildBlacklists()
+        rebuildUserLexicon()
+    }
+
+    override fun blacklistWord(word: String) {
+        val w = word.trim()
+        if (w.isEmpty()) return
+        userData.blacklistWord(w)
+        rebuildBlacklists()
+        for (slot in slots) slot.rebuildHistory(userData.history)
+        rebuildUserLexicon()
+    }
+
+    override fun isKnownWord(word: String): Boolean {
+        val lower = CharFolding.lower(Tokenizer.normalizeApostrophes(word))
+        return inDictionaries(lower) || userLexicon.find(lower) >= 0
+    }
+
+    override fun flush() = userData.flush()
+
+    override fun reloadUserFiles() {
+        userData.reloadEditableFiles()
+        shortcuts = Shortcuts(userData.shortcuts)
+        rebuildBlacklists()
+        rebuildUserLexicon()
+    }
+
+    // ---- Internals -------------------------------------------------------------------------------
+
+    private fun applyConfig() {
+        val chosen = config.languages.mapNotNull { lc -> dictionaries.firstOrNull { it.language == lc.code }?.let { it to lc.weight } }
+            .distinctBy { it.first.language }
+            .ifEmpty { listOf(dictionaries[0] to 1f) }
+        slots = chosen.mapIndexed { i, (d, _) -> LanguageSlot(d, i).also { it.isPrimary = i == 0 } }
+        slotBySource = Array(slots.size) { slots[it] }
+        mixer.configure(FloatArray(chosen.size) { chosen[it].second.coerceAtLeast(0.01f) })
+        for (slot in slots) slot.rebuildHistory(userData.history)
+        rebuildBlacklists()
+        rebuildUserLexicon()
+    }
+
+    private fun rebuildBlacklists() {
+        for (slot in slots) slot.rebuildBlacklist(userData.blacklist)
+    }
+
+    private fun inDictionaries(word: String): Boolean {
+        val lower = CharFolding.lower(word)
+        return slots.any { it.dict.contains(lower) }
+    }
+
+    /** Personal dictionary + learned words that no enabled dictionary knows. */
+    private fun rebuildUserLexicon() {
+        val blacklist = userData.blacklist
+        val entries = ArrayList<UserLexicon.Entry>()
+        for (w in userData.userWords) {
+            if (CharFolding.lower(w) !in blacklist) entries += UserLexicon.Entry(w, params.userWordLogProb, true)
+        }
+        for ((form, count) in userData.history.frequentForms(LEARN_THRESHOLD)) {
+            val lower = CharFolding.lower(form)
+            if (lower in blacklist || inDictionaries(lower) || !form.all { it.isLetter() || it == '\'' || it == '-' }) continue
+            entries += UserLexicon.Entry(form, params.userWordLogProb - 1f + min(2f, 0.5f * ln(count)), false)
+        }
+        userLexicon = UserLexicon.build(entries)
+    }
+
+    /** Feeds the multilingual priors with the committed word's likelihood in each language. */
+    private fun observeLanguage(previous: List<String>, word: String) {
+        if (slots.size < 2) return
+        val ll = FloatArray(slots.size) { k ->
+            val slot = slots[k]
+            slot.setContext(previous)
+            val id = slot.dict.tokenId(word)
+            if (id < 0) params.unknownWordLogProb else slot.lm.logProb(slot.ctx, id)
+        }
+        mixer.observe(ll)
+    }
+
+    private fun effectiveCaps(typed: String, caps: CapsMode): CapsMode = when {
+        caps == CapsMode.ALL -> CapsMode.ALL
+        typed.length >= 2 && typed.any { it.isLetter() } && typed.none { it.isLowerCase() } -> CapsMode.ALL
+        caps == CapsMode.FIRST_LETTER || typed[0].isUpperCase() -> CapsMode.FIRST_LETTER
+        else -> CapsMode.NONE
+    }
+
+    private fun applyCaps(text: String, caps: CapsMode): String = when (caps) {
+        CapsMode.NONE -> text
+        CapsMode.FIRST_LETTER -> CharFolding.capitalizeFirst(text)
+        CapsMode.ALL -> text.uppercase()
+    }
+
+    /** Canonical text of candidate [i] of the active list (cached for the request). */
+    private fun textOf(i: Int): String {
+        for (k in 0 until textCount) if (textIndex[k] == i) return textValue[k]!!
+        val c = activeCandidates
+        val source = c.source[i].toInt()
+        val text = if (source == CandidateList.SOURCE_USER) {
+            userLexicon.text(c.word[i])
+        } else {
+            val slot = slotBySource[source]!!
+            val vocab = slot.vocab
+            val e = c.elision[i].toInt()
+            val second = c.second[i]
+            buildString {
+                if (e >= 0) append(vocab.text(slot.dict.elisionIds[e]))
+                append(vocab.text(c.word[i]))
+                if (second >= 0) append(' ').append(vocab.text(second))
+            }
+        }
+        if (textCount < MAX_RANKED) {
+            textIndex[textCount] = i
+            textValue[textCount] = text
+            textCount++
+        }
+        return text
+    }
+
+    private fun fromHistory(i: Int): Boolean {
+        val c = activeCandidates
+        val source = c.source[i].toInt()
+        return source == CandidateList.SOURCE_USER || slotBySource[source]!!.inHistory(c.word[i])
+    }
+
+    companion object {
+        private val DEFAULT_GEOMETRY = StandardLayouts.azertyPhone()
+        private const val MAX_RANKED = 40
+        private const val MAX_EMOJI = 2
+        private const val MAX_LEARNED_LENGTH = 40
+
+        /** Count (with decay) from which a word typed by the user becomes known. */
+        private const val LEARN_THRESHOLD = 1.5f
+
+        /**
+         * Creates an engine over the loaded [dictionaries] (one per language). User files live
+         * in [userDataDir] (created if needed). Performs file I/O: call it off the UI thread.
+         */
+        fun create(
+            dictionaries: List<Dictionary>,
+            userDataDir: File,
+            emojiData: EmojiData? = null,
+            config: EngineConfig = EngineConfig(),
+            params: CorrectionParams = CorrectionParams(),
+        ): KibordeEngine = KibordeEngine(dictionaries, userDataDir, emojiData, config, params)
+    }
+}

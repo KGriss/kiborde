@@ -1,6 +1,8 @@
 package dev.kiborde.engine.dict
 
+import dev.kiborde.engine.lm.LmContext
 import dev.kiborde.engine.lm.NgramModel
+import dev.kiborde.engine.text.Tokenizer
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
@@ -40,6 +42,26 @@ class Dictionary internal constructor(
 
     /** True if [lowerForm] (lower case) is a word of this dictionary. */
     fun contains(lowerForm: String): Boolean = trie.find(lowerForm).let { it >= 0 && trie.ownWordCount(it) > 0 }
+
+    /**
+     * ln P(word | previous tokens) under the n-gram model (tools and diagnostics; allocates).
+     * Context tokens follow the [dev.kiborde.engine.SuggestionRequest.previousTokens]
+     * convention. Returns null if [word] is not in the vocabulary.
+     */
+    fun logProbability(previous: List<String>, word: String): Float? {
+        val w = vocab.resolveToken(word, lm.uniCode)
+        if (w < 0) return null
+        val ctx = LmContext()
+        lm.setContext(ctx, tokenId(previous.getOrNull(previous.size - 2)), tokenId(previous.lastOrNull()))
+        return lm.logProb(ctx, w)
+    }
+
+    /** Word id of a context token (`<s>` included), or -1. */
+    internal fun tokenId(token: String?): Int = when (token) {
+        null -> -1
+        Tokenizer.SENTENCE_START -> lm.bos
+        else -> vocab.resolveToken(token, lm.uniCode)
+    }
 
     /** Writes this dictionary in `.kdict` format. */
     fun writeTo(out: OutputStream) = DictionaryFormat.write(this, out)

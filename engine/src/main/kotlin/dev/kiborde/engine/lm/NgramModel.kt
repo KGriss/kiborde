@@ -15,7 +15,7 @@ import dev.kiborde.engine.dict.Codebook
  * Word ids are the dictionary ids; [bos] (= wordCount) is the sentence-start token `<s>`.
  * Bigram rows (`biStart[v] until biStart[v + 1]`) and trigram rows are sorted by word id.
  */
-class NgramModel internal constructor(
+internal class NgramModel(
     val wordCount: Int,
     internal val uniCode: ByteArray,
     internal val uniBook: Codebook,
@@ -137,7 +137,7 @@ class NgramModel internal constructor(
 }
 
 /** Resolved LM context (mutable and reusable: no allocation per query). */
-class LmContext {
+internal class LmContext {
     var u = -1
     var v = -1
     internal var hasBigram = false

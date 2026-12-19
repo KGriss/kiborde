@@ -1,0 +1,46 @@
+package dev.kiborde.engine.correction
+
+/**
+ * All tunable parameters of correction and ranking (error model, search bounds, scoring,
+ * autocorrection thresholds). Defaults are the best values found with the benchmark
+ * (`./gradlew :engine:benchmark`, see engine/BENCHMARK.md).
+ */
+data class CorrectionParams(
+    val errors: ErrorModelParams = ErrorModelParams(),
+
+    // ---- Search bounds (nats) ----
+    /** Max error cost of a correction for a typed word of n chars: base + perChar * n, capped. */
+    val maxCostBase: Float = 2.0f,
+    val maxCostPerChar: Float = 1.3f,
+    val maxCostCap: Float = 10.5f,
+    /** Max cost of the typed word as a (fuzzy) prefix of a completion. */
+    val maxCompletionPrefixCost: Float = 4.5f,
+
+    // ---- Scoring ----
+    /** Weight of ln P(word | context) against the error cost. */
+    val lmWeight: Float = 1.0f,
+    /** Score penalty of a prefix completion (the user has not typed the rest yet). */
+    val completionPenalty: Float = 2.5f,
+    /** Score penalty of vulgar words offered as corrections. */
+    val vulgarPenalty: Float = 3.0f,
+    /** Error cost of a missing space ("jesuis" -> "je suis"). */
+    val missingSpaceCost: Float = 4.5f,
+    /** ln P of an intended out-of-vocabulary word (the literal hypothesis of an unknown word). */
+    val unknownWordLogProb: Float = -17.0f,
+    /** ln P floor of user dictionary words, and history interpolation weight. */
+    val userWordLogProb: Float = -10.0f,
+    val historyWeight: Float = 0.15f,
+    /** Completions expanded per request: roots, and best words per root. */
+    val completionRoots: Int = 6,
+    val completionsPerRoot: Int = 6,
+
+    // ---- Autocorrection (margins in nats, by strength MILD / NORMAL / AGGRESSIVE) ----
+    /** Unknown typed word: best correction must beat the literal hypothesis by this margin. */
+    val unknownMargin: FloatArray = floatArrayOf(3.0f, 1.0f, -0.5f),
+    /** Extra margin for very short unknown words (1-2 chars). */
+    val shortWordExtraMargin: Float = 3.0f,
+    /** Known typed word: an accent / apostrophe / case variant must beat it by this margin. */
+    val knownVariantMargin: FloatArray = floatArrayOf(5.0f, 3.0f, 2.0f),
+    /** Known typed word, non-variant correction (AGGRESSIVE only). */
+    val knownOtherMarginAggressive: Float = 9.0f,
+)

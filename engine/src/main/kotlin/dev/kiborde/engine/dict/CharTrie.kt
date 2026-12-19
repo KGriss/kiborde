@@ -17,7 +17,7 @@ package dev.kiborde.engine.dict
  * Node 0 is the root (empty prefix). [nodeMaxProb] holds, per node, the highest quantised
  * unigram code in the subtree (codes are monotonic in probability), for best-first completion.
  */
-class CharTrie internal constructor(
+internal class CharTrie(
     internal val nodeChar: CharArray,
     internal val nodeEnd: IntArray,
     /** Size nodeCount + 1; the last entry is the word count. */

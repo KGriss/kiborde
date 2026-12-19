@@ -3,7 +3,7 @@ package dev.kiborde.engine.dict
 import dev.kiborde.engine.text.CharFolding
 
 /** Bit flags attached to each dictionary word. */
-object WordFlags {
+internal object WordFlags {
     /** Validated by a lexicon (L). */
     const val LEXICON = 1
 
@@ -46,7 +46,7 @@ object WordFlags {
  * trie path of the word id, and the canonical case is restored from [WordFlags.CAP_FIRST] or the
  * small case-exception table.
  */
-class Vocabulary internal constructor(
+internal class Vocabulary(
     internal val trie: CharTrie,
     internal val flags: ByteArray,
     /** Sorted word ids of the case exceptions. */

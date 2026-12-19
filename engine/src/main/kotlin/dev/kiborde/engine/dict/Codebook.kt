@@ -6,7 +6,7 @@ package dev.kiborde.engine.dict
  * value range (bounded error everywhere, including the sparse high-probability end), the other
  * half follow the value distribution (small error where values are dense).
  */
-class Codebook(val values: FloatArray) {
+internal class Codebook(val values: FloatArray) {
 
     init {
         require(values.size == SIZE) { "codebook must have $SIZE entries" }
