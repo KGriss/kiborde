@@ -5,10 +5,12 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import dev.kiborde.engine.CapsMode
 import dev.kiborde.engine.CommitEvent
 import dev.kiborde.engine.GestureRequest
 import dev.kiborde.engine.KeyboardGeometry
 import dev.kiborde.engine.StubEngine
+import dev.kiborde.engine.Suggestion
 import dev.kiborde.engine.SuggestionEngine
 import dev.kiborde.engine.SuggestionKind
 import dev.kiborde.engine.SuggestionRequest
@@ -16,6 +18,7 @@ import dev.kiborde.engine.SuggestionResult
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -88,11 +91,28 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
     private fun computeSuggestions(request: SuggestionRequest): SuggestionResult {
         val e = engine ?: return SuggestionResult.EMPTY
         return try {
-            filter(e.suggest(request))
+            applyCasing(filter(e.suggest(request)), request.capsMode)
         } catch (t: Throwable) {
             Log.e(TAG, "suggest failed", t)
             SuggestionResult.EMPTY
         }
+    }
+
+    /**
+     * Safety net: the contract says suggestions come already cased, but the IME guarantees it
+     * (idempotent for a compliant engine).
+     */
+    private fun applyCasing(result: SuggestionResult, caps: CapsMode): SuggestionResult {
+        if (caps == CapsMode.NONE) return result
+        fun fix(s: Suggestion): Suggestion {
+            if (s.kind == SuggestionKind.EMOJI) return s
+            val t = when (caps) {
+                CapsMode.ALL -> s.text.uppercase(Locale.ROOT).let { if (it.length == s.text.length) it else s.text }
+                else -> s.text.replaceFirstChar { if (it.isLowerCase()) it.titlecaseChar() else it }
+            }
+            return if (t == s.text) s else s.copy(text = t)
+        }
+        return result.copy(suggestions = result.suggestions.map(::fix), autoCorrection = result.autoCorrection?.let(::fix))
     }
 
     /** Applies the settings that the engine contract does not carry. */

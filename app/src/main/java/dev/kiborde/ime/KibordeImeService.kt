@@ -22,6 +22,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -363,6 +364,12 @@ class KibordeImeService : InputMethodService(),
         val kv = keyboardView ?: return
         val theme = themeState.value
         root?.setBackgroundColor(theme.background)
+        window.window?.let { w ->
+            // Match the navigation bar with the keyboard (no-op where the system forbids it).
+            @Suppress("DEPRECATION")
+            w.navigationBarColor = theme.background
+            WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightNavigationBars = !theme.isDark
+        }
         kv.setTheme(theme)
         kv.setConfig(viewConfig())
         kv.rowHeightPx = rowHeightPx()

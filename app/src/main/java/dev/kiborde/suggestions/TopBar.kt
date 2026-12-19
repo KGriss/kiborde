@@ -115,7 +115,8 @@ private fun BarIconButton(icon: ImageVector, description: String, tint: Color, o
     val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier
-            .size(TOP_BAR_HEIGHT)
+            .height(TOP_BAR_HEIGHT)
+            .width(42.dp)
             .clip(CircleShape)
             .combinedClickable(
                 interactionSource = interaction,

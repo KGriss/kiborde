@@ -433,7 +433,9 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         }
         if (k.type == KeyType.SPACE) {
             val kb = keyboard ?: return
-            if (kb.isAlphabetic && kb.spaceLabel.isNotEmpty()) {
+            if (kb.mode == KeyboardMode.NUMBER || kb.mode == KeyboardMode.PHONE || kb.mode == KeyboardMode.DATETIME) {
+                drawIcon(canvas, k, r, contentColor)
+            } else if (kb.isAlphabetic && kb.spaceLabel.isNotEmpty()) {
                 hintPaint.textAlign = Paint.Align.CENTER
                 hintPaint.textSize = (rowHeightPx - vGap) * 0.28f * config.labelScale
                 hintPaint.color = theme.keyHintText
@@ -479,6 +481,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             KeyIcon.DELETE -> path = KeyIcons.backspace
             KeyIcon.EMOJI -> path = KeyIcons.emoji
             KeyIcon.LANGUAGE -> path = KeyIcons.language
+            KeyIcon.SPACE -> path = KeyIcons.spaceBar
             KeyIcon.ENTER -> path = when (enterAction) {
                 EnterAction.SEND -> KeyIcons.send
                 EnterAction.SEARCH -> KeyIcons.search
