@@ -2,6 +2,7 @@ package dev.kiborde.ime
 
 import android.text.InputType
 import android.view.KeyEvent
+import dev.kiborde.engine.RevisionRequest
 import dev.kiborde.engine.CapsMode
 import dev.kiborde.engine.CommitEvent
 import dev.kiborde.engine.GestureRequest
@@ -124,6 +125,15 @@ class InputLogic(
 
     private var lastAutocorrect: AutocorrectRecord? = null
 
+    /** The last word committed with a separator, candidate for a second look ([reviseNow]). */
+    private data class WordRecord(val text: String, val previousTokens: List<String>, val revisable: Boolean)
+
+    /** A second look replaced [original] by [replacement]; [tail] is the text that followed it. */
+    private data class RevisionRecord(val original: String, val replacement: String, val tail: String)
+
+    private var lastWord: WordRecord? = null
+    private var lastRevision: RevisionRecord? = null
+
     /** A space was added automatically after a suggestion pick: punctuation may "absorb" it. */
     var phantomSpace = false
         private set
@@ -141,6 +151,7 @@ class InputLogic(
         field = config
         resetComposingState()
         lastAutocorrect = null
+        forgetRevisionState()
         phantomSpace = false
         lastSpaceTime = Long.MIN_VALUE / 2
         expectedCursors.clear()
@@ -159,6 +170,7 @@ class InputLogic(
             resetComposingState()
         }
         lastAutocorrect = null
+        forgetRevisionState()
         phantomSpace = false
         seq++
         backend.flush()
@@ -192,6 +204,7 @@ class InputLogic(
         }
         phantomSpace = false
         lastAutocorrect = null
+        forgetRevisionState()
         lastSpaceTime = Long.MIN_VALUE / 2
         reloadMirror()
         if (!cursorGestureActive && swipeSelectionOrigin < 0 && selStart == selEnd) maybeReopenWordAtCursor()
@@ -210,6 +223,8 @@ class InputLogic(
 
     /** Re-reads the text before the cursor from the editor (after external changes). */
     fun reloadMirror() {
+        lastWord = null
+        lastRevision = null
         before.setLength(0)
         val text = connector.getTextBeforeCursor(MIRROR_RELOAD)
         if (text != null) {
@@ -249,6 +264,7 @@ class InputLogic(
     /** Text produced by a CHARACTER key (already cased by the keyboard view). */
     fun onCharacter(text: String, touch: TouchPoint = TouchPoint.NONE) {
         if (text.isEmpty()) return
+        lastRevision = null
         if (field.isRawKeys) {
             sendRaw(text)
             return
@@ -376,6 +392,7 @@ class InputLogic(
             return
         }
         lastAutocorrect = null
+        forgetRevisionState()
         connector.beginBatchEdit()
         finishComposing()
         phantomSpace = false
@@ -403,10 +420,15 @@ class InputLogic(
 
     private fun typeSeparator(sep: String) {
         connector.beginBatchEdit()
+        lastRevision = null
+        val previousWord = lastWord
+        lastWord = null
         val record = if (composing.isNotEmpty()) commitComposingForSeparator() else null
         if (record == null) lastAutocorrect = null
+        val revision = previousWord?.let { revisePrevious(it) }
         val inserted = insertSeparator(sep)
         lastAutocorrect = record?.copy(insertedAfter = inserted)
+        lastRevision = revision?.let { it.copy(tail = it.tail + inserted) }
         connector.endBatchEdit()
         updateAutoCaps()
         requestSuggestions()
@@ -447,7 +469,57 @@ class InputLogic(
                 learningAllowed = learningAllowed(),
             ),
         )
+        // Accents typed on purpose are never second-guessed.
+        lastWord = WordRecord(final, prev, revisable = typed.all { it.code < 0x80 })
         return if (corrected) AutocorrectRecord(typed, final, "") else null
+    }
+
+    /**
+     * Second look at [previous] now that the word after it was just committed ("je vais mange
+     * une" -> "manger"). Only when the two words are separated by a single space, so that the
+     * replacement is unambiguous. Returns the revision applied, if any.
+     */
+    private fun revisePrevious(previous: WordRecord): RevisionRecord? {
+        val current = lastWord ?: return null
+        if (!previous.revisable || !settings.autocorrect || !field.autocorrectAllowed) return null
+        val tailAfter = " " + current.text
+        if (!before.endsWith(previous.text + tailAfter)) return null
+        val start = before.length - previous.text.length - tailAfter.length
+        if (start > 0 && before[start - 1].isLetterOrDigit()) return null
+        val request = RevisionRequest(
+            previous.previousTokens,
+            Tokenizer.normalizeApostrophes(previous.text),
+            listOf(Tokenizer.normalizeApostrophes(current.text)),
+        )
+        val revision = backend.reviseNow(request, SEPARATOR_WAIT_MS) ?: return null
+        val replacement = withApostrophePref(revision.replacement)
+        if (replacement == previous.text) return null
+        replaceBeforeCursor(previous.text.length + tailAfter.length, replacement + tailAfter)
+        // The current word now follows the replacement.
+        lastWord = current.copy(previousTokens = previous.previousTokens + Tokenizer.normalizeApostrophes(replacement))
+        return RevisionRecord(previous.text, replacement, tailAfter)
+    }
+
+    private fun forgetRevisionState() {
+        lastWord = null
+        lastRevision = null
+    }
+
+    /** Replaces the last [length] chars before the cursor by [text]. */
+    private fun replaceBeforeCursor(length: Int, text: String) {
+        connector.deleteSurroundingText(length, 0)
+        mirrorDelete(length)
+        if (selStart >= 0) {
+            selStart -= length
+            selEnd = selStart
+        }
+        commitAndTrack(text)
+    }
+
+    /** Backspace right after a second look: restores the original word. */
+    private fun undoRevision(r: RevisionRecord) {
+        replaceBeforeCursor(r.replacement.length + r.tail.length, r.original + r.tail)
+        backend.onAutocorrectReverted(Tokenizer.normalizeApostrophes(r.original), Tokenizer.normalizeApostrophes(r.replacement))
     }
 
     /** Updates mirror / cursor after the composing word was replaced by [committed] with commitText. */
@@ -558,6 +630,7 @@ class InputLogic(
         }
         phantomSpace = false
         lastAutocorrect = null
+        forgetRevisionState()
         when (field.enterAction) {
             EnterAction.NEWLINE -> {
                 commitAndTrack("\n")
@@ -581,6 +654,20 @@ class InputLogic(
         }
         phantomSpace = false
         lastSpaceTime = Long.MIN_VALUE / 2
+        lastWord = null
+        val revision = lastRevision
+        lastRevision = null
+        if (!repeat && revision != null && composing.isEmpty() && selStart == selEnd &&
+            before.endsWith(revision.replacement + revision.tail)
+        ) {
+            // The autocorrection of the word after it (if any) can still be undone next.
+            connector.beginBatchEdit()
+            undoRevision(revision)
+            connector.endBatchEdit()
+            updateAutoCaps()
+            requestSuggestions()
+            return
+        }
         val record = lastAutocorrect
         lastAutocorrect = null
         connector.beginBatchEdit()
@@ -698,6 +785,7 @@ class InputLogic(
         }
         phantomSpace = false
         lastAutocorrect = null
+        forgetRevisionState()
         connector.beginBatchEdit()
         if (composing.isNotEmpty() && composingCursor == composing.length) {
             // Drop the whole composing word.
@@ -732,6 +820,7 @@ class InputLogic(
             finishComposing()
             phantomSpace = false
             lastAutocorrect = null
+            forgetRevisionState()
             if (selStart < 0) return
             swipeSelectionOrigin = selStart
         }
@@ -774,6 +863,7 @@ class InputLogic(
         if (composing.isNotEmpty()) finishComposing()
         phantomSpace = false
         lastAutocorrect = null
+        forgetRevisionState()
         if (field.isRawKeys || selStart < 0) {
             val code = if (delta < 0) KeyEvent.KEYCODE_DPAD_LEFT else KeyEvent.KEYCODE_DPAD_RIGHT
             repeat(kotlin.math.abs(delta)) { connector.sendKey(code) }
@@ -809,6 +899,8 @@ class InputLogic(
     fun pickSuggestion(s: Suggestion) {
         if (field.isRawKeys) return
         lastAutocorrect = null
+        lastRevision = null
+        lastWord = null
         val prev = previousTokens()
         val typed = composing.toString()
         connector.beginBatchEdit()
@@ -900,6 +992,7 @@ class InputLogic(
     private fun applyGestureResult(result: SuggestionResult) {
         val best = result.suggestions.firstOrNull { it.kind != SuggestionKind.EMOJI } ?: return
         lastAutocorrect = null
+        forgetRevisionState()
         connector.beginBatchEdit()
         if (composing.isNotEmpty()) {
             val record = commitComposingForSeparatorNoCorrection()
@@ -1050,6 +1143,7 @@ class InputLogic(
             return
         }
         lastAutocorrect = null
+        forgetRevisionState()
         connector.beginBatchEdit()
         finishComposing()
         phantomSpace = false
@@ -1062,6 +1156,7 @@ class InputLogic(
     /** Live voice-recognition partial result shown as composing text. */
     fun setVoiceComposing(text: String) {
         lastAutocorrect = null
+        forgetRevisionState()
         connector.beginBatchEdit()
         if (composing.isEmpty() && !composingFromGesture) {
             phantomSpace = false

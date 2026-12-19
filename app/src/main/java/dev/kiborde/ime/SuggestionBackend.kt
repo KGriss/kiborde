@@ -3,6 +3,8 @@ package dev.kiborde.ime
 import dev.kiborde.engine.CommitEvent
 import dev.kiborde.engine.GestureRequest
 import dev.kiborde.engine.KeyboardGeometry
+import dev.kiborde.engine.Revision
+import dev.kiborde.engine.RevisionRequest
 import dev.kiborde.engine.SuggestionRequest
 import dev.kiborde.engine.SuggestionResult
 
@@ -34,6 +36,9 @@ interface SuggestionBackend {
      * before the asynchronous result for the current word arrived). Returns null on timeout.
      */
     fun suggestNow(request: SuggestionRequest, timeoutMs: Long): SuggestionResult?
+
+    /** Second look at the previous word, synchronously, waiting at most [timeoutMs]. */
+    fun reviseNow(request: RevisionRequest, timeoutMs: Long): Revision? = null
 
     fun decodeGesture(request: GestureRequest, callback: (SuggestionResult) -> Unit)
     fun setGeometry(geometry: KeyboardGeometry)

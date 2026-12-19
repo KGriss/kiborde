@@ -1,5 +1,7 @@
 package dev.kiborde.engine.benchmark
 
+import dev.kiborde.engine.SuggestionResult
+import dev.kiborde.engine.RevisionRequest
 import dev.kiborde.engine.CapsMode
 import dev.kiborde.engine.CommitEvent
 import dev.kiborde.engine.EngineConfig
@@ -34,6 +36,8 @@ class Benchmark(
     private val biasY: Float = 0f,
     /** Commits are learnable (touch adaptation, history): for warm-up runs. */
     private val learn: Boolean = false,
+    /** Re-examine each word once the next one is committed, as the IME does. */
+    private val revise: Boolean = true,
 ) {
     class Result(
         val label: String,
@@ -56,6 +60,10 @@ class Benchmark(
         val missCauses: Map<String, Int> = emptyMap(),
         /** The slowest suggest() request (context and typed word). */
         val slowest: String = "",
+        /** Words changed by the second look: total, wrong -> right, right -> wrong. */
+        val revised: Int = 0,
+        val revisedGood: Int = 0,
+        val revisedBad: Int = 0,
     ) {
         val accuracyBefore get() = pct(typedCorrect, units)
         val accuracyAfter get() = pct(correctAfter, units)
@@ -81,6 +89,9 @@ class Benchmark(
     /** One unit typed by the user: a word, or an elision + word typed without its apostrophe. */
     private class Unit(val target: String, val context: List<String>, val sentenceStart: Boolean, val elisionLength: Int = 0)
 
+    /** A committed unit waiting for the next word (second look) before being scored. */
+    private class Pending(val unit: Unit, val typed: TypedWord, val r: SuggestionResult, var output: String, val autocorrected: Boolean)
+
     /** Runs [sentences]; keystroke savings are measured on every [kssEvery]-th sentence (0: never). */
     fun run(label: String, sentences: List<String>, kssEvery: Int = 4, examplesMax: Int = 40): Result {
         val random = Random(seed)
@@ -98,6 +109,60 @@ class Benchmark(
         val causes = LinkedHashMap<String, Int>()
         var falseExamples = 0
         var missExamples = 0
+        var pending: Pending? = null
+        var revised = 0; var revisedGood = 0; var revisedBad = 0
+        fun finalize(p: Pending) {
+            val ok = CharFolding.lower(p.output) == CharFolding.lower(p.unit.target)
+            val typedOk = CharFolding.lower(p.typed.text) == CharFolding.lower(p.unit.target)
+            units++
+            if (typedOk) typedCorrect++
+            if (ok) correctAfter++
+            if (typedOk) {
+                perfect++
+                if (!ok) {
+                    falseCorr++
+                    if (falseExamples < examplesMax) falseExamples++
+                    if (falseExamples < examplesMax) examples += "FALSE  ${p.unit.context.joinToString(" ")} [${p.typed.text}] -> ${p.output}"
+                }
+            } else {
+                corrupted++
+                if (ok) corruptedFixed++
+                val top3 = p.r.suggestions.filter { it.kind != SuggestionKind.EMOJI }.take(3).map { CharFolding.lower(it.text) }
+                if (CharFolding.lower(p.unit.target) in top3) corruptedTop3++
+                if (!ok) {
+                    val inTop3 = CharFolding.lower(p.unit.target) in top3
+                    val cause = when {
+                        p.autocorrected -> "wrong autocorrection"
+                        !inTop3 -> "target not in top 3"
+                        p.r.typedWordIsValid -> "typed is a valid word (no AC)"
+                        else -> "unknown typed, in top 3, no AC"
+                    }
+                    causes.merge(cause, 1, Int::plus)
+                }
+                if (!ok && missExamples < examplesMax && sampling.nextDouble() < 0.25) {
+                    missExamples++
+                    examples += "MISS   ${p.unit.context.joinToString(" ")} [${p.typed.text}] -> ${p.output} (want ${p.unit.target}) ${p.r.suggestions.map { it.text }}"
+                }
+            }
+        }
+        fun revisePending(p: Pending, next: String) {
+            val nextTokens = Tokenizer.segments(next).flatten().filter { !Tokenizer.isBoundary(it) }
+            if (nextTokens.isEmpty() || p.output.contains('\'')) return
+            val rev = engine.reviseWord(RevisionRequest(p.unit.context, p.output, nextTokens)) ?: return
+            val wasOk = CharFolding.lower(p.output) == CharFolding.lower(p.unit.target)
+            val nowOk = CharFolding.lower(rev.replacement) == CharFolding.lower(p.unit.target)
+            revised++
+            if (!wasOk && nowOk) {
+                revisedGood++
+                if (revisedGood <= examplesMax) examples += "REVISE+ ${p.unit.context.joinToString(" ")} [${p.output}] $next -> ${rev.replacement}"
+            }
+            if (wasOk && !nowOk) {
+                revisedBad++
+                if (falseExamples < examplesMax) examples += "REVISE ${p.unit.context.joinToString(" ")} [${p.output}] $next -> ${rev.replacement}"
+            }
+            if (!wasOk && !nowOk && missExamples < examplesMax) examples += "REVISE? ${p.unit.context.joinToString(" ")} [${p.output}] $next -> ${rev.replacement} (want ${p.unit.target})"
+            p.output = rev.replacement
+        }
         for ((si, sentence) in sentences.withIndex()) {
             for (segment in clauseSegments(sentence)) {
                 val tokens = segment
@@ -128,6 +193,9 @@ class Benchmark(
                     } else if (isElision) {
                         // Typed with its apostrophe: committed as-is by the IME.
                         engine.onWordCommitted(CommitEvent(context, tok, tok, wasAutoCorrected = false, wasPickedFromSuggestions = false, learningAllowed = false))
+                        if (revise) pending?.let { revisePending(it, tok + (tokens.getOrNull(i + 1) ?: "")) }
+                        pending?.let(::finalize)
+                        pending = null
                         i += 1
                         continue
                     } else {
@@ -150,43 +218,17 @@ class Benchmark(
                     val output = r.autoCorrection?.text ?: typed.text
                     // As the IME does: the language mixer learns from committed words.
                     engine.onWordCommitted(CommitEvent(unit.context, output, typed.text, r.autoCorrection != null, false, learningAllowed = learn))
-                    val ok = CharFolding.lower(output) == CharFolding.lower(target)
-                    val typedOk = CharFolding.lower(typed.text) == CharFolding.lower(target)
-                    units++
-                    if (typedOk) typedCorrect++
-                    if (ok) correctAfter++
-                    if (typedOk) {
-                        perfect++
-                        if (!ok) {
-                            falseCorr++
-                            if (falseExamples < examplesMax) falseExamples++
-                            if (falseExamples < examplesMax) examples += "FALSE  ${unit.context.joinToString(" ")} [${typed.text}] -> ${output}"
-                        }
-                    } else {
-                        corrupted++
-                        if (ok) corruptedFixed++
-                        val top3 = r.suggestions.filter { it.kind != SuggestionKind.EMOJI }.take(3).map { CharFolding.lower(it.text) }
-                        if (CharFolding.lower(target) in top3) corruptedTop3++
-                        if (!ok) {
-                            val inTop3 = CharFolding.lower(target) in top3
-                            val cause = when {
-                                r.autoCorrection != null -> "wrong autocorrection"
-                                !inTop3 -> "target not in top 3"
-                                r.typedWordIsValid -> "typed is a valid word (no AC)"
-                                else -> "unknown typed, in top 3, no AC"
-                            }
-                            causes.merge(cause, 1, Int::plus)
-                        }
-                        if (!ok && missExamples < examplesMax && sampling.nextDouble() < 0.25) {
-                            missExamples++
-                            examples += "MISS   ${unit.context.joinToString(" ")} [${typed.text}] -> $output (want $target) ${r.suggestions.map { it.text }}"
-                        }
-                    }
+                    if (revise) pending?.let { revisePending(it, output) }
+                    pending?.let(::finalize)
+                    pending = Pending(unit, typed, r, output, r.autoCorrection != null)
                 }
+                pending?.let(::finalize)
+                pending = null
             }
         }
         return Result(label, units, typedCorrect, correctAfter, perfect, falseCorr, corrupted, corruptedTop3, corruptedFixed,
-            predictions, predTop1, predTop3, kssTyped, kssTotal, latencies.toLongArray(), examples, causes, slowest)
+            predictions, predTop1, predTop3, kssTyped, kssTotal, latencies.toLongArray(), examples, causes, slowest,
+            revised, revisedGood, revisedBad)
     }
 
     /**

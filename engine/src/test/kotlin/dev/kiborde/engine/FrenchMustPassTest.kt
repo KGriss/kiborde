@@ -40,6 +40,10 @@ class FrenchMustPassTest(private val case: Case) {
         /** The abbreviation [typed] offers [expansion] and is never autocorrected. */
         class Shortcut(val typed: String, val expansion: String) : Case("short [$typed] -> $expansion")
 
+        /** Once [next] follows, [word] after [before] is revised to [expected] (null: kept). */
+        class Revise(val before: String, val word: String, val next: String, val expected: String?) :
+            Case("revise '$before' [$word] $next -> ${expected ?: "kept"}")
+
         /** [emoji] is offered for [typed] (or for the last word when [typed] is empty). */
         class Emoji(val before: String, val typed: String, val emoji: String) : Case("emoji '$before' [$typed] -> $emoji")
     }
@@ -72,6 +76,10 @@ class FrenchMustPassTest(private val case: Case) {
                 val r = engine.suggest(Typing.request("", c.typed))
                 assertNull(r.autoCorrection, describe(r))
                 assertTrue(r.suggestions.any { it.kind == SuggestionKind.SHORTCUT && it.text == c.expansion }, describe(r))
+            }
+            is Case.Revise -> {
+                val r = engine.reviseWord(RevisionRequest(Tokenizer.previousTokens(c.before), c.word, Tokenizer.segments(c.next).flatten()))
+                assertEquals(c.expected, r?.replacement, "$case: got ${r?.replacement} (margin ${r?.margin})")
             }
             is Case.Emoji -> {
                 val r = if (c.typed.isEmpty()) engine.suggest(SuggestionRequest(Tokenizer.previousTokens(c.before), TypedWord.EMPTY))
@@ -146,6 +154,18 @@ class FrenchMustPassTest(private val case: Case) {
             Case.Auto("je sais pas,", "cest", "c'est"),
             Case.Auto("bon,", "jarrive", "j'arrive"),
             Case.Predicts("merci beaucoup,", "c'est", "je", "et", "mais"),
+            // Second look once the next word is known.
+            Case.Revise("je vais", "mange", "une", "manger"),
+            Case.Revise("il a", "mange", "une", "mangé"),
+            Case.Revise("je suis", "a", "la", "à"),
+            Case.Revise("il", "et", "parti", "est"),
+            Case.Revise("ils", "son", "partis", "sont"),
+            Case.Revise("je ne sais pas", "ou", "il", "où"),
+            Case.Revise("il a", "mangé", "une", null),
+            Case.Revise("je pense", "à", "toi", null),
+            Case.Revise("tu", "es", "là", null),
+            Case.Revise("il", "a", "faim", null),
+            Case.Revise("", "Et", "puis", null),
             Case.Auto("je", "nai", "n'ai"),
             Case.Auto("il", "ny", "n'y"),
             Case.Auto("je", "taime", "t'aime"),
