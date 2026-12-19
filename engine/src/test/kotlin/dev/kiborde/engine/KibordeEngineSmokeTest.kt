@@ -5,6 +5,7 @@ import dev.kiborde.engine.testutil.Typing
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class KibordeEngineSmokeTest {
 
@@ -22,5 +23,12 @@ class KibordeEngineSmokeTest {
         println(engine.suggest(Typing.request("je ", "")))
         println(engine.suggest(Typing.request("", "bonj")))
         assertEquals("bonjour", auto("", "bonjoir")?.lowercase())
+    }
+
+    @Test
+    fun undoingACorrectionOnlyBlocksThatCorrection() {
+        assertEquals("bonjour", auto("", "bonjoir")?.lowercase())
+        engine.onAutocorrectReverted("bonjoir", "bonjour")
+        assertNull(auto("", "bonjoir"))
     }
 }

@@ -123,6 +123,7 @@ class KibordeEngine private constructor(
         val capitalizedName = !sentenceStart && typed[0].isUpperCase() && caps != CapsMode.ALL
         val ac = if (config.autocorrectEnabled && !protected) {
             policy.choose(corrector, order, ranked, ::textOf, config.autocorrectStrength, capitalizedName)
+                .takeIf { it < 0 || !userData.history.isRevertedPair(typed, textOf(it)) } ?: -1
         } else -1
 
         val max = request.maxSuggestions.coerceAtLeast(1)
@@ -264,12 +265,9 @@ class KibordeEngine private constructor(
 
     override fun onAutocorrectReverted(typed: String, corrected: String) {
         val history = userData.history
-        history.recordRevert(typed)
-        if (config.learningEnabled) {
-            val before = history.count(typed)
-            history.recordCommit(null, typed)
-            if (before < LEARN_THRESHOLD && history.count(typed) >= LEARN_THRESHOLD && !inDictionaries(typed)) rebuildUserLexicon()
-        }
+        // Only the refusal is recorded here: the restored word is learned when the IME reports
+        // its commit, so that one use is not counted twice.
+        history.recordRevert(typed, corrected)
         userData.markHistoryDirty()
     }
 

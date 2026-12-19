@@ -106,6 +106,21 @@ class InputLogicTest {
         type("bonjoru,<")
         assertEquals("bonjoru,", editor.toString())
         assertEquals("bonjoru" to "bonjour", backend.reverts.single())
+        // The restored word is final here, so its commit is reported.
+        val last = backend.commits.last()
+        assertEquals("bonjoru", last.committed)
+        assertEquals(false, last.wasAutoCorrected)
+    }
+
+    @Test
+    fun revertedWordIsReportedOnceWhenTheSpaceIsTypedAgain() {
+        correction("bonjoru", "bonjour")
+        type("bonjoru <")
+        val before = backend.commits.size
+        type(" ")
+        assertEquals("bonjoru ", editor.toString())
+        assertEquals(before + 1, backend.commits.size)
+        assertEquals("bonjoru", backend.commits.last().committed)
     }
 
     @Test

@@ -673,6 +673,7 @@ class InputLogic(
         // user never ends up with a double space. Punctuation separators are kept.
         val consumeSeparator = record.insertedAfter.isBlank()
         val restored = if (consumeSeparator) record.typed else record.typed + record.insertedAfter
+        val prev = if (consumeSeparator) emptyList() else previousTokens()
         connector.commitText(restored)
         mirrorAppend(restored)
         advanceCursor(restored.length)
@@ -680,7 +681,13 @@ class InputLogic(
             Tokenizer.normalizeApostrophes(record.typed),
             Tokenizer.normalizeApostrophes(record.corrected),
         )
-        if (consumeSeparator) maybeReopenWordAtCursor()
+        if (consumeSeparator) {
+            // Re-opened: its commit is reported when the user moves on.
+            maybeReopenWordAtCursor()
+        } else {
+            val word = Tokenizer.normalizeApostrophes(record.typed)
+            backend.onWordCommitted(CommitEvent(prev, word, word, false, false, learningAllowed()))
+        }
     }
 
     /** Deletes the word before the cursor (accelerated backspace repeat). */
