@@ -24,7 +24,7 @@ def main(argv=None) -> int:
     ap.add_argument("--limit-lines", type=int, default=None,
                     help="read at most N raw lines per source (quick test run; uses work-sample/ and out-sample/)")
     ap.add_argument("--subs-keep-every", type=int, default=None,
-                    help="OpenSubtitles sampling stride (default: 3 for fr, 16 for en)")
+                    help="OpenSubtitles sampling stride (default: 3 for fr, 24 for en)")
     ap.add_argument("--force", action="store_true", help="rebuild vocabulary, n-grams and outputs")
     ap.add_argument("--force-tokenize", action="store_true", help="also redo the tokenisation of every source")
     ap.add_argument("--workers", type=int, default=C.WORKERS)

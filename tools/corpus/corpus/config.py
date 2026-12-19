@@ -66,7 +66,7 @@ FR = Language(
     sources=(
         # 106.8M lines in the file: stride 3 keeps ~35.6M lines (~300M tokens).
         Source("opensubtitles", "conv", "opensubtitles", OPUS_MONO.format(lang="fr"), 1, 3),
-        Source("tatoeba", "conv", "tatoeba", TATOEBA.format(lang3="fra"), 2, 1),
+        Source("tatoeba", "conv", "tatoeba", TATOEBA.format(lang3="fra"), 1, 1),
         Source("leipzig_news", "written", "leipzig", LEIPZIG.format(name="fra_news_2023_1M"), 1, 1),
         Source("leipzig_wikipedia", "written", "leipzig", LEIPZIG.format(name="fra_wikipedia_2021_1M"), 1, 1),
         Source("leipzig_mixed", "written", "leipzig", LEIPZIG.format(name="fra_mixed_2009_1M"), 1, 1),
@@ -81,8 +81,8 @@ EN = Language(
     code="en",
     lang3="eng",
     sources=(
-        Source("opensubtitles", "conv", "opensubtitles", OPUS_MONO.format(lang="en"), 1, 16),
-        Source("tatoeba", "conv", "tatoeba", TATOEBA.format(lang3="eng"), 2, 1),
+        Source("opensubtitles", "conv", "opensubtitles", OPUS_MONO.format(lang="en"), 1, 24),
+        Source("tatoeba", "conv", "tatoeba", TATOEBA.format(lang3="eng"), 1, 1),
         Source("leipzig_news", "written", "leipzig", LEIPZIG.format(name="eng_news_2023_1M"), 1, 1),
         Source("leipzig_wikipedia", "written", "leipzig", LEIPZIG.format(name="eng_wikipedia_2016_1M"), 1, 1),
     ),
@@ -99,5 +99,6 @@ MIN_COUNT_UNVALIDATED = 25
 NEAR_TYPO_RATIO = 20  # candidate rejected if a validated word at edit distance 1 is this many times more frequent
 MIN_COUNT_PER_SOURCE = 5
 MIN_SOURCES_UNVALIDATED = 2
+EN_MAX_UNSEEN_SIZE = 50  # English: dictionary words of a SCOWL size class above this need corpus evidence
 WORKERS = 4
 CHUNK_LINES = 200_000

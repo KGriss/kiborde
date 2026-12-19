@@ -124,6 +124,23 @@ def edit1_neighbours(w: str, alphabet: str):
             yield w[:i] + c + w[i:]
 
 
+_EN_PRONOUN_STEMS = frozenset(
+    "i you he she it we they that there here what who let where how when why".split())
+_EN_NT_STEMS = frozenset(
+    "do does did is are was were have has had ca could would should must need might wo sha ai".split())
+
+
+def _english_missing_apostrophe(k: str, forms) -> bool:
+    """dont, didnt, thats, youre, ive ...: a contraction typed without its apostrophe."""
+    for suf in ("nt",):
+        if k.endswith(suf) and k[: -len(suf)] in _EN_NT_STEMS:
+            return True
+    for suf in ("s", "re", "ve", "ll", "d", "m"):
+        if k.endswith(suf) and k[: -len(suf)] in _EN_PRONOUN_STEMS:
+            return True
+    return False
+
+
 def _fix_ligatures(forms: dict[str, float], lemmas: dict, counts: dict[str, int]) -> int:
     """Lexique spells "cœur" as "coeur": switch to the ligature spelling when the corpus uses it."""
     n = 0
@@ -188,6 +205,9 @@ def build_vocab(lang: C.Language, rules: Rules, sources, curated: dict) -> Vocab
         if len(k) == 1 and k not in rules.single_letters:
             continue
         if rules.validated(k):
+            # English: SCOWL has no frequencies, so rare dictionary words are kept only if seen in the corpus
+            if lang.code == "en" and sum(lst) < 2 and lex.sizes.get(k, 99) > C.EN_MAX_UNSEEN_SIZE:
+                continue
             accepted[k] = "L"
             continue
         if k in slang:
@@ -278,14 +298,17 @@ def build_vocab(lang: C.Language, rules: Rules, sources, curated: dict) -> Vocab
                 is_name and r >= 0.9 and W[k] > 2 * W.get(v, 0)):
             reject("accent-stripped", k)
             continue
-        if not is_name and lang.code == "fr":
+        if not is_name and lang.code in ("fr", "en"):
             miss = False
-            for p in _ELISION_PREFIXES:
-                if k.startswith(p) and len(k) - len(p) >= 2:
-                    rest = k[len(p):]
-                    if rest in forms and rest not in rules.single_letters:
-                        miss = True
-                        break
+            if lang.code == "fr":
+                for p in _ELISION_PREFIXES:
+                    if k.startswith(p) and len(k) - len(p) >= 2:
+                        rest = k[len(p):]
+                        if rest in forms and rest not in rules.single_letters:
+                            miss = True
+                            break
+            else:
+                miss = _english_missing_apostrophe(k, forms)
             if miss or k in rules.apostrophe_free:
                 reject("missing-apostrophe", k)
                 continue
@@ -343,7 +366,7 @@ def build_vocab(lang: C.Language, rules: Rules, sources, curated: dict) -> Vocab
             cases[k] = CaseEntry(k, None, k)
         f_lex = forms.get(k, 0.0)
         pseudo = max(1, int(round(f_lex * N_w / 1e6 * 0.05))) if why == "L" else 0
-        floor = 50 if (k in slang or k in proper) and why != "L" else 0
+        floor = 200 if (k in slang or k in proper) and why != "L" else 0
         for word, cnt in forms_kept.items():
             cnt = max(cnt, pseudo, floor, 1)
             flags = ""

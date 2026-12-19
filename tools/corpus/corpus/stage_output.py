@@ -14,7 +14,23 @@ from .tokenizer import SENTENCE_START, segments
 from .vocab import VocabResult
 
 
-def select_test_sentences(lang: C.Language, seed: int = 20240607) -> tuple[list[str], dict]:
+def is_correctly_spelled(sentence: str, known_keys: set[str]) -> bool:
+    """Heuristic used to keep misspelled sentences (OCR / typos of the subtitles) out of the benchmark:
+    every token must be in the vocabulary, except capitalised tokens in a non-initial position (names)."""
+    for seg in segments(sentence):
+        initial = seg[0] == SENTENCE_START
+        for i, t in enumerate(seg):
+            if t == SENTENCE_START:
+                continue
+            if t.lower() in known_keys:
+                continue
+            if i > (1 if initial else 0) and t[:1].isupper() and len(t) > 1:
+                continue
+            return False
+    return True
+
+
+def select_test_sentences(lang: C.Language, known_keys: set[str], seed: int = 20240607) -> tuple[list[str], dict]:
     """Samples the benchmark sentences from the held-out candidates of every source."""
     rnd = random.Random(seed)
     quotas = {**lang.n_test_conv, **lang.n_test_written}
@@ -22,7 +38,8 @@ def select_test_sentences(lang: C.Language, seed: int = 20240607) -> tuple[list[
     for src in lang.sources:
         path = stage_tokenize.work_dir(lang, src) / "test_candidates.txt"
         lines = [l for l in path.read_text(encoding="utf-8").split("\n") if l]
-        pools[src.name] = sorted(set(lines))  # sorted for determinism, deduplicated
+        # sorted for determinism, deduplicated, spelling-checked
+        pools[src.name] = sorted({l for l in lines if is_correctly_spelled(l, known_keys)})
     chosen: list[str] = []
     seen: set[str] = set()
     per_source: dict[str, int] = {}
@@ -75,7 +92,8 @@ def write_all(lang: C.Language, vocab: VocabResult, bigrams, trigrams, ngram_sta
     with open(tmp / "trigrams.tsv", "w", encoding="utf-8", newline="\n") as f:
         for n, (a, b, c) in trigrams:
             f.write(f"{a}\t{b}\t{c}\t{n}\n")
-    tests, per_source = select_test_sentences(lang)
+    known_keys = set(vocab.cases)
+    tests, per_source = select_test_sentences(lang, known_keys)
     with open(tmp / "test_sentences.txt", "w", encoding="utf-8", newline="\n") as f:
         for s in tests:
             f.write(s + "\n")
@@ -88,7 +106,6 @@ def write_all(lang: C.Language, vocab: VocabResult, bigrams, trigrams, ngram_sta
     for src in lang.sources:
         p = stage_tokenize.work_dir(lang, src) / "stats.json"
         src_stats[src.name] = json.loads(p.read_text())
-    known_keys = set(vocab.cases)
     stats = {
         "language": lang.code,
         "sources": src_stats,

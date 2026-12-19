@@ -29,6 +29,7 @@ class Lexicon:
     """Valid word forms (lower case) with a frequency per million words (0 if unknown)."""
     forms: dict[str, float]
     lemmas: dict[str, set[str]] = field(default_factory=dict)  # form -> lemmas (French only)
+    sizes: dict[str, int] = field(default_factory=dict)  # SCOWL size class (English only; 10 = most common)
     name: str = ""
 
     def __contains__(self, w: str) -> bool:
@@ -81,7 +82,7 @@ def scowl_path() -> Path:
 
 def load_scowl(tar_path: Path, max_size: int = 70) -> Lexicon:
     sizes = load_scowl_sizes(tar_path, max_size)
-    return Lexicon({w: 0.0 for w in sizes}, {}, f"SCOWL 2020.12.07 (size <= {max_size})")
+    return Lexicon({w: 0.0 for w in sizes}, {}, f"SCOWL 2020.12.07 (size <= {max_size})", sizes)
 
 
 def load_wordlist(path: Path) -> list[str]:
