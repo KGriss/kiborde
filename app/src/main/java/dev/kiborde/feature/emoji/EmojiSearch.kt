@@ -17,7 +17,9 @@ fun foldText(text: String): String {
  * Search index over French names and keywords. Matching is accent-insensitive; ranking:
  * exact keyword > keyword prefix > exact word inside a multi-word keyword > prefix of such a word
  * > name contains; within a class, keywords listed earlier (hand-made ones first) rank higher.
- * Several query words must all match; scores are summed. Ties: simpler emoji first, then Unicode (keyboard) order.
+ * Several query words must all match; scores are summed. Popular emoji get a small bonus (up to
+ * [POPULARITY_MAX], less than the gap between an exact and a prefix match) so that "pouce" gives
+ * 👍 before 🫹. Ties: simpler emoji first, then Unicode (keyboard) order.
  */
 class EmojiSearch(private val entries: List<EmojiEntry>) {
 
@@ -26,6 +28,12 @@ class EmojiSearch(private val entries: List<EmojiEntry>) {
         val words: Array<String>,
         val name: String,
     )
+
+    private val popularity: IntArray = IntArray(entries.size) { i ->
+        EmojiPopularity.rankOf(entries[i].emoji)?.let { r ->
+            POPULARITY_MAX - r * POPULARITY_MAX / EmojiPopularity.size
+        } ?: 0
+    }
 
     private val docs: List<Doc> = entries.map { e ->
         val phrases = LinkedHashSet<String>()
@@ -48,7 +56,7 @@ class EmojiSearch(private val entries: List<EmojiEntry>) {
                 if (s == 0) { ok = false; break }
                 total += s
             }
-            if (ok) scored += total to i
+            if (ok) scored += total + popularity[i] to i
         }
         // Ties: simpler emoji first (fewer UTF-16 units: no ZWJ sequences before the plain one), then Unicode order.
         scored.sortWith(
@@ -84,6 +92,8 @@ class EmojiSearch(private val entries: List<EmojiEntry>) {
         private const val NAME_CONTAINS = 60
         /** Earlier keywords rank higher, by up to this many points. */
         private const val MAX_RANK_PENALTY = 15
+        /** Bonus of the most popular emoji; must stay below EXACT - MAX_RANK_PENALTY - PREFIX. */
+        private const val POPULARITY_MAX = 20
 
 
         /** Splits folded text into words on anything that is not a letter or digit (keeps '+', as in "+1"). */
