@@ -668,7 +668,11 @@ class InputLogic(
             selStart -= removeLen
             selEnd = selStart
         }
-        val restored = record.typed + record.insertedAfter
+        // A plain space is consumed by the undo (like Gboard): the typed word is restored and
+        // re-opened, so typing a space keeps it as-is (the engine no longer corrects it) and the
+        // user never ends up with a double space. Punctuation separators are kept.
+        val consumeSeparator = record.insertedAfter.isBlank()
+        val restored = if (consumeSeparator) record.typed else record.typed + record.insertedAfter
         connector.commitText(restored)
         mirrorAppend(restored)
         advanceCursor(restored.length)
@@ -676,6 +680,7 @@ class InputLogic(
             Tokenizer.normalizeApostrophes(record.typed),
             Tokenizer.normalizeApostrophes(record.corrected),
         )
+        if (consumeSeparator) maybeReopenWordAtCursor()
     }
 
     /** Deletes the word before the cursor (accelerated backspace repeat). */
