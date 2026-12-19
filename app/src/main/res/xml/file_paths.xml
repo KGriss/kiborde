@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Images (memes, GIFs) shared to apps through InputConnection#commitContent. -->
+    <cache-path name="shared_media" path="shared_media/" />
+    <files-path name="saved_media" path="saved_media/" />
+</paths>

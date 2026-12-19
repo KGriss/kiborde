@@ -1,0 +1,23 @@
+# Gradle / Android
+.gradle/
+build/
+/local.properties
+/captures
+.externalNativeBuild
+.cxx
+*.apk
+*.aab
+*.keystore
+!debug.keystore
+# IDE
+.idea/
+*.iml
+.vscode/
+# OS
+.DS_Store
+# Dictionary pipeline working data (raw corpora, intermediate TSVs)
+/build-data/
+tools/dictgen/.venv/
+__pycache__/
+# Claude worktrees
+.claude/worktrees/
