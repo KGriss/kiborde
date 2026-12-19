@@ -13,7 +13,9 @@ import dev.kiborde.engine.text.CharFolding
  *  - Known typed word: replace only by an accent / apostrophe / case variant ("a" → "à",
  *    "mange" → "mangé") with strong contextual evidence, or by a word one edit away with
  *    overwhelming evidence (real-word typo "que bous" → "vous"; never in MILD). Homophones such
- *    as et / est or son / sont have comparable probabilities and are only suggested.
+ *    as et / est or son / sont have comparable probabilities and are only suggested. Accents
+ *    the user typed are deliberate: a known word typed with accents is never re-accented.
+ *  - A lone elision ("n'") is suggested but never applied on a separator.
  *  - Protected words are never replaced (see [isProtected]).
  */
 internal class AutocorrectPolicy(private var params: CorrectionParams) {
