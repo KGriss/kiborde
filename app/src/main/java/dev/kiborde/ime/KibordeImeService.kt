@@ -1,14 +1,687 @@
 package dev.kiborde.ime
 
+import android.content.Intent
+import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.View
-import android.widget.TextView
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import dev.kiborde.R
+import dev.kiborde.engine.KeyboardGeometry
+import dev.kiborde.engine.Suggestion
+import dev.kiborde.engine.TouchPoint
+import dev.kiborde.keyboard.layout.Key
+import dev.kiborde.keyboard.layout.KeyType
+import dev.kiborde.keyboard.layout.Keyboard
+import dev.kiborde.keyboard.layout.KeyboardLayouts
+import dev.kiborde.keyboard.layout.KeyboardMode
+import dev.kiborde.keyboard.layout.LayoutRequest
+import dev.kiborde.keyboard.view.KeyboardActionListener
+import dev.kiborde.keyboard.view.KeyboardOverlayView
+import dev.kiborde.keyboard.view.KeyboardView
+import dev.kiborde.keyboard.view.KeyboardViewConfig
+import dev.kiborde.panel.InternalEditor
+import dev.kiborde.panel.PanelId
+import dev.kiborde.panel.PanelRegistry
+import dev.kiborde.prefs.Prefs
+import dev.kiborde.settings.SettingsActivity
+import dev.kiborde.suggestions.ImeUiState
+import dev.kiborde.suggestions.OneHandedBar
+import dev.kiborde.suggestions.RecentClipProvider
+import dev.kiborde.suggestions.StripArrangement
+import dev.kiborde.suggestions.ToolbarAction
+import dev.kiborde.suggestions.TopBar
+import dev.kiborde.suggestions.TopBarActions
+import dev.kiborde.theme.KeyboardTheme
+import kotlinx.coroutines.launch
 
-/** Placeholder IME service – the real implementation lives in this package. */
-class KibordeImeService : InputMethodService() {
-    override fun onCreateInputView(): View = TextView(this).apply {
-        text = "Kiborde"
-        textSize = 24f
-        setPadding(48, 96, 48, 96)
+/**
+ * The Kiborde input method.
+ *
+ * Window content: [TopBar] (Compose: suggestions / toolbar / panel header), then either the
+ * [KeyboardView] or a panel from [PanelRegistry] (or both: compact panel above the keys while an
+ * [InternalEditor] is active), with a [KeyboardOverlayView] on top for key previews and popups.
+ *
+ * The service is the LifecycleOwner / SavedStateRegistryOwner / ViewModelStoreOwner of its window
+ * so that ComposeViews work inside the IME window.
+ */
+class KibordeImeService : InputMethodService(),
+    LifecycleOwner, SavedStateRegistryOwner, ViewModelStoreOwner,
+    KeyboardActionListener, InputLogic.Listener, TopBarActions, VoiceInputController.Callbacks {
+
+    // ------------------------------------------------------------------------------ owners
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val savedStateController = SavedStateRegistryController.create(this)
+    private val store = ViewModelStore()
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
+    override val viewModelStore: ViewModelStore get() = store
+
+    // ------------------------------------------------------------------------------ components
+    lateinit var prefs: Prefs
+        private set
+    private lateinit var engine: EngineManager
+    lateinit var connector: TextConnector
+        private set
+    lateinit var inputLogic: InputLogic
+        private set
+    private lateinit var feedback: KeyFeedback
+    private lateinit var voice: VoiceInputController
+    private val main = Handler(Looper.getMainLooper())
+
+    val ui = ImeUiState()
+    private val themeState = mutableStateOf(KeyboardTheme.LIGHT)
+    private lateinit var panelHost: ImePanelHost
+
+    /**
+     * Source of the strip's clipboard chip.
+     * TODO(integration): set by the clipboard feature (ClipboardRepository) at integration time.
+     */
+    var recentClipProvider: RecentClipProvider? = null
+
+    // ------------------------------------------------------------------------------ views
+    private var root: FrameLayout? = null
+    private var mainColumn: LinearLayout? = null
+    private var keyboardView: KeyboardView? = null
+    private var overlay: KeyboardOverlayView? = null
+    private var panelView: ComposeView? = null
+    private var sideBar: ComposeView? = null
+
+    // ------------------------------------------------------------------------------ state
+    private var field = FieldConfig.DEFAULT
+    private var baseMode = KeyboardMode.TEXT
+    private var mode = KeyboardMode.TEXT
+    private var layoutId = KeyboardLayouts.DEFAULT_LAYOUT
+    private var settingsVersion = 0L
+    private val clearMessage = Runnable { ui.message = null }
+
+    // ============================================================================== lifecycle
+
+    override fun onCreate() {
+        super.onCreate()
+        savedStateController.performAttach()
+        savedStateController.performRestore(null)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        prefs = Prefs.get(this)
+        engine = EngineManager(applicationContext)
+        connector = AndroidTextConnector { currentInputConnection }
+        inputLogic = InputLogic(connector, engine) { SystemClock.uptimeMillis() }
+        inputLogic.listener = this
+        feedback = KeyFeedback(this, prefs)
+        voice = VoiceInputController(this, this)
+        panelHost = ImePanelHost(this, themeState)
+        reloadSettings()
+        // The window is always "resumed" for Compose: the recomposer pauses below STARTED.
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        lifecycleScope.launch {
+            prefs.changes.collect { (counter, _) ->
+                if (counter > 0) {
+                    reloadSettings()
+                    applySettingsToViews()
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        voice.cancel()
+        engine.shutdown()
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        store.clear()
+        super.onDestroy()
+    }
+
+    override fun onCreateInputView(): View {
+        // Compose needs the owners on the window's decor view (classic IME pitfall).
+        window.window?.decorView?.let { decor ->
+            decor.setViewTreeLifecycleOwner(this)
+            decor.setViewTreeSavedStateRegistryOwner(this)
+            decor.setViewTreeViewModelStoreOwner(this)
+        }
+        return buildViews()
+    }
+
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        reloadSettings()
+        applySettingsToViews()
+    }
+
+    override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInputView(info, restarting)
+        field = FieldConfig.from(info)
+        reloadSettings()
+        if (!restarting) {
+            closePanelInternal()
+            ui.toolbarRequested = false
+            ui.pendingRemoval = null
+        }
+        baseMode = field.keyboardMode
+        mode = baseMode
+        inputLogic.startInput(field)
+        ui.suggestionsEnabled = field.suggestionsAllowed && prefs.showSuggestions
+        ui.recentClip = if (prefs.clipboardSuggestion && !field.isPassword) recentClipProvider?.recentClip() else null
+        keyboardView?.apply {
+            setEnterAction(field.enterAction)
+            setGestureAllowed(field.gestureAllowed)
+            setShiftState(inputLogic.shift.state)
+        }
+        applySettingsToViews()
+    }
+
+    override fun onFinishInputView(finishingInput: Boolean) {
+        super.onFinishInputView(finishingInput)
+        keyboardView?.cancelAllPointers()
+        if (voice.isListening) voice.cancel()
+        inputLogic.finishInput()
+    }
+
+    override fun onFinishInput() {
+        super.onFinishInput()
+        inputLogic.finishInput()
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int, oldSelEnd: Int, newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int,
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        inputLogic.onUpdateSelection(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && isInputViewShown && ui.panel != PanelId.KEYBOARD) {
+            closePanel()
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    // ============================================================================== settings
+
+    private fun reloadSettings() {
+        settingsVersion++
+        layoutId = prefs.layout.takeIf { it in KeyboardLayouts.LAYOUT_IDS } ?: KeyboardLayouts.DEFAULT_LAYOUT
+        val language = KeyboardLayouts.language(layoutId)
+        inputLogic.settings = TypingSettings(
+            autoCapitalization = prefs.autoCapitalization,
+            doubleSpacePeriod = prefs.doubleSpacePeriod,
+            autocorrect = prefs.autocorrect,
+            showSuggestions = prefs.showSuggestions,
+            nextWordPrediction = prefs.nextWordPrediction,
+            autoSpaceAfterSuggestion = prefs.autoSpaceAfterSuggestion,
+            frenchPunctuationSpacing = prefs.frenchPunctuationSpacing,
+            typographicApostrophe = prefs.typographicApostrophe,
+            learning = prefs.learnWords && !prefs.incognito,
+            language = language,
+        )
+        engine.setConfig(
+            EngineConfig(
+                autocorrectStrength = prefs.autocorrectStrength,
+                nextWordPrediction = prefs.nextWordPrediction,
+                emojiSuggestions = prefs.emojiSuggestions,
+                learning = prefs.learnWords && !prefs.incognito,
+                languages = prefs.languages.split(',').map { it.trim() }.filter { it.isNotEmpty() }.ifEmpty { listOf(language) },
+            ),
+        )
+        feedback.reload()
+        val theme = KeyboardTheme.resolve(this, prefs.theme)
+        themeState.value = theme
+        ui.theme = theme
+        ui.toolbarItems = ToolbarAction.parse(prefs.toolbarItems).filter { it != ToolbarAction.VOICE || prefs.voiceInput }
+        ui.voiceAvailable = prefs.voiceInput
+        ui.oneHanded = prefs.oneHandedMode
+        ui.suggestionsEnabled = field.suggestionsAllowed && prefs.showSuggestions
+    }
+
+    private fun enabledLayouts(): List<String> {
+        val list = prefs.enabledLayouts.split(',').map { it.trim() }.filter { it in KeyboardLayouts.LAYOUT_IDS }
+        return if (layoutId in list) list else listOf(layoutId) + list
+    }
+
+    private fun viewConfig() = KeyboardViewConfig(
+        showHints = prefs.showKeyHints,
+        popupPreview = prefs.keyPopupPreview,
+        keyBorders = prefs.keyBorders,
+        labelScale = prefs.keyLabelScalePercent.coerceIn(60, 160) / 100f,
+        longPressDelayMs = prefs.longPressDelayMs.coerceIn(100, 1000).toLong(),
+        gestureTyping = prefs.gestureTyping,
+        gestureTrail = prefs.gestureTrail,
+        spaceSwipe = prefs.spaceSwipeCursor,
+        backspaceSwipe = prefs.backspaceSwipeDelete,
+    )
+
+    private fun rowHeightPx(): Int {
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val base = if (landscape) 40f else 54f
+        val percent = prefs.keyHeightPercent.coerceIn(70, 140) / 100f
+        return (base * percent * resources.displayMetrics.density).toInt()
+    }
+
+    private fun currentKeyboard(): Keyboard {
+        val m = mode
+        return KeyboardLayouts.build(
+            LayoutRequest(
+                layoutId = layoutId,
+                mode = m,
+                numberRow = prefs.numberRow && m == KeyboardMode.TEXT,
+                showLanguageKey = enabledLayouts().size > 1,
+                showEmojiKey = ui.internalEditor == null,
+            ),
+        )
+    }
+
+    // ============================================================================== views
+
+    private fun buildViews(): View {
+        val ctx = this
+        val overlayView = KeyboardOverlayView(ctx)
+        val kv = KeyboardView(ctx, overlayView).also { it.listener = this }
+        val topBar = ComposeView(ctx).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            setContent { TopBar(ui, this@KibordeImeService) }
+        }
+        val panel = ComposeView(ctx).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            visibility = View.GONE
+            setContent {
+                val id = ui.panel
+                Box(Modifier.fillMaxSize().background(Color(ui.theme.background))) {
+                    if (id != PanelId.KEYBOARD) PanelRegistry[id]?.Content(panelHost, compact = ui.internalEditor != null)
+                }
+            }
+        }
+        val column = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(topBar, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(panel, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0))
+            addView(kv, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val side = ComposeView(ctx).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+            visibility = View.GONE
+            setContent { OneHandedBar(ui, onSwitchSide = ::switchOneHandedSide, onExit = ::exitOneHanded) }
+        }
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(column, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(side, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0f))
+        }
+        val rootView = FrameLayout(ctx).apply {
+            addView(row, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            addView(overlayView, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        // Keep the keys above the navigation bar / gesture area (edge-to-edge on Android 15+).
+        ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
+            val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(nav.left, 0, nav.right, nav.bottom)
+            insets
+        }
+        root = rootView
+        mainColumn = column
+        keyboardView = kv
+        overlay = overlayView
+        panelView = panel
+        sideBar = side
+        kv.setEnterAction(field.enterAction)
+        kv.setGestureAllowed(field.gestureAllowed)
+        kv.setShiftState(inputLogic.shift.state)
+        applySettingsToViews()
+        return rootView
+    }
+
+    /** Pushes theme / sizes / layout / panel state to the classic views. */
+    private fun applySettingsToViews() {
+        val kv = keyboardView ?: return
+        val theme = themeState.value
+        root?.setBackgroundColor(theme.background)
+        kv.setTheme(theme)
+        kv.setConfig(viewConfig())
+        kv.rowHeightPx = rowHeightPx()
+        kv.bottomPaddingPx = (prefs.bottomPaddingDp.coerceIn(0, 64) * resources.displayMetrics.density).toInt()
+        kv.setKeyboard(currentKeyboard())
+        applyOneHanded()
+        applyPanelLayout()
+    }
+
+    private fun applyOneHanded() {
+        val column = mainColumn ?: return
+        val side = sideBar ?: return
+        val mode = prefs.oneHandedMode
+        val row = column.parent as? LinearLayout ?: return
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (mode == "off" || landscape) {
+            side.visibility = View.GONE
+            (side.layoutParams as LinearLayout.LayoutParams).weight = 0f
+            (column.layoutParams as LinearLayout.LayoutParams).weight = 1f
+        } else {
+            side.visibility = View.VISIBLE
+            (side.layoutParams as LinearLayout.LayoutParams).weight = 0.2f
+            (column.layoutParams as LinearLayout.LayoutParams).weight = 0.8f
+            row.removeView(side)
+            row.addView(side, if (mode == "left") 1 else 0)
+        }
+        row.requestLayout()
+    }
+
+    private fun applyPanelLayout() {
+        val kv = keyboardView ?: return
+        val panel = panelView ?: return
+        val lettersHeight = kv.heightFor(
+            KeyboardLayouts.build(LayoutRequest(layoutId, KeyboardMode.TEXT, numberRow = prefs.numberRow, showLanguageKey = enabledLayouts().size > 1)),
+        )
+        val lp = panel.layoutParams
+        when {
+            ui.panel == PanelId.KEYBOARD -> {
+                panel.visibility = View.GONE
+                kv.visibility = View.VISIBLE
+            }
+            ui.internalEditor != null -> {
+                lp.height = (kv.rowHeightPx * 3.2f).toInt()
+                panel.visibility = View.VISIBLE
+                kv.visibility = View.VISIBLE
+            }
+            else -> {
+                lp.height = lettersHeight
+                panel.visibility = View.VISIBLE
+                kv.visibility = View.GONE
+                kv.cancelAllPointers()
+            }
+        }
+        panel.layoutParams = lp
+    }
+
+    private fun setMode(m: KeyboardMode) {
+        if (mode == m) return
+        mode = m
+        keyboardView?.setKeyboard(currentKeyboard())
+        inputLogic.updateAutoCaps()
+    }
+
+    // ============================================================================== panels
+
+    fun openPanel(id: PanelId) {
+        if (id == PanelId.KEYBOARD) {
+            closePanel()
+            return
+        }
+        inputLogic.finishComposing()
+        if (voice.isListening) voice.cancel()
+        ui.internalEditor = null
+        ui.pendingRemoval = null
+        ui.panel = id
+        applyPanelLayout()
+        keyboardView?.setKeyboard(currentKeyboard())
+    }
+
+    fun closePanel() {
+        closePanelInternal()
+        inputLogic.requestSuggestions()
+    }
+
+    private fun closePanelInternal() {
+        ui.internalEditor = null
+        ui.panel = PanelId.KEYBOARD
+        applyPanelLayout()
+        keyboardView?.setKeyboard(currentKeyboard())
+    }
+
+    fun setInternalEditor(editor: InternalEditor?) {
+        ui.internalEditor = editor
+        if (editor != null && mode !in SYMBOL_MODES) mode = KeyboardMode.TEXT
+        if (editor == null) mode = baseMode
+        applyPanelLayout()
+        keyboardView?.setKeyboard(currentKeyboard())
+    }
+
+    fun showMessage(message: String) {
+        ui.message = message
+        main.removeCallbacks(clearMessage)
+        main.postDelayed(clearMessage, 2500)
+    }
+
+    fun panelFeedback() {
+        keyboardView?.let { feedback.onKeyDown(it, KeyType.CHARACTER) }
+    }
+
+    // ============================================================================== KeyboardActionListener
+
+    override fun onKeyDown(key: Key) {
+        keyboardView?.let { feedback.onKeyDown(it, key.type) }
+    }
+
+    override fun onCharacter(key: Key, text: String, x: Float, y: Float) {
+        val editor = ui.internalEditor
+        if (editor != null) {
+            editor.insert(text)
+            if (key.isLetter) inputLogic.shift.onLetterTyped()
+            return
+        }
+        val touch = if (!x.isNaN() && (key.isLetter || key.output == "'")) TouchPoint(x, y) else TouchPoint.NONE
+        if (ui.toolbarRequested && key.isLetter) ui.toolbarRequested = false
+        inputLogic.onCharacter(text, touch)
+    }
+
+    override fun onSpecialKey(key: Key) {
+        val editor = ui.internalEditor
+        when (key.type) {
+            KeyType.SPACE -> {
+                if (editor != null) editor.insert(" ") else inputLogic.onSpace()
+                returnFromSymbolsAfterSeparator()
+            }
+            KeyType.ENTER -> {
+                if (editor != null) editor.onAction() else inputLogic.onEnter()
+                returnFromSymbolsAfterSeparator()
+            }
+            KeyType.SYMBOLS -> setMode(KeyboardMode.SYMBOLS)
+            KeyType.SYMBOLS_MORE -> setMode(KeyboardMode.SYMBOLS_MORE)
+            KeyType.ALPHA -> setMode(
+                when {
+                    baseMode in LETTER_MODES -> baseMode
+                    ui.internalEditor != null -> KeyboardMode.TEXT
+                    else -> baseMode
+                },
+            )
+            KeyType.NUMPAD -> setMode(KeyboardMode.NUMBER)
+            KeyType.EMOJI -> openPanel(PanelId.EMOJI)
+            KeyType.LANGUAGE -> switchLanguage()
+            else -> Unit
+        }
+    }
+
+    private fun returnFromSymbolsAfterSeparator() {
+        if (mode in SYMBOL_MODES && baseMode in LETTER_MODES) setMode(baseMode)
+    }
+
+    override fun onLongPress(key: Key): Boolean = when (key.type) {
+        KeyType.SPACE, KeyType.LANGUAGE -> {
+            (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+            true
+        }
+        KeyType.EMOJI -> {
+            openPanel(PanelId.KAOMOJI)
+            true
+        }
+        KeyType.SYMBOLS -> {
+            setMode(KeyboardMode.NUMBER)
+            true
+        }
+        else -> false
+    }
+
+    override fun onShiftDown() {
+        if (keyboardView?.keyboard?.isAlphabetic == true) inputLogic.onShiftDown()
+    }
+
+    override fun onShiftUp() = inputLogic.onShiftUp()
+    override fun onShiftLongPress() = inputLogic.onShiftLongPress()
+
+    override fun onDelete(repeat: Boolean) {
+        val editor = ui.internalEditor
+        if (editor != null) editor.deleteBackward() else inputLogic.onDelete(repeat)
+    }
+
+    override fun onDeleteWord() {
+        val editor = ui.internalEditor
+        if (editor != null) editor.deleteBackward() else inputLogic.onDeleteWord()
+    }
+
+    override fun onCursorGesture(active: Boolean) {
+        if (ui.internalEditor == null) inputLogic.setCursorGestureActive(active)
+    }
+
+    override fun onCursorMove(delta: Int) {
+        if (ui.internalEditor == null) inputLogic.moveCursor(delta)
+    }
+
+    override fun onBackspaceSwipe(words: Int) {
+        if (ui.internalEditor == null) inputLogic.selectWordsBackward(words)
+    }
+
+    override fun onBackspaceSwipeEnd() {
+        if (ui.internalEditor == null) inputLogic.endBackspaceSwipe()
+    }
+
+    override fun onGesture(points: List<TouchPoint>, times: List<Long>) {
+        if (ui.internalEditor == null) inputLogic.onGesture(points, times)
+    }
+
+    override fun onGeometryChanged(geometry: KeyboardGeometry) = engine.setGeometry(geometry)
+
+    private fun switchLanguage() {
+        val layouts = enabledLayouts()
+        val idx = layouts.indexOf(layoutId)
+        if (idx in 0 until layouts.size - 1) {
+            prefs.layout = layouts[idx + 1]
+        } else {
+            if (layouts.size > 1) prefs.layout = layouts[0]
+            if (shouldOfferSwitchingToNextInputMethod()) switchToNextInputMethod(false)
+        }
+        // reloadSettings() runs through the prefs observer.
+    }
+
+    // ============================================================================== InputLogic.Listener
+
+    override fun onSuggestions(update: SuggestionsUpdate) {
+        ui.strip = StripArrangement.from(update)
+        ui.contextEmpty = update.typed.isEmpty() && update.contextEmpty
+        if (update.typed.isNotEmpty()) {
+            ui.toolbarRequested = false
+            ui.recentClip = null
+        }
+    }
+
+    override fun onShiftStateChanged(state: ShiftState) {
+        keyboardView?.setShiftState(state)
+    }
+
+    // ============================================================================== TopBarActions
+
+    override fun onSuggestionPicked(suggestion: Suggestion) {
+        ui.toolbarRequested = false
+        inputLogic.pickSuggestion(suggestion)
+    }
+
+    override fun onSuggestionLongPressed(suggestion: Suggestion) {
+        ui.pendingRemoval = suggestion.text
+    }
+
+    override fun onRemovalConfirmed(word: String) {
+        ui.pendingRemoval = null
+        inputLogic.blacklist(word)
+        showMessage(getString(R.string.kb_word_removed, word))
+    }
+
+    override fun onRemovalCancelled() {
+        ui.pendingRemoval = null
+    }
+
+    override fun onToolbarAction(action: ToolbarAction) {
+        val panel = action.panel
+        if (panel != null) openPanel(panel) else startVoice()
+    }
+
+    override fun onToggleToolbar() {
+        ui.toolbarRequested = !ui.toolbarRequested
+    }
+
+    override fun onOpenSettings() {
+        startActivity(Intent(this, SettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        requestHideSelf(0)
+    }
+
+    override fun onToggleOneHanded() {
+        prefs.oneHandedMode = if (prefs.oneHandedMode == "off") "right" else "off"
+    }
+
+    private fun switchOneHandedSide() {
+        prefs.oneHandedMode = if (prefs.oneHandedMode == "left") "right" else "left"
+    }
+
+    private fun exitOneHanded() {
+        prefs.oneHandedMode = "off"
+    }
+
+    override fun onClosePanel() = closePanel()
+
+    override fun onPasteClip(text: String) {
+        ui.recentClip = null
+        inputLogic.commitExternalText(text)
+    }
+
+    override fun onStopVoice() = voice.stop()
+
+    override fun onFeedback() = panelFeedback()
+
+    // ============================================================================== voice
+
+    private fun startVoice() {
+        if (!prefs.voiceInput) return
+        voice.start(KeyboardLayouts.languageTag(layoutId))
+    }
+
+    override fun onVoiceStateChanged(listening: Boolean) {
+        ui.voiceListening = listening
+    }
+
+    override fun onVoicePartial(text: String) = inputLogic.setVoiceComposing(text)
+    override fun onVoiceFinal(text: String) = inputLogic.commitVoice(text)
+    override fun onVoiceCancelled() = inputLogic.cancelVoiceComposing()
+    override fun onVoiceMessage(resId: Int) = showMessage(getString(resId))
+
+    companion object {
+        private val SYMBOL_MODES = setOf(KeyboardMode.SYMBOLS, KeyboardMode.SYMBOLS_MORE)
+        private val LETTER_MODES = setOf(KeyboardMode.TEXT, KeyboardMode.EMAIL, KeyboardMode.URL)
     }
 }

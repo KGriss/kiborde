@@ -4,4 +4,39 @@
     <string name="ime_name">Clavier Kiborde</string>
     <string name="subtype_fr">Français (AZERTY)</string>
     <string name="subtype_en">Anglais (QWERTY)</string>
+
+    <!-- Keyboard: top bar -->
+    <string name="kb_toolbar">Barre d\'outils</string>
+    <string name="kb_suggestions">Suggestions</string>
+    <string name="kb_settings">Paramètres</string>
+    <string name="kb_one_handed">Mode une main</string>
+    <string name="kb_one_handed_switch">Changer de côté</string>
+    <string name="kb_one_handed_exit">Quitter le mode une main</string>
+    <string name="kb_back">Retour au clavier</string>
+    <string name="kb_cancel">Annuler</string>
+    <string name="kb_remove">Supprimer</string>
+    <string name="kb_remove_word">Ne plus suggérer « %1$s » ?</string>
+    <string name="kb_word_removed">« %1$s » ne sera plus suggéré</string>
+    <string name="kb_voice">Dictée vocale</string>
+    <string name="kb_voice_listening">Parlez…</string>
+    <string name="kb_voice_stop">Arrêter la dictée</string>
+    <string name="kb_voice_unavailable">Aucun service de reconnaissance vocale n\'est disponible</string>
+    <string name="kb_voice_permission">Autorisez le micro pour utiliser la dictée</string>
+    <string name="kb_voice_error">La dictée a échoué, réessayez</string>
+    <string name="kb_voice_no_match">Je n\'ai rien compris, réessayez</string>
+    <string name="kb_paste">Coller</string>
+    <string name="kb_no_image_support">Cette application n\'accepte pas les images</string>
+
+    <!-- Panels -->
+    <string name="panel_emoji">Emoji</string>
+    <string name="panel_clipboard">Presse-papiers</string>
+    <string name="panel_translate">Traduction</string>
+    <string name="panel_memes">Mèmes</string>
+    <string name="panel_browser">Navigateur</string>
+    <string name="panel_text_edit">Édition</string>
+    <string name="panel_kaomoji">Kaomoji</string>
+
+    <!-- Permission activity -->
+    <string name="permission_mic_title">Micro</string>
+    <string name="permission_mic_denied">Sans l\'accès au micro, la dictée vocale est indisponible</string>
 </resources>

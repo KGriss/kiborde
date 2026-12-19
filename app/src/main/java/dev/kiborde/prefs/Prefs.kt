@@ -35,6 +35,11 @@ class Prefs private constructor(context: Context) {
     // ---------------------------------------------------------------- Layout & languages
     /** Layout id, see dev.kiborde.keyboard layouts (fr_azerty, fr_qwerty, fr_bepo, en_qwerty, de_qwertz...). */
     var layout by StringPref(K.LAYOUT, "fr_azerty")
+    /**
+     * Comma separated layout ids the globe key cycles through (empty = only [layout]).
+     * The globe key is shown when more than one layout is enabled.
+     */
+    var enabledLayouts by StringPref(K.ENABLED_LAYOUTS, "")
     /** Comma separated language codes used simultaneously by the engine (multilingual typing). */
     var languages by StringPref(K.LANGUAGES, "fr,en")
     var numberRow by BoolPref(K.NUMBER_ROW, false)
@@ -108,6 +113,7 @@ class Prefs private constructor(context: Context) {
 
     object K {
         const val LAYOUT = "layout"
+        const val ENABLED_LAYOUTS = "enabled_layouts"
         const val LANGUAGES = "languages"
         const val NUMBER_ROW = "number_row"
         const val KEY_HEIGHT_PERCENT = "key_height_percent"
