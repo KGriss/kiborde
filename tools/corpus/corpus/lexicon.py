@@ -60,17 +60,21 @@ def load_lexique(path: Path) -> Lexicon:
 def load_scowl_sizes(tar_path: Path, max_size: int = 70) -> dict[str, int]:
     """SCOWL (Spell Checker Oriented Word Lists): lower-case words -> smallest size class (10 = most common)."""
     sizes: dict[str, int] = {}
-    wanted = re.compile(r"final/english-words\.(\d+)$")
+    # words common to all dialects + American, British and Canadian spellings, and contractions
+    wanted = re.compile(r"final/(?:english|american|british|canadian)-(?:words|contractions)\.(\d+)$")
     with tarfile.open(tar_path, "r:gz") as tf:
         for m in tf:
             mm = wanted.search(m.name)
             if not mm or int(mm.group(1)) > max_size:
                 continue
             size = int(mm.group(1))
+            is_contraction = "contractions" in m.name
             f = tf.extractfile(m)
             assert f is not None
             for raw in f.read().decode("utf-8", errors="replace").splitlines():
                 w = unicodedata.normalize("NFC", raw.strip()).replace("\u2019", "'")
+                if is_contraction:
+                    w = w.lower()
                 if w and w == w.lower() and EN_WORD_RE.fullmatch(w):
                     sizes[w] = min(size, sizes.get(w, 999))
     return sizes
@@ -82,7 +86,7 @@ def scowl_path() -> Path:
 
 def load_scowl(tar_path: Path, max_size: int = 70) -> Lexicon:
     sizes = load_scowl_sizes(tar_path, max_size)
-    return Lexicon({w: 0.0 for w in sizes}, {}, f"SCOWL 2020.12.07 (size <= {max_size})", sizes)
+    return Lexicon({w: 0.0 for w in sizes}, {}, sizes=sizes, name=f"SCOWL 2020.12.07 (size <= {max_size})")
 
 
 def load_wordlist(path: Path) -> list[str]:
