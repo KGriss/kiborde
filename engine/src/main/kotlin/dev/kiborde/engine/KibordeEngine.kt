@@ -8,6 +8,7 @@ import dev.kiborde.engine.correction.LanguageSlot
 import dev.kiborde.engine.dict.Dictionary
 import dev.kiborde.engine.emoji.EmojiData
 import dev.kiborde.engine.emoji.EmojiSuggester
+import dev.kiborde.engine.gesture.GestureDecoder
 import dev.kiborde.engine.multilang.LanguageMixer
 import dev.kiborde.engine.prediction.Predictor
 import dev.kiborde.engine.shortcuts.Shortcuts
@@ -66,6 +67,12 @@ class KibordeEngine private constructor(
         require(dictionaries.isNotEmpty()) { "at least one dictionary is required" }
         applyConfig()
     }
+
+    // Gesture typing: see dev.kiborde.engine.gesture.GestureDecoder.
+    private val gestureDecoder = GestureDecoder().also { it.prepareAsync(dictionaries, DEFAULT_GEOMETRY) }
+
+    override fun decodeGesture(request: GestureRequest): SuggestionResult =
+        gestureDecoder.decode(request, if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, slots, userLexicon)
 
     /** Applies new user settings (cheap: no dictionary reload). */
     fun updateConfig(config: EngineConfig) {
