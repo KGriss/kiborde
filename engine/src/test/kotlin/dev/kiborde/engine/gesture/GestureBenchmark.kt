@@ -1,0 +1,193 @@
+package dev.kiborde.engine.gesture
+
+import dev.kiborde.engine.CapsMode
+import dev.kiborde.engine.GestureRequest
+import dev.kiborde.engine.KeyboardGeometry
+import dev.kiborde.engine.correction.LanguageSlot
+import dev.kiborde.engine.dict.Dictionary
+import dev.kiborde.engine.spatial.StandardLayouts
+import dev.kiborde.engine.text.CharFolding
+import dev.kiborde.engine.text.Tokenizer
+import dev.kiborde.engine.user.UserLexicon
+import java.io.File
+import kotlin.random.Random
+
+/**
+ * Gesture typing benchmark: synthesises traces ([GestureSimulator]) for frequent French words
+ * (no context) and for the words of held-out sentences (with their context), decodes them and
+ * measures top-1 / top-3 accuracy and latency. See engine/GESTURE.md.
+ */
+internal class GestureBenchmark(
+    dict: Dictionary,
+    private val geometry: KeyboardGeometry = StandardLayouts.azertyPhone(),
+    params: GestureParams = GestureParams(),
+    private val sigma: Float = 0.30f,
+) {
+    val decoder = GestureDecoder(params)
+    private val slots = listOf(LanguageSlot(dict, 0))
+
+    class Result(val label: String) {
+        var units = 0
+        var notSwipeable = 0
+        var top1 = 0
+        var top3 = 0
+        var top10 = 0
+        val latenciesMicros = ArrayList<Long>()
+        var examined = 0L
+        var scored = 0L
+        val misses = ArrayList<String>()
+
+        fun pct(a: Int) = if (units == 0) 0.0 else 100.0 * a / units
+        fun latency(p: Double): Double {
+            if (latenciesMicros.isEmpty()) return 0.0
+            val s = latenciesMicros.sorted()
+            return s[((s.size - 1) * p).toInt()] / 1000.0
+        }
+
+        fun summary() = "%-30s n=%5d (skipped %4d) | top1 %5.2f%% top3 %5.2f%% top10 %5.2f%% | lat mean %.2f p95 %.2f max %.1f ms | examined %d scored %d".format(
+            label, units, notSwipeable, pct(top1), pct(top3), pct(top10),
+            if (latenciesMicros.isEmpty()) 0.0 else latenciesMicros.average() / 1000.0, latency(0.95), latency(1.0),
+            if (units == 0) 0 else examined / units, if (units == 0) 0 else scored / units,
+        )
+    }
+
+    /** One gesture to decode: [target] after [context]. */
+    class Unit(val target: String, val context: List<String>, val caps: CapsMode = CapsMode.NONE)
+
+    fun run(label: String, units: List<Unit>, seed: Int = 42, maxMisses: Int = 30): Result {
+        val sim = GestureSimulator(geometry, Random(seed), sigma)
+        val r = Result(label)
+        for (u in units) {
+            val trace = sim.trace(u.target)
+            if (trace == null || !sim.triggersGesture(trace)) { r.notSwipeable++; continue }
+            val t0 = System.nanoTime()
+            val res = decoder.decode(GestureRequest(u.context, trace.points, trace.times, u.caps, 10), geometry, slots, UserLexicon.EMPTY)
+            r.latenciesMicros += (System.nanoTime() - t0) / 1000
+            r.examined += decoder.lastExamined
+            r.scored += decoder.lastScored
+            r.units++
+            val want = norm(u.target)
+            val got = res.suggestions.map { norm(it.text) }
+            val rank = got.indexOf(want)
+            if (rank == 0) r.top1++
+            if (rank in 0..2) r.top3++
+            if (rank >= 0) r.top10++
+            if (rank != 0 && r.misses.size < maxMisses) {
+                r.misses += "%-24s %-14s rank %2d  %s".format(u.context.joinToString(" ").takeLast(24), u.target, rank, got.take(4))
+            }
+        }
+        return r
+    }
+
+    private fun norm(s: String) = CharFolding.lower(Tokenizer.normalizeApostrophes(s))
+
+    companion object {
+        /** The [count] most frequent swipeable words of the unigram list (elisions excluded). */
+        fun frequentWords(unigrams: File, count: Int): List<Unit> =
+            unigrams.useLines { lines ->
+                lines.map { it.substringBefore('\t') }
+                    .filter { w -> !w.endsWith('\'') && w.length >= 2 && w.all { it.isLetter() || it == '\'' || it == '-' } }
+                    .take(count).map { Unit(it, emptyList()) }.toList()
+            }
+
+        /**
+         * Words of [sentences] with their context (as the IME would send it). A leading elision
+         * is swiped together with its word half of the time ("j'ai"); otherwise it is typed and
+         * becomes context.
+         */
+        fun sentenceUnits(sentences: List<String>, seed: Int = 7): List<Unit> {
+            val random = Random(seed)
+            val out = ArrayList<Unit>()
+            for (sentence in sentences) for (tokens in Tokenizer.segments(sentence)) {
+                var i = if (tokens[0] == Tokenizer.SENTENCE_START) 1 else 0
+                while (i < tokens.size) {
+                    val context = tokens.subList(maxOf(0, i - 3), i)
+                    val start = i == 1 && tokens[0] == Tokenizer.SENTENCE_START
+                    val caps = if (start) CapsMode.FIRST_LETTER else CapsMode.NONE
+                    val tok = tokens[i]
+                    if (tok.endsWith('\'') && i + 1 < tokens.size) {
+                        if (random.nextBoolean()) { out += Unit(tok + tokens[i + 1], context, caps); i += 2 } else i++
+                        continue
+                    }
+                    out += Unit(tok, context, caps)
+                    i++
+                }
+            }
+            return out
+        }
+
+        fun parseParams(spec: String?, base: GestureParams = GestureParams()): GestureParams {
+            if (spec.isNullOrBlank()) return base
+            var p = base
+            for (kv in spec.split(',')) {
+                val (k, v) = kv.split('=').let { it[0].trim() to it[1].trim() }
+                p = when (k) {
+                    "samplePoints" -> p.copy(samplePoints = v.toInt())
+                    "yScale" -> p.copy(yScale = v.toFloat())
+                    "dictionaryWords" -> p.copy(dictionaryWords = v.toInt())
+                    "successorsPerElision" -> p.copy(successorsPerElision = v.toInt())
+                    "startRadius" -> p.copy(startRadius = v.toFloat())
+                    "endRadius" -> p.copy(endRadius = v.toFloat())
+                    "passRadius" -> p.copy(passRadius = v.toFloat())
+                    "minLengthRatio" -> p.copy(minLengthRatio = v.toFloat())
+                    "maxLengthRatio" -> p.copy(maxLengthRatio = v.toFloat())
+                    "lengthSlack" -> p.copy(lengthSlack = v.toFloat())
+                    "dtwBand" -> p.copy(dtwBand = v.toFloat())
+                    "locationWeight" -> p.copy(locationWeight = v.toFloat())
+                    "letterWeight" -> p.copy(letterWeight = v.toFloat())
+                    "shapeWeight" -> p.copy(shapeWeight = v.toFloat())
+                    "gestureMargin" -> p.copy(gestureMargin = v.toFloat())
+                    "lmWeight" -> p.copy(lmWeight = v.toFloat())
+                    "vulgarPenalty" -> p.copy(vulgarPenalty = v.toFloat())
+                    else -> error("unknown parameter $k")
+                }
+            }
+            return p
+        }
+    }
+}
+
+/**
+ * `java ... dev.kiborde.engine.gesture.GestureBenchmarkKt [--words 3000] [--sentences 400]
+ * [--sigma 0.3] [--set k=v,k=v] [--dict path] [--data dir]`, or the `GestureBenchmarkTest` test
+ * with `KIBORDE_GESTURE_BENCH=full`.
+ */
+fun main(args: Array<String>) {
+    val opts = args.toList().chunked(2).filter { it.size == 2 }.associate { it[0].removePrefix("--") to it[1] }
+    val report = runGestureBenchmark(opts)
+    opts["out"]?.let { File(it).writeText(report) }
+}
+
+internal fun runGestureBenchmark(opts: Map<String, String>, log: (String) -> kotlin.Unit = ::println): String {
+    val sb = StringBuilder()
+    fun out(s: String) { log(s); sb.append(s).append('\n') }
+    val root = File(opts["root"] ?: "..").canonicalFile.let { if (File(it, "engine").exists()) it else File(".").canonicalFile.parentFile }
+    val data = File(opts["data"] ?: "/path/to/kiborde/build-data/out")
+    val dictFile = File(opts["dict"] ?: "$root/app/src/main/assets/dict/fr.kdict")
+    val dict = Dictionary.load(dictFile)
+    val params = GestureBenchmark.parseParams(opts["set"])
+    val sigmas = (opts["sigma"] ?: "0.30").split(';').map { it.toFloat() }
+    val words = GestureBenchmark.frequentWords(File(data, "fr/unigrams.tsv"), opts["words"]?.toInt() ?: 3000)
+    val sentences = File(data, "fr/test_sentences.txt").readLines().filter { it.isNotBlank() }
+    val nSentences = opts["sentences"]?.toInt() ?: 400
+    val sentenceUnits = GestureBenchmark.sentenceUnits(sentences.take(nSentences))
+    for (sigma in sigmas) {
+        val bench = GestureBenchmark(dict, params = params, sigma = sigma)
+        val t0 = System.nanoTime()
+        bench.decoder.prepare(StandardLayouts.azertyPhone(), listOf(LanguageSlot(dict, 0)), UserLexicon.EMPTY)
+        out("index build: %.0f ms".format((System.nanoTime() - t0) / 1e6))
+        // Warm-up (JIT), not measured: different sentences.
+        bench.run("warmup", GestureBenchmark.sentenceUnits(sentences.takeLast(150), seed = 3), seed = 1)
+        val results = listOf(
+            bench.run("top-${words.size} words, no ctx σ=$sigma", words),
+            bench.run("sentences, context σ=$sigma", sentenceUnits),
+            bench.run("sentences, no ctx σ=$sigma", sentenceUnits.map { GestureBenchmark.Unit(it.target, emptyList(), it.caps) }),
+        )
+        for (r in results) out(r.summary())
+        if (opts["misses"] != "0") for (r in results.take(2)) {
+            out("  misses (${r.label}):")
+            r.misses.forEach { out("    $it") }
+        }
+    }
+    return sb.toString()
+}
