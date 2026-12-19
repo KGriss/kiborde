@@ -3,21 +3,18 @@ package dev.kiborde.settings
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.activity.enableEdgeToEdge
+import dev.kiborde.prefs.Prefs
 
-/** Placeholder settings screen – the real implementation lives in this package. */
+/**
+ * Launcher activity of Kiborde and `settingsActivity` of the input method: onboarding wizard,
+ * status overview and every settings screen (see [SettingsApp]).
+ */
 class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            MaterialTheme {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Kiborde") }
-            }
-        }
+        enableEdgeToEdge()
+        val prefs = Prefs.get(this)
+        setContent { SettingsApp(prefs) }
     }
 }
