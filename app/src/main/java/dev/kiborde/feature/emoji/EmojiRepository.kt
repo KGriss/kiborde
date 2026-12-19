@@ -2,6 +2,7 @@ package dev.kiborde.feature.emoji
 
 import android.content.Context
 import android.graphics.Paint
+import dev.kiborde.feature.common.RecentList
 import dev.kiborde.prefs.Prefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,12 +22,6 @@ class EmojiCatalog(
     val byGroup: Map<EmojiGroup, List<EmojiEntry>> = all.groupBy { it.group }
     val byEmoji: Map<String, EmojiEntry> = all.associateBy { it.emoji }
     val search: EmojiSearch by lazy(LazyThreadSafetyMode.PUBLICATION) { EmojiSearch(all) }
-}
-
-/** Most-recent-first list with de-duplication and a maximum size. */
-object RecentList {
-    fun push(list: List<String>, item: String, max: Int): List<String> =
-        (listOf(item) + list.filter { it != item }).take(max)
 }
 
 /**

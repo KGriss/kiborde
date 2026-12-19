@@ -1,5 +1,6 @@
 package dev.kiborde.feature.emoji
 
+import dev.kiborde.feature.common.RecentList
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
