@@ -34,7 +34,8 @@ interface SuggestionEngine {
 
     /**
      * The user undid an autocorrection (typically: backspace right after it).
-     * The engine should avoid replacing [typed] by [corrected] again.
+     * The engine should avoid replacing [typed] by [corrected] again. This does not count as a
+     * use of [typed]: the IME reports the restored word through [onWordCommitted] once it is final.
      */
     fun onAutocorrectReverted(typed: String, corrected: String)
 

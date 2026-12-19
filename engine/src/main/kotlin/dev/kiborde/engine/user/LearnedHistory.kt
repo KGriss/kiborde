@@ -18,7 +18,11 @@ internal class LearnedHistory {
     /** Lower-case previous token -> (lower-case word -> count). */
     private val bigrams = HashMap<String, HashMap<String, Float>>()
     private var bigramEntries = 0
-    private val reverted = HashSet<String>()
+    /**
+     * Lower-case typed word -> lower-case corrections the user undid. [ANY] means "never correct
+     * this word" (legacy entries, or several different corrections undone).
+     */
+    private val reverted = HashMap<String, MutableSet<String>>()
     private var commitsSinceDecay = 0
 
     /** Total (decayed) unigram count. */
@@ -42,7 +46,14 @@ internal class LearnedHistory {
     /** Display form of a learned word (lower-case key), or null. */
     fun formOf(lower: String): String? = unigrams[lower]?.form
 
-    fun isReverted(typed: String): Boolean = CharFolding.lower(typed) in reverted
+    /** True when the user undid several corrections of [typed]: leave it alone entirely. */
+    fun isReverted(typed: String): Boolean = reverted[CharFolding.lower(typed)]?.let { ANY in it } == true
+
+    /** True when the user already undid the autocorrection of [typed] into [correction]. */
+    fun isRevertedPair(typed: String, correction: String): Boolean {
+        val set = reverted[CharFolding.lower(typed)] ?: return false
+        return ANY in set || key(correction) in set
+    }
 
     /** Records a committed [word] after [previous] (a token, `<s>`, or null when no context). */
     fun recordCommit(previous: String?, word: String, weight: Float = 1f) {
@@ -59,8 +70,12 @@ internal class LearnedHistory {
         if (++commitsSinceDecay >= DECAY_PERIOD) decay()
     }
 
-    fun recordRevert(typed: String) {
-        reverted += CharFolding.lower(typed)
+    fun recordRevert(typed: String, corrected: String) {
+        val set = reverted.getOrPut(CharFolding.lower(typed)) { HashSet(2) }
+        if (ANY !in set) {
+            set += key(corrected)
+            if (set.size >= REVERTS_TO_PROTECT) { set.clear(); set += ANY }
+        }
         version++
     }
 
@@ -118,7 +133,9 @@ internal class LearnedHistory {
         w.write("$HEADER\n")
         for (u in unigrams.values) w.write("u\t${u.form}\t${u.count}\n")
         for ((prev, row) in bigrams) for ((word, c) in row) w.write("b\t$prev\t$word\t$c\n")
-        for (r in reverted) w.write("r\t$r\n")
+        for ((typed, set) in reverted) for (c in set) {
+            w.write(if (c == ANY) "r\t$typed\n" else "r\t$typed\t$c\n")
+        }
     }
 
     /** Replaces the content with [file]'s (ignored if missing or unreadable). */
@@ -136,7 +153,8 @@ internal class LearnedHistory {
                         bigrams.getOrPut(CharFolding.lower(f[1])) { HashMap(4) }[CharFolding.lower(f[2])] = c
                         bigramEntries++
                     }
-                    f[0] == "r" && f.size == 2 -> reverted += f[1]
+                    f[0] == "r" && f.size == 2 -> reverted.getOrPut(f[1]) { HashSet(2) } += ANY
+                    f[0] == "r" && f.size == 3 -> reverted.getOrPut(f[1]) { HashSet(2) } += f[2]
                 }
             }
         }
@@ -145,6 +163,11 @@ internal class LearnedHistory {
 
     companion object {
         private const val HEADER = "#kiborde-history\t1"
+        private const val ANY = "*"
+        /** Distinct corrections of one word undone before it is never corrected again. */
+        private const val REVERTS_TO_PROTECT = 2
+
+        private fun key(correction: String) = CharFolding.lower(correction).replace('’', '\'')
         private const val DECAY_PERIOD = 500
         private const val DECAY = 0.97f
         private const val MIN_COUNT = 0.1f
