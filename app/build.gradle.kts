@@ -1,6 +1,33 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
+}
+
+/**
+ * Release signing, from (in order) the KIBORDE_KEYSTORE_* environment variables (CI) or the
+ * properties file named by KIBORDE_SIGNING_PROPERTIES / `kiborde.signing.properties` in
+ * local.properties (local builds). The keystore itself never lives in the repository.
+ */
+val releaseSigning: Map<String, String>? = run {
+    System.getenv("KIBORDE_KEYSTORE_FILE")?.takeIf { it.isNotBlank() }?.let { file ->
+        return@run mapOf(
+            "storeFile" to file,
+            "storePassword" to System.getenv("KIBORDE_KEYSTORE_PASSWORD").orEmpty(),
+            "keyAlias" to System.getenv("KIBORDE_KEY_ALIAS").orEmpty(),
+            "keyPassword" to System.getenv("KIBORDE_KEY_PASSWORD").orEmpty(),
+        )
+    }
+    val local = Properties().apply {
+        rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+    }
+    val path = System.getenv("KIBORDE_SIGNING_PROPERTIES") ?: local.getProperty("kiborde.signing.properties")
+    path?.let(::file)?.takeIf { it.exists() }?.let { f ->
+        Properties().apply { f.inputStream().use { load(it) } }.let { p ->
+            p.stringPropertyNames().associateWith { p.getProperty(it) }
+        }
+    }
 }
 
 android {
@@ -11,9 +38,20 @@ android {
         applicationId = "dev.kiborde.keyboard"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        if (releaseSigning != null) {
+            create("release") {
+                storeFile = file(releaseSigning.getValue("storeFile"))
+                storePassword = releaseSigning.getValue("storePassword")
+                keyAlias = releaseSigning.getValue("keyAlias")
+                keyPassword = releaseSigning.getValue("keyPassword")
+            }
+        }
     }
 
     buildTypes {
@@ -25,9 +63,9 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // Signed with the debug key so that release builds are installable out of the box.
-            // Replace with a real signing config for store distribution.
-            signingConfig = signingConfigs.getByName("debug")
+            // The stable release key keeps updates installable over each other. Without it (a
+            // contributor's machine) fall back to the debug key; the release workflow refuses that.
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
 
