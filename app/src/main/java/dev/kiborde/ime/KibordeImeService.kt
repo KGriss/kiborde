@@ -1,5 +1,6 @@
 package dev.kiborde.ime
 
+import android.os.Build
 import android.content.Intent
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
@@ -608,9 +609,21 @@ class KibordeImeService : InputMethodService(),
             prefs.layout = layouts[idx + 1]
         } else {
             if (layouts.size > 1) prefs.layout = layouts[0]
-            if (shouldOfferSwitchingToNextInputMethod()) switchToNextInputMethod(false)
+            switchToNextKeyboardApp()
         }
         // reloadSettings() runs through the prefs observer.
+    }
+
+    /** Hands over to the next enabled keyboard app, if the system offers one. */
+    private fun switchToNextKeyboardApp() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            if (shouldOfferSwitchingToNextInputMethod()) switchToNextInputMethod(false)
+        } else {
+            val token = window?.window?.attributes?.token ?: return
+            val imm = getSystemService(InputMethodManager::class.java) ?: return
+            @Suppress("DEPRECATION")
+            if (imm.shouldOfferSwitchingToNextInputMethod(token)) imm.switchToNextInputMethod(token, false)
+        }
     }
 
     // ============================================================================== InputLogic.Listener
