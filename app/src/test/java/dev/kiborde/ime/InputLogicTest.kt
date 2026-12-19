@@ -92,11 +92,20 @@ class InputLogicTest {
     fun backspaceRightAfterAutocorrectionRevertsIt() {
         correction("bonjoru", "bonjour")
         type("bonjoru <")
-        assertEquals("bonjoru ", editor.toString())
+        // The undo consumes the space: no double space when the user goes on typing.
+        assertEquals("bonjoru", editor.toString())
         assertEquals("bonjoru" to "bonjour", backend.reverts.single())
         // A second backspace deletes normally.
         type("<")
-        assertEquals("bonjoru", editor.toString())
+        assertEquals("bonjor", editor.toString())
+    }
+
+    @Test
+    fun revertKeepsPunctuationSeparator() {
+        correction("bonjoru", "bonjour")
+        type("bonjoru,<")
+        assertEquals("bonjoru,", editor.toString())
+        assertEquals("bonjoru" to "bonjour", backend.reverts.single())
     }
 
     @Test
