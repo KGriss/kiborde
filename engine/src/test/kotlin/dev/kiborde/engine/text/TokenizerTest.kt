@@ -50,7 +50,12 @@ class TokenizerTest {
         assertEquals(listOf("<s>"), Tokenizer.previousTokens("Bonjour. "))
         assertEquals(listOf("<s>", "il", "fait"), Tokenizer.previousTokens("il fait "))
         assertEquals(listOf("je", "pense", "qu'"), Tokenizer.previousTokens("Alors je pense qu'"))
-        assertEquals(emptyList(), Tokenizer.previousTokens("Bonjour, "))
+        assertEquals(listOf("<c>"), Tokenizer.previousTokens("Bonjour, "))
+        assertEquals(listOf("<c>"), Tokenizer.previousTokens("Attention ; "))
+        assertEquals(listOf("<c>"), Tokenizer.previousTokens("Voici la liste :"))
+        // Other breaks (quotes, digits) still give no context.
+        assertEquals(emptyList(), Tokenizer.previousTokens("Il a dit « "))
+        assertEquals(emptyList(), Tokenizer.previousTokens("Il a 3 "))
         assertEquals(listOf("<s>", "Je"), Tokenizer.previousTokens("Ok ! Je "))
         assertTrue(Tokenizer.isElisionPrefix("Qu"))
     }

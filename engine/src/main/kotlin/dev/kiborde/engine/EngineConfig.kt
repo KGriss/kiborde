@@ -17,6 +17,8 @@ data class EngineConfig(
     val nextWordPrediction: Boolean = true,
     val emojiSuggestions: Boolean = true,
     val learningEnabled: Boolean = true,
+    /** Learn where the user taps each key (needs [learningEnabled]). */
+    val touchAdaptation: Boolean = true,
     /** Suggest the "je suis" split for "jesuis" (missing space). */
     val splitMissingSpace: Boolean = true,
     /** Never predict / complete to offensive words (they are still corrected when typed). */

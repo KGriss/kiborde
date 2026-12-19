@@ -18,7 +18,7 @@ import java.util.Locale
  *
  * Options: `--limit N` French sentences of the main run (default 5000), `--variant-limit N`
  * sentences of the variant runs (1500), `--sigma S` typing noise (0.30), `--set k=v,...`
- * parameter overrides (see [ParamOverrides]), `--modes fr,sigma,variants,fren` (all), `--kss N`
+ * parameter overrides (see [ParamOverrides]), `--modes fr,sigma,variants,touch,fren` (all), `--kss N`
  * keystroke savings measured on every N-th sentence (4), `--label` of the main run, `--data`
  * directory with `fr/` and `en/` test sentences (default: `build-data/out` in the nearest
  * parent), `--out FILE` (default `BENCHMARK.md`, `-` for stdout only), `--examples N`.
@@ -35,7 +35,7 @@ fun main(args: Array<String>) {
     val variantLimit = opts["variant-limit"]?.toInt() ?: 1500
     val sigma = opts["sigma"]?.toFloat() ?: 0.30f
     val params = ParamOverrides.apply(CorrectionParams(), opts["set"])
-    val modes = (opts["modes"] ?: "fr,sigma,variants,fren").split(',').toSet()
+    val modes = (opts["modes"] ?: "fr,sigma,variants,touch,fren").split(',').toSet()
     val md = Markdown()
 
     val frLoad = measureLoad(frDictFile)
@@ -112,6 +112,29 @@ fun main(args: Array<String>) {
         md.line("## Variants")
         md.line()
         md.line("Configuration and parameter ablations, $variantLimit sentences, σ = $sigma.")
+        md.line()
+        md.results(runs)
+        md.line()
+    }
+    if ("touch" in modes) {
+        // A typist who aims off-centre; the engine learns from a warm-up of other sentences, then
+        // is measured frozen. Both engines learn the history; only the touch adaptation differs.
+        val warmSentences = frSentences.drop(limit.coerceAtMost(frSentences.size - 1200)).takeLast(1000)
+        val runs = ArrayList<Benchmark.Result>()
+        for ((bx, by) in listOf(0f to 0f, 0.20f to 0.25f, -0.25f to 0.15f)) {
+            for (adapt in listOf(false, true)) {
+                val dir = Files.createTempDirectory("kiborde-touch").toFile()
+                val engine = KibordeEngine.create(listOf(fr), dir, null, EngineConfig(learningEnabled = true, touchAdaptation = adapt), params)
+                engine.setKeyboardGeometry(azerty)
+                Benchmark(engine, azerty, sigma, seed = 11, biasX = bx, biasY = by, learn = true).run("warm-up", warmSentences, kssEvery = 0)
+                runs += Benchmark(engine, azerty, sigma, biasX = bx, biasY = by)
+                    .run("aim offset ($bx, $by), touch adaptation ${if (adapt) "on" else "off"}", variantSentences, kssEvery = 0)
+            }
+        }
+        md.line("## Touch adaptation")
+        md.line()
+        md.line("Typist aiming off-centre by (x, y) key widths / heights, σ = $sigma. Each engine first learns from ${warmSentences.size} " +
+            "other sentences typed the same way (history and, when on, tap positions), then is measured on $variantLimit sentences without learning.")
         md.line()
         md.results(runs)
         md.line()

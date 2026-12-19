@@ -11,8 +11,15 @@ import dev.kiborde.engine.text.CharFolding
  * For a touch `p` that produced char `t`, the cost of hypothesising that key `k` was intended
  * is the log-likelihood ratio `(|p - c_k|² - |p - c_t|²) / 2σ²` (anisotropic σ), clamped to
  * `[0, maxSubstitution]`: 0 for the typed key, small for a touch near the border with `k`.
+ *
+ * With an [adaptation], each key's Gaussian is centred where this user habitually taps it
+ * rather than on the drawn key; neighbourhoods and no-touch costs keep the drawn geometry.
  */
-internal class SpatialModel(geometry: KeyboardGeometry, private val params: ErrorModelParams) {
+internal class SpatialModel(
+    geometry: KeyboardGeometry,
+    private val params: ErrorModelParams,
+    adaptation: TouchAdaptation? = null,
+) {
 
     private val keyCount = geometry.keys.size
     private val cx = FloatArray(keyCount) { geometry.keys[it].centerX }
@@ -58,6 +65,15 @@ internal class SpatialModel(geometry: KeyboardGeometry, private val params: Erro
             val dx = (cx[idx / keyCount] - cx[idx % keyCount]) / kw
             val dy = (cy[idx / keyCount] - cy[idx % keyCount]) / kh
             dx * dx + dy * dy <= ADJACENT * ADJACENT
+        }
+        if (adaptation != null) {
+            val layout = TouchAdaptation.layoutId(geometry)
+            val o = FloatArray(2)
+            geometry.keys.forEachIndexed { i, k ->
+                adaptation.offset(layout, k.char, o)
+                cx[i] += o[0] * kw
+                cy[i] += o[1] * kh
+            }
         }
     }
 

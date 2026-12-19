@@ -1,5 +1,6 @@
 package dev.kiborde.engine.user
 
+import dev.kiborde.engine.spatial.TouchAdaptation
 import java.io.File
 
 /**
@@ -7,10 +8,12 @@ import java.io.File
  *  - `user_words.txt`: personal dictionary, one word per line (editable by the settings screen);
  *  - `blacklist.txt`: words never suggested, one per line;
  *  - `shortcuts.tsv`: `abbreviation \t expansion`;
- *  - `learned_history.tsv`: private learned history ([LearnedHistory]).
+ *  - `learned_history.tsv`: private learned history ([LearnedHistory]);
+ *  - `touch_offsets.tsv`: where the user taps each key ([TouchAdaptation]).
  */
 internal class UserData(private val dir: File) {
     val history = LearnedHistory()
+    val touch = TouchAdaptation()
 
     var userWords: Set<String> = emptySet()
         private set
@@ -25,11 +28,13 @@ internal class UserData(private val dir: File) {
     private val blacklistFile get() = File(dir, BLACKLIST)
     private val shortcutsFile get() = File(dir, SHORTCUTS)
     private val historyFile get() = File(dir, HISTORY)
+    private val touchFile get() = File(dir, TOUCH)
 
     /** Loads everything (missing files are empty). */
     fun load() {
         reloadEditableFiles()
         runCatching { history.load(historyFile) }
+        runCatching { touch.load(touchFile) }
     }
 
     /** Reloads the files the settings screen may edit. */
@@ -67,6 +72,7 @@ internal class UserData(private val dir: File) {
 
     /** Persists the learned history if it changed. */
     fun flush() {
+        if (touch.dirty) runCatching { touch.save(touchFile) }
         if (!historyDirty) return
         history.save(historyFile)
         historyDirty = false
@@ -80,5 +86,6 @@ internal class UserData(private val dir: File) {
         const val BLACKLIST = "blacklist.txt"
         const val SHORTCUTS = "shortcuts.tsv"
         const val HISTORY = "learned_history.tsv"
+        const val TOUCH = "touch_offsets.tsv"
     }
 }

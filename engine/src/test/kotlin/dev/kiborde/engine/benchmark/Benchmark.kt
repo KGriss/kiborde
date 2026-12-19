@@ -29,6 +29,11 @@ class Benchmark(
     private val seed: Int = 42,
     /** False to drop touch coordinates (an IME that only reports characters). */
     private val useTouches: Boolean = true,
+    /** Systematic aim offset of the simulated typist (key units). */
+    private val biasX: Float = 0f,
+    private val biasY: Float = 0f,
+    /** Commits are learnable (touch adaptation, history): for warm-up runs. */
+    private val learn: Boolean = false,
 ) {
     class Result(
         val label: String,
@@ -80,7 +85,7 @@ class Benchmark(
     fun run(label: String, sentences: List<String>, kssEvery: Int = 4, examplesMax: Int = 40): Result {
         val random = Random(seed)
         // Independent streams: the typed input must not depend on the engine's outputs.
-        val sim = TypingSimulator(geometry, Random(seed * 31 + 1), sigma)
+        val sim = TypingSimulator(geometry, Random(seed * 31 + 1), sigma, biasX = biasX, biasY = biasY)
         val sampling = Random(seed * 17 + 3)
         var units = 0; var typedCorrect = 0; var correctAfter = 0; var perfect = 0; var falseCorr = 0
         var corrupted = 0; var corruptedTop3 = 0; var corruptedFixed = 0
@@ -94,9 +99,9 @@ class Benchmark(
         var falseExamples = 0
         var missExamples = 0
         for ((si, sentence) in sentences.withIndex()) {
-            for (segment in Tokenizer.segments(sentence)) {
+            for (segment in clauseSegments(sentence)) {
                 val tokens = segment
-                var i = if (tokens[0] == Tokenizer.SENTENCE_START) 1 else 0
+                var i = if (Tokenizer.isBoundary(tokens[0])) 1 else 0
                 while (i < tokens.size) {
                     val context = tokens.subList(maxOf(0, i - 3), i)
                     // Next-word prediction for every token.
@@ -135,7 +140,7 @@ class Benchmark(
                         .let { if (useTouches) it else TypedWord(it.text) }
                     val caps = if (unit.sentenceStart) CapsMode.FIRST_LETTER else CapsMode.NONE
                     val t0 = System.nanoTime()
-                    val r = engine.suggest(SuggestionRequest(unit.context, typed, caps, 3, learningAllowed = false))
+                    val r = engine.suggest(SuggestionRequest(unit.context, typed, caps, 3, learningAllowed = learn))
                     val micros = (System.nanoTime() - t0) / 1000
                     latencies += micros
                     if (micros > slowestMicros) {
@@ -144,7 +149,7 @@ class Benchmark(
                     }
                     val output = r.autoCorrection?.text ?: typed.text
                     // As the IME does: the language mixer learns from committed words.
-                    engine.onWordCommitted(CommitEvent(unit.context, output, typed.text, r.autoCorrection != null, false, learningAllowed = false))
+                    engine.onWordCommitted(CommitEvent(unit.context, output, typed.text, r.autoCorrection != null, false, learningAllowed = learn))
                     val ok = CharFolding.lower(output) == CharFolding.lower(target)
                     val typedOk = CharFolding.lower(typed.text) == CharFolding.lower(target)
                     units++
@@ -201,6 +206,21 @@ class Benchmark(
             if (top3.any { CharFolding.lower(it.text) == lower }) return (k + 1) to total
         }
         return total to total
+    }
+
+    /**
+     * [Tokenizer.segments], except that a run starting right after `, ; :` begins with
+     * [Tokenizer.CLAUSE_START], as [Tokenizer.previousTokens] gives the IME.
+     */
+    private fun clauseSegments(sentence: String): List<List<String>> {
+        val pieces = sentence.split(',', ';', ':')
+        val out = ArrayList<List<String>>()
+        for ((k, piece) in pieces.withIndex()) {
+            for ((j, seg) in Tokenizer.segments(piece).withIndex()) {
+                out += if (k > 0 && j == 0 && seg[0] == Tokenizer.SENTENCE_START) listOf(Tokenizer.CLAUSE_START) + seg.drop(1) else seg
+            }
+        }
+        return out
     }
 
     private fun capsFor(tokens: List<String>, i: Int) =

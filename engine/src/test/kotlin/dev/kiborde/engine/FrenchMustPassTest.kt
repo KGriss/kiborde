@@ -145,6 +145,7 @@ class FrenchMustPassTest(private val case: Case) {
             Case.Auto("merci pour ton aide,", "cetait", "c'était"),
             Case.Auto("je sais pas,", "cest", "c'est"),
             Case.Auto("bon,", "jarrive", "j'arrive"),
+            Case.Predicts("merci beaucoup,", "c'est", "je", "et", "mais"),
             Case.Auto("je", "nai", "n'ai"),
             Case.Auto("il", "ny", "n'y"),
             Case.Auto("je", "taime", "t'aime"),

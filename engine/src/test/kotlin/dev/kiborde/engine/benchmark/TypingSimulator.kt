@@ -27,6 +27,9 @@ class TypingSimulator(
     private val insertion: Double = 0.015,
     private val deletion: Double = 0.015,
     private val transposition: Double = 0.015,
+    /** Systematic aim offset of this typist, in key widths / heights (a thumb's habit). */
+    private val biasX: Float = 0f,
+    private val biasY: Float = 0f,
 ) {
     private val keys = geometry.keys.associateBy { it.char }
     private val kw = geometry.mostCommonKeyWidth
@@ -83,8 +86,8 @@ class TypingSimulator(
 
     private fun tapKey(c: Char): Tap {
         val key = keys[c] ?: return Tap(c, TouchPoint.NONE)
-        val x = key.centerX + gaussian() * sigma * kw
-        val y = key.centerY + gaussian() * sigma * kw * 1.2f
+        val x = key.centerX + biasX * kw + gaussian() * sigma * kw
+        val y = key.centerY + biasY * geometry.mostCommonKeyHeight + gaussian() * sigma * kw * 1.2f
         return Tap(nearest(x, y).char, TouchPoint(x, y))
     }
 

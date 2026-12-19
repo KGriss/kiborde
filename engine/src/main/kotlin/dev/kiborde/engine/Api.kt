@@ -124,7 +124,8 @@ data class SuggestionRequest(
      * Previous tokens, oldest first, as already present in the text field before the
      * composing word (at most the last 3 are used). Elisions are separate tokens ending
      * with an apostrophe, e.g. "je pense qu'" -> ["je", "pense", "qu'"].
-     * Use [SENTENCE_START] to mark the beginning of a sentence / field.
+     * Use [SENTENCE_START] to mark the beginning of a sentence / field, and
+     * `<c>` ([dev.kiborde.engine.text.Tokenizer.CLAUSE_START]) right after `, ; :`.
      */
     val previousTokens: List<String>,
     val composing: TypedWord,

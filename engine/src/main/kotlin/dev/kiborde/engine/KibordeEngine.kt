@@ -14,6 +14,7 @@ import dev.kiborde.engine.prediction.Predictor
 import dev.kiborde.engine.shortcuts.Shortcuts
 import dev.kiborde.engine.spatial.SpatialModel
 import dev.kiborde.engine.spatial.StandardLayouts
+import dev.kiborde.engine.spatial.TouchAdaptation
 import dev.kiborde.engine.text.CharFolding
 import dev.kiborde.engine.text.Tokenizer
 import dev.kiborde.engine.user.UserData
@@ -48,6 +49,9 @@ class KibordeEngine private constructor(
     private val emoji = EmojiSuggester(emojiData)
     private var shortcuts = Shortcuts(userData.shortcuts)
     private var spatial = SpatialModel(DEFAULT_GEOMETRY, params.errors)
+    /** Last word sent to [suggest], with its touches: aligned with the next commit. */
+    private var lastTyped: TypedWord? = null
+    private var touchSamplesAtBuild = 0
     private var geometry = KeyboardGeometry.EMPTY
     private val corrector = Corrector(params)
     private val predictor = Predictor(params)
@@ -87,7 +91,7 @@ class KibordeEngine private constructor(
         predictor.updateParams(params)
         policy.updateParams(params)
         mixer.setRates(params.languageEvidenceWeight, params.languageEvidenceDecay)
-        spatial = SpatialModel(if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, params.errors)
+        rebuildSpatial()
         rebuildUserLexicon()
     }
 
@@ -96,16 +100,80 @@ class KibordeEngine private constructor(
 
     override fun setKeyboardGeometry(geometry: KeyboardGeometry) {
         this.geometry = geometry
-        spatial = SpatialModel(if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, params.errors)
+        rebuildSpatial()
+    }
+
+    private val activeGeometry get() = if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry
+
+    private fun rebuildSpatial() {
+        val adaptation = userData.touch.takeIf { config.touchAdaptation && config.learningEnabled }
+        spatial = SpatialModel(activeGeometry, params.errors, adaptation)
+        touchSamplesAtBuild = userData.touch.samples
+    }
+
+    /** Taps of an autocorrected word, learned once the next word shows it was not undone. */
+    private var pendingTouches: Pair<TypedWord, String>? = null
+
+    /**
+     * Learns the user's tapping habits from a committed known word aligned letter by letter with
+     * what was typed: each tap is a sample of where the user aims at the intended key. Words kept
+     * as typed are learned at once; same-length autocorrections ("vonjour" -> "bonjour", whose
+     * taps outside the intended key are the most telling) once the next word is committed.
+     */
+    private fun learnTouches(event: CommitEvent) {
+        pendingTouches?.let { (typed, word) -> recordTouches(typed, word) }
+        pendingTouches = null
+        if (!config.touchAdaptation) return
+        val typed = lastTyped ?: return
+        lastTyped = null
+        val word = event.committed
+        if (typed.text != event.typed || word.length != typed.text.length || typed.touches.size != word.length) return
+        if (!isKnownWord(word)) return
+        var substitutions = 0
+        for (i in word.indices) if (CharFolding.fold(word[i]) != CharFolding.fold(typed.text[i])) substitutions++
+        when {
+            substitutions == 0 -> recordTouches(typed, word)
+            event.wasAutoCorrected && substitutions <= MAX_LEARNED_SUBSTITUTIONS && word.length >= MIN_CORRECTED_LEARN_LENGTH ->
+                pendingTouches = typed to word
+        }
+    }
+
+    private fun recordTouches(typed: TypedWord, word: String) {
+        val g = activeGeometry
+        val layout = TouchAdaptation.layoutId(g)
+        val keys = touchKeys(g)
+        for (i in word.indices) {
+            val t = typed.touches[i]
+            if (!t.isValid) continue
+            val k = keys[CharFolding.fold(word[i])] ?: continue
+            userData.touch.record(layout, k.char, (t.x - k.centerX) / g.mostCommonKeyWidth, (t.y - k.centerY) / g.mostCommonKeyHeight)
+        }
+        if (userData.touch.samples - touchSamplesAtBuild >= TOUCH_REBUILD_EVERY) rebuildSpatial()
+    }
+
+    private var touchKeysFor: KeyboardGeometry? = null
+    private var touchKeysMap: Map<Char, KeyBox> = emptyMap()
+
+    private fun touchKeys(g: KeyboardGeometry): Map<Char, KeyBox> {
+        if (touchKeysFor !== g) {
+            touchKeysMap = g.keys.associateBy { CharFolding.fold(it.char) }
+            touchKeysFor = g
+        }
+        return touchKeysMap
     }
 
     override fun suggest(request: SuggestionRequest): SuggestionResult {
+        // After a clause break the n-grams (trained without commas) help predict the next word
+        // but not correct it (measured on the benchmark): correct without context there.
+        val clauseStart = request.previousTokens.lastOrNull() == Tokenizer.CLAUSE_START
+        val context = if (clauseStart && request.composing.text.isNotEmpty()) emptyList() else request.previousTokens
         for (slot in slots) {
             slot.logPrior = mixer.logPrior(slot.source)
-            slot.setContext(request.previousTokens)
+            slot.setContext(context)
         }
         val typed = request.composing.text
         if (typed.isEmpty()) return predict(request)
+        lastTyped = request.composing
         val elision = leadingElisionLength(typed)
         if (elision > 0) return suggestAfterElision(request, elision)
         val caps = effectiveCaps(typed, request.capsMode)
@@ -119,7 +187,7 @@ class KibordeEngine private constructor(
         val ranked = candidates.topIndices(MAX_RANKED, order) { true }
         val protected = AutocorrectPolicy.isProtected(typed, caps, ::isKnownWord) || userData.history.isReverted(typed) ||
             shortcuts.isShortcut(typed) || corrector.literalIsUserWord
-        val sentenceStart = request.previousTokens.lastOrNull().let { it == null || it == Tokenizer.SENTENCE_START }
+        val sentenceStart = context.lastOrNull().let { it == null || it == Tokenizer.SENTENCE_START }
         val capitalizedName = !sentenceStart && typed[0].isUpperCase() && caps != CapsMode.ALL
         val ac = if (config.autocorrectEnabled && !protected) {
             policy.choose(corrector, order, ranked, ::textOf, config.autocorrectStrength, capitalizedName)
@@ -208,7 +276,7 @@ class KibordeEngine private constructor(
             }
             if (elisions > 0) completeElisions(request.previousTokens, out)
         }
-        if (config.emojiSuggestions && last != null && last != Tokenizer.SENTENCE_START) {
+        if (config.emojiSuggestions && last != null && !Tokenizer.isBoundary(last)) {
             for (e in emoji.suggest(last, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
         }
         return if (out.isEmpty()) SuggestionResult.EMPTY else SuggestionResult(out, null, false)
@@ -246,7 +314,8 @@ class KibordeEngine private constructor(
         val tokens = Tokenizer.segments(event.committed).flatten().filter { it != Tokenizer.SENTENCE_START }
         if (tokens.isEmpty()) return
         observeLanguage(event.previousTokens, tokens.last())
-        if (!config.learningEnabled || !event.learningAllowed) return
+        if (!config.learningEnabled || !event.learningAllowed) { lastTyped = null; return }
+        learnTouches(event)
         if (event.committed.any { it.isDigit() || it == '@' || it == '/' }) return
         var previous = event.previousTokens.lastOrNull()
         var lexiconChanged = false
@@ -264,6 +333,7 @@ class KibordeEngine private constructor(
     }
 
     override fun onAutocorrectReverted(typed: String, corrected: String) {
+        pendingTouches = null
         val history = userData.history
         // Only the refusal is recorded here: the restored word is learned when the IME reports
         // its commit, so that one use is not counted twice.
@@ -314,6 +384,7 @@ class KibordeEngine private constructor(
         for (slot in slots) slot.rebuildHistory(userData.history)
         rebuildBlacklists()
         rebuildUserLexicon()
+        rebuildSpatial()
     }
 
     private fun rebuildBlacklists() {
@@ -405,6 +476,12 @@ class KibordeEngine private constructor(
 
         /** Count (with decay) from which a word typed by the user becomes known. */
         private const val LEARN_THRESHOLD = 1.5f
+        /** Taps learned between two rebuilds of the spatial model. */
+        private const val TOUCH_REBUILD_EVERY = 30
+        /** Autocorrections learned from: at most this many replaced letters... */
+        private const val MAX_LEARNED_SUBSTITUTIONS = 1
+        /** ...in a word at least this long (short words are too ambiguous). */
+        private const val MIN_CORRECTED_LEARN_LENGTH = 4
 
         /**
          * Creates an engine over the loaded [dictionaries] (one per language). User files live

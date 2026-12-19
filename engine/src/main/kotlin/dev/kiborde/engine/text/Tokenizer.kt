@@ -19,12 +19,22 @@ object Tokenizer {
 
     const val SENTENCE_START = "<s>"
 
+    /**
+     * Context token after a clause break (`, ; :`): the next word starts a clause. The language
+     * model scores it like a sentence start, but it is not one (no capital, names stay names).
+     */
+    const val CLAUSE_START = "<c>"
+
     /** Elided forms (without the apostrophe), lower case. */
     val ELISIONS: Set<String> = setOf(
         "l", "d", "j", "m", "t", "s", "n", "c", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu",
     )
 
     private val SENTENCE_TERMINATORS = charArrayOf('.', '!', '?', '…', '\n', '\r')
+    private val CLAUSE_BREAKS = charArrayOf(',', ';', ':')
+
+    /** True for [SENTENCE_START] and [CLAUSE_START]. */
+    fun isBoundary(token: String?): Boolean = token == SENTENCE_START || token == CLAUSE_START
 
     fun normalizeApostrophes(s: String): String =
         if (s.none { it == '’' || it == 'ʼ' || it == '‘' }) s
@@ -121,6 +131,7 @@ object Tokenizer {
         if (trimmed.isEmpty()) return listOf(SENTENCE_START)
         val lastChar = normalizeApostrophes(trimmed.last().toString())[0]
         if (lastChar in SENTENCE_TERMINATORS) return listOf(SENTENCE_START)
+        if (lastChar in CLAUSE_BREAKS) return listOf(CLAUSE_START)
         if (!lastChar.isLetter() && lastChar != '\'' && lastChar != '-') return emptyList()
         var last = segs.last()
         // A segment that starts the window but not the field has an unknown start.
