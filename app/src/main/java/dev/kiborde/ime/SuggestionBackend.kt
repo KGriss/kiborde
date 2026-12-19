@@ -1,0 +1,46 @@
+package dev.kiborde.ime
+
+import dev.kiborde.engine.CommitEvent
+import dev.kiborde.engine.GestureRequest
+import dev.kiborde.engine.KeyboardGeometry
+import dev.kiborde.engine.SuggestionRequest
+import dev.kiborde.engine.SuggestionResult
+
+/**
+ * User settings that influence the engine. The real engine will have its own configuration
+ * type; [EngineManager] maps this structure to it (see TODO(integration) there).
+ */
+data class EngineConfig(
+    /** "mild", "normal" or "aggressive". */
+    val autocorrectStrength: String = "normal",
+    val nextWordPrediction: Boolean = true,
+    val emojiSuggestions: Boolean = true,
+    /** Global learning switch (learnWords && !incognito); fields can still forbid it per request. */
+    val learning: Boolean = true,
+    /** Language codes used simultaneously ("fr", "en"...). */
+    val languages: List<String> = listOf("fr"),
+)
+
+/**
+ * Asynchronous facade over the (single-threaded, non thread-safe) engine, as seen by [InputLogic].
+ * Callbacks are always delivered on the caller (main) thread.
+ */
+interface SuggestionBackend {
+    /** Computes suggestions in the background; [callback] runs on the main thread. */
+    fun suggest(request: SuggestionRequest, callback: (SuggestionResult) -> Unit)
+
+    /**
+     * Computes suggestions synchronously, waiting at most [timeoutMs] (used when a separator is typed
+     * before the asynchronous result for the current word arrived). Returns null on timeout.
+     */
+    fun suggestNow(request: SuggestionRequest, timeoutMs: Long): SuggestionResult?
+
+    fun decodeGesture(request: GestureRequest, callback: (SuggestionResult) -> Unit)
+    fun setGeometry(geometry: KeyboardGeometry)
+    fun onWordCommitted(event: CommitEvent)
+    fun onAutocorrectReverted(typed: String, corrected: String)
+    fun blacklistWord(word: String)
+    fun addUserWord(word: String)
+    fun setConfig(config: EngineConfig)
+    fun flush()
+}
