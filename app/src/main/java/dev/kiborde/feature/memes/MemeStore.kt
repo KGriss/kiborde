@@ -1,0 +1,176 @@
+package dev.kiborde.feature.memes
+
+import android.content.Context
+import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+/**
+ * Persistent meme collections stored in `filesDir/saved_media/` with an `index.json`:
+ *  - favorites: memes starred by the user (image copied locally so it works offline),
+ *  - mine: images imported from the gallery.
+ *
+ * Observable through [favorites] / [mine]; all mutations are serialized by a mutex.
+ */
+class MemeStore private constructor(private val context: Context) {
+
+    private val dir = File(context.filesDir, "saved_media")
+    private val index = File(dir, "index.json")
+    private val lock = Mutex()
+
+    private val _favorites = MutableStateFlow<List<Meme>>(emptyList())
+    private val _mine = MutableStateFlow<List<Meme>>(emptyList())
+    val favorites: StateFlow<List<Meme>> = _favorites.asStateFlow()
+    val mine: StateFlow<List<Meme>> = _mine.asStateFlow()
+
+    @Volatile
+    private var loaded = false
+
+    private data class Entry(
+        val id: String,
+        val kind: String,
+        val title: String,
+        val file: String,
+        val remoteUrl: String?,
+        val boxCount: Int,
+    )
+
+    private var entries: MutableList<Entry> = mutableListOf()
+
+    suspend fun load() = lock.withLock { ensureLoaded() }
+
+    private suspend fun ensureLoaded() {
+        if (loaded) return
+        withContext(Dispatchers.IO) {
+            dir.mkdirs()
+            val list = mutableListOf<Entry>()
+            runCatching {
+                if (index.isFile) {
+                    val arr = JSONArray(index.readText())
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        val e = Entry(
+                            o.getString("id"), o.getString("kind"), o.optString("title"),
+                            o.getString("file"),
+                            if (o.isNull("remoteUrl")) null else o.optString("remoteUrl"),
+                            o.optInt("boxCount", 2),
+                        )
+                        if (File(dir, e.file).isFile) list += e
+                    }
+                }
+            }
+            entries = list
+        }
+        loaded = true
+        publish()
+    }
+
+    private fun publish() {
+        fun toMeme(e: Entry, src: MemeSource): Meme {
+            val path = File(dir, e.file).path
+            return Meme(e.id, e.title, path, path, src, e.remoteUrl, e.boxCount)
+        }
+        _favorites.value = entries.filter { it.kind == KIND_FAV }.asReversed().map { toMeme(it, MemeSource.FAVORITE) }
+        _mine.value = entries.filter { it.kind == KIND_MINE }.asReversed().map { toMeme(it, MemeSource.LOCAL) }
+    }
+
+    private suspend fun persist() = withContext(Dispatchers.IO) {
+        val arr = JSONArray()
+        for (e in entries) {
+            arr.put(
+                JSONObject().put("id", e.id).put("kind", e.kind).put("title", e.title)
+                    .put("file", e.file).put("remoteUrl", e.remoteUrl ?: JSONObject.NULL).put("boxCount", e.boxCount),
+            )
+        }
+        val tmp = File(dir, "index.json.tmp")
+        tmp.writeText(arr.toString())
+        if (!tmp.renameTo(index)) index.writeText(arr.toString())
+    }
+
+    fun isFavorite(id: String): Boolean = _favorites.value.any { it.id == id }
+
+    /** Stars [meme] (downloads/copies its image into saved_media) or removes the star. Returns the new state. */
+    suspend fun toggleFavorite(meme: Meme): Boolean = lock.withLock {
+        ensureLoaded()
+        val existing = entries.firstOrNull { it.kind == KIND_FAV && it.id == meme.id }
+        if (existing != null) {
+            withContext(Dispatchers.IO) { File(dir, existing.file).delete() }
+            entries.remove(existing)
+            persist(); publish()
+            return@withLock false
+        }
+        val shared = ImageSender.prepare(context, meme)
+        val name = "fav_${System.currentTimeMillis()}.${shared.file.extension}"
+        withContext(Dispatchers.IO) {
+            shared.file.copyTo(File(dir, name), overwrite = true)
+            shared.file.delete()
+        }
+        entries += Entry(meme.id, KIND_FAV, meme.title, name, meme.remoteUrl, meme.boxCount)
+        persist(); publish()
+        true
+    }
+
+    /** Copies gallery images (content URIs) into saved_media. Returns how many were imported. */
+    suspend fun importUris(uris: List<Uri>): Int = lock.withLock {
+        ensureLoaded()
+        var count = 0
+        for (uri in uris) {
+            val ok = withContext(Dispatchers.IO) {
+                runCatching {
+                    val mime = context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
+                    val name = "mine_${System.currentTimeMillis()}_$count.${MimeTypes.toExtension(mime).takeIf { it != "img" } ?: "jpg"}"
+                    val dest = File(dir, name)
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        dest.outputStream().use { input.copyTo(it) }
+                    } ?: error("no stream")
+                    entries += Entry("mine:$name", KIND_MINE, "", name, null, 2)
+                    true
+                }.getOrDefault(false)
+            }
+            if (ok) count++
+        }
+        if (count > 0) { persist(); publish() }
+        count
+    }
+
+    /** Removes an imported image. */
+    suspend fun deleteMine(id: String) = lock.withLock {
+        ensureLoaded()
+        val e = entries.firstOrNull { it.kind == KIND_MINE && it.id == id } ?: return@withLock
+        withContext(Dispatchers.IO) { File(dir, e.file).delete() }
+        entries.remove(e)
+        persist(); publish()
+    }
+
+    /** Saves a freshly generated meme PNG into "Mes images" (kept for later reuse). */
+    suspend fun addGenerated(png: File, title: String): Meme = lock.withLock {
+        ensureLoaded()
+        val name = "mine_${System.currentTimeMillis()}_gen.png"
+        withContext(Dispatchers.IO) { png.copyTo(File(dir, name), overwrite = true) }
+        val e = Entry("mine:$name", KIND_MINE, title, name, null, 2)
+        entries += e
+        persist(); publish()
+        _mine.value.first { it.id == e.id }
+    }
+
+    companion object {
+        private const val KIND_FAV = "fav"
+        private const val KIND_MINE = "mine"
+
+        @Volatile
+        private var instance: MemeStore? = null
+
+        fun get(context: Context): MemeStore =
+            instance ?: synchronized(this) {
+                instance ?: MemeStore(context.applicationContext).also { instance = it }
+            }
+    }
+}
