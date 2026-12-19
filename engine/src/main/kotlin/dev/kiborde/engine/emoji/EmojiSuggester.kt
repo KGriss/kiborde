@@ -11,9 +11,8 @@ internal class EmojiSuggester(private val data: EmojiData?) {
     /** Emoji for [word], best first, at most [max]. */
     fun suggest(word: String, max: Int = 2): List<String> {
         if (word.length < 2) return emptyList()
-        val key = CharFolding.fold(word)
-        val curated = CURATED[key]
-        val fromData = data?.lookup(key).orEmpty()
+        val curated = CURATED[CharFolding.skeleton(word)]
+        val fromData = data?.lookup(word).orEmpty()
         if (curated == null && fromData.isEmpty()) return emptyList()
         val out = ArrayList<String>(max)
         curated?.forEach { if (out.size < max && it !in out) out += it }
@@ -22,7 +21,7 @@ internal class EmojiSuggester(private val data: EmojiData?) {
     }
 
     private companion object {
-        /** Folded keyword -> emoji, best first. */
+        /** Keyword skeleton ([CharFolding.skeleton]) -> emoji, best first. */
         val CURATED: Map<String, List<String>> = mapOf(
             "merci" to listOf("🙏"), "pardon" to listOf("🙏"), "thanks" to listOf("🙏"),
             "chat" to listOf("🐱"), "chien" to listOf("🐶"), "amour" to listOf("❤️", "😍"),

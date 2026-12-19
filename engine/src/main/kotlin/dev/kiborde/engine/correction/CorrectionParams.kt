@@ -25,8 +25,12 @@ data class CorrectionParams(
     val vulgarPenalty: Float = 3.0f,
     /** Error cost of a missing space ("jesuis" -> "je suis"). */
     val missingSpaceCost: Float = 4.5f,
-    /** ln P of an intended out-of-vocabulary word (the literal hypothesis of an unknown word). */
-    val unknownWordLogProb: Float = -17.0f,
+    /**
+     * ln P that an unknown typed word was intended as-is (out-of-vocabulary word):
+     * `unknownWordLogProb - unknownPerChar * length`. Long garbled strings are unlikely words.
+     */
+    val unknownWordLogProb: Float = -11.0f,
+    val unknownPerChar: Float = 1.0f,
     /** ln P floor of user dictionary words, and history interpolation weight. */
     val userWordLogProb: Float = -10.0f,
     val historyWeight: Float = 0.15f,
@@ -42,7 +46,12 @@ data class CorrectionParams(
     /** Extra margin for an unknown word capitalised in the middle of a sentence (likely a name). */
     val capitalizedExtraMargin: Float = 4.0f,
     /** Known typed word: an accent / apostrophe / case variant must beat it by this margin. */
-    val knownVariantMargin: FloatArray = floatArrayOf(5.0f, 3.0f, 2.0f),
-    /** Known typed word, non-variant correction (AGGRESSIVE only). */
-    val knownOtherMarginAggressive: Float = 9.0f,
+    val knownVariantMargin: FloatArray = floatArrayOf(5.0f, 2.5f, 1.5f),
+    /**
+     * Known typed word replaced by a non-variant word at most one edit away ("que bous" ->
+     * "vous"): margin by strength (MILD never).
+     */
+    val knownOtherMargin: FloatArray = floatArrayOf(Float.POSITIVE_INFINITY, 8.0f, 6.0f),
+    /** Max error cost of such a real-word correction. */
+    val knownOtherMaxCost: Float = 4.5f,
 )

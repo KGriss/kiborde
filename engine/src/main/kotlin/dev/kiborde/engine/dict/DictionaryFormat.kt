@@ -11,7 +11,7 @@ import java.io.OutputStream
  * ```
  * magic "KDCT" | u32 version
  * header: language, build time, description, word / node / bigram / trigram-context / trigram counts
- * sections (u32 tag, u32 element count, payload), in this order:
+ * sections (u32 tag, u32 element count, payload; int arrays start with a width byte, 3 or 4), in this order:
  *   vocabulary: flags[V], case exceptions (ids, texts)
  *   trie: nodeChar[N], nodeEnd[N], wordLo[N+1], nodeMaxProb[N]
  *   unigrams: code[V], codebook; back-off α(v): code[V+1], codebook
@@ -23,7 +23,7 @@ import java.io.OutputStream
  */
 internal object DictionaryFormat {
     const val MAGIC = 0x5443444B // "KDCT" read as little-endian int
-    const val VERSION = 1
+    const val VERSION = 2
 
     private const val T_FLAGS = 0x10
     private const val T_EXC_IDS = 0x11

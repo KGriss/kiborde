@@ -33,10 +33,10 @@ internal class TrieSearcher(private val params: ErrorModelParams) {
     private var baseDepth = 0
 
     /**
-     * Searches [trie] for [input]. When [elisions] is true, also searches elided candidates
-     * (elision index = position in [Dictionary.ELISIONS]).
+     * Searches [trie] for [input]. When [elisionIds] is given, also searches elided candidates
+     * for the elisions whose id is >= 0 (index = position in [Dictionary.ELISIONS]).
      */
-    fun search(trie: CharTrie, input: TypedInput, hits: SearchHits, maxCost: Float, maxRootCost: Float, elisions: Boolean) {
+    fun search(trie: CharTrie, input: TypedInput, hits: SearchHits, maxCost: Float, maxRootCost: Float, elisionIds: IntArray?) {
         this.trie = trie
         this.input = input
         this.hits = hits
@@ -51,8 +51,9 @@ internal class TrieSearcher(private val params: ErrorModelParams) {
         baseDepth = 0
         visit(0, 0)
 
-        if (!elisions) return
+        if (elisionIds == null) return
         for (k in Dictionary.ELISIONS.indices) {
+            if (elisionIds[k] < 0) continue
             val e = Dictionary.ELISIONS[k]
             var min = 0f
             for (i in e.indices) {

@@ -17,7 +17,8 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
     val trie get() = dict.trie
     val vocab get() = dict.vocab
     val lm get() = dict.lm
-    val supportsElisions: Boolean = dict.elisionIds.any { it >= 0 }
+    /** Elided candidates ("jai" -> "j'ai") for languages that use elisions (French). */
+    val supportsElisions: Boolean = dict.elisionIds.count { it >= 0 } >= MIN_ELISIONS
 
     /** ln of the language prior (multilingual typing); 0 for a single language. */
     var logPrior = 0f
@@ -111,6 +112,10 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
         val id = dict.tokenId(word)
         if (id >= 0) historyUni.add(id.toLong(), weight)
         if (previous != null) addBigram(previous, word, weight)
+    }
+
+    private companion object {
+        const val MIN_ELISIONS = 8
     }
 
     private fun addBigram(prev: String, word: String, count: Float) {

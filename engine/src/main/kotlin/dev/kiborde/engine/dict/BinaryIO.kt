@@ -47,9 +47,19 @@ internal class BinaryOutput(private val out: OutputStream) {
         }
     }
 
+    /** Int array, stored on 3 bytes per value when all values fit in [0, 2^24). */
     fun section(tag: Int, a: IntArray) {
         int(tag); int(a.size)
-        for (v in a) int(v)
+        val packed = a.all { it in 0 until (1 shl 24) }
+        bytes(byteArrayOf(if (packed) 3 else 4))
+        if (!packed) {
+            for (v in a) int(v)
+            return
+        }
+        for (v in a) {
+            ensure(3)
+            buf.put(v.toByte()); buf.put((v ushr 8).toByte()); buf.put((v ushr 16).toByte())
+        }
     }
 
     fun section(tag: Int, a: ByteArray) {
@@ -153,6 +163,25 @@ internal class BinaryInput(private val input: InputStream, private val verifyCrc
     fun intSection(tag: Int, expectedSize: Int = -1): IntArray {
         val n = header(tag, expectedSize)
         val out = IntArray(n)
+        fill(1)
+        val width = buf.get().toInt()
+        if (width == 3) {
+            var off = 0
+            while (off < n) {
+                fill(3)
+                val k = minOf(buf.remaining() / 3, n - off)
+                var p = buf.position()
+                for (i in 0 until k) {
+                    out[off + i] = (chunk[p].toInt() and 0xFF) or ((chunk[p + 1].toInt() and 0xFF) shl 8) or
+                        ((chunk[p + 2].toInt() and 0xFF) shl 16)
+                    p += 3
+                }
+                buf.position(p)
+                off += k
+            }
+            return out
+        }
+        if (width != 4) throw IOException("bad int width $width")
         var off = 0
         while (off < n) {
             fill(4)

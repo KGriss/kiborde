@@ -44,6 +44,8 @@ class Benchmark(
         val kssTotal: Long,
         val latenciesMicros: LongArray,
         val examples: List<String>,
+        /** Uncorrected corrupted units by cause. */
+        val missCauses: Map<String, Int> = emptyMap(),
     ) {
         val accuracyBefore get() = pct(typedCorrect, units)
         val accuracyAfter get() = pct(correctAfter, units)
@@ -71,13 +73,18 @@ class Benchmark(
 
     fun run(label: String, sentences: List<String>, kssEvery: Int = 4, examplesMax: Int = 40): Result {
         val random = Random(seed)
-        val sim = TypingSimulator(geometry, random, sigma)
+        // Independent streams: the typed input must not depend on the engine's outputs.
+        val sim = TypingSimulator(geometry, Random(seed * 31 + 1), sigma)
+        val sampling = Random(seed * 17 + 3)
         var units = 0; var typedCorrect = 0; var correctAfter = 0; var perfect = 0; var falseCorr = 0
         var corrupted = 0; var corruptedTop3 = 0; var corruptedFixed = 0
         var predictions = 0; var predTop1 = 0; var predTop3 = 0
         var kssTyped = 0L; var kssTotal = 0L
         val latencies = ArrayList<Long>(sentences.size * 12)
         val examples = ArrayList<String>()
+        val causes = LinkedHashMap<String, Int>()
+        var falseExamples = 0
+        var missExamples = 0
         for ((si, sentence) in sentences.withIndex()) {
             for (segment in Tokenizer.segments(sentence)) {
                 val tokens = segment
@@ -126,14 +133,26 @@ class Benchmark(
                         perfect++
                         if (!ok) {
                             falseCorr++
-                            if (examples.size < examplesMax) examples += "FALSE  ${unit.context.joinToString(" ")} [${typed.text}] -> ${output}"
+                            if (falseExamples < examplesMax) falseExamples++
+                            if (falseExamples < examplesMax) examples += "FALSE  ${unit.context.joinToString(" ")} [${typed.text}] -> ${output}"
                         }
                     } else {
                         corrupted++
                         if (ok) corruptedFixed++
                         val top3 = r.suggestions.filter { it.kind != SuggestionKind.EMOJI }.take(3).map { CharFolding.lower(it.text) }
                         if (CharFolding.lower(target) in top3) corruptedTop3++
-                        if (!ok && examples.size < examplesMax && random.nextDouble() < 0.1) {
+                        if (!ok) {
+                            val inTop3 = CharFolding.lower(target) in top3
+                            val cause = when {
+                                r.autoCorrection != null -> "wrong autocorrection"
+                                !inTop3 -> "target not in top 3"
+                                r.typedWordIsValid -> "typed is a valid word (no AC)"
+                                else -> "unknown typed, in top 3, no AC"
+                            }
+                            causes.merge(cause, 1, Int::plus)
+                        }
+                        if (!ok && missExamples < examplesMax && sampling.nextDouble() < 0.25) {
+                            missExamples++
                             examples += "MISS   ${unit.context.joinToString(" ")} [${typed.text}] -> $output (want $target) ${r.suggestions.map { it.text }}"
                         }
                     }
@@ -141,7 +160,7 @@ class Benchmark(
             }
         }
         return Result(label, units, typedCorrect, correctAfter, perfect, falseCorr, corrupted, corruptedTop3, corruptedFixed,
-            predictions, predTop1, predTop3, kssTyped, kssTotal, latencies.toLongArray(), examples)
+            predictions, predTop1, predTop3, kssTyped, kssTotal, latencies.toLongArray(), examples, causes)
     }
 
     /**
@@ -229,7 +248,10 @@ fun main(args: Array<String>) {
             results += Benchmark(enOnly, qwerty, sigma).run("en text, en dict σ=$sigma", enSentences, kssEvery = 4)
         }
     }
-    for (r in results) log(r.summary())
+    for (r in results) {
+        log(r.summary())
+        if (opts["causes"] == "1") log("    misses: " + r.missCauses.entries.joinToString { "${it.key}=${"%.2f".format(Benchmark.pct(it.value, r.units))}%" })
+    }
     if (opts["examples"] != "0") results.firstOrNull()?.examples?.forEach { log("  $it") }
     opts["out"]?.let { File(it).writeText(report.toString()) }
     userDir.deleteRecursively()

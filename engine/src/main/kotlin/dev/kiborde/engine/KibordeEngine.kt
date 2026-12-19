@@ -109,7 +109,7 @@ class KibordeEngine private constructor(
         activeCandidates = candidates
         textCount = 0
         val ranked = candidates.topIndices(MAX_RANKED, order) { true }
-        val protected = AutocorrectPolicy.isProtected(typed, caps) || userData.history.isReverted(typed) ||
+        val protected = AutocorrectPolicy.isProtected(typed, caps, ::isKnownWord) || userData.history.isReverted(typed) ||
             shortcuts.isShortcut(typed) || corrector.literalIsUserWord
         val sentenceStart = request.previousTokens.lastOrNull().let { it == null || it == Tokenizer.SENTENCE_START }
         val capitalizedName = !sentenceStart && typed[0].isUpperCase() && caps != CapsMode.ALL
@@ -120,7 +120,7 @@ class KibordeEngine private constructor(
         val max = request.maxSuggestions.coerceAtLeast(1)
         val out = ArrayList<Suggestion>(max + MAX_EMOJI)
         val seen = HashSet<String>()
-        val literalScore = if (corrector.literalKnown) corrector.literalScore else params.unknownWordLogProb
+        val literalScore = if (corrector.literalKnown) corrector.literalScore else AutocorrectPolicy.unknownLogProb(params, typed.length)
         var autoCorrection: Suggestion? = null
         if (ac >= 0) {
             autoCorrection = Suggestion(applyCaps(textOf(ac), caps), SuggestionKind.CORRECTION, candidates.score[ac], fromHistory(ac))
@@ -310,7 +310,7 @@ class KibordeEngine private constructor(
             val slot = slots[k]
             slot.setContext(previous)
             val id = slot.dict.tokenId(word)
-            if (id < 0) params.unknownWordLogProb else slot.lm.logProb(slot.ctx, id)
+            if (id < 0) AutocorrectPolicy.unknownLogProb(params, word.length) else slot.lm.logProb(slot.ctx, id)
         }
         mixer.observe(ll)
     }

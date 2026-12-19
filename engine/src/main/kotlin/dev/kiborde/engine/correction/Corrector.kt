@@ -75,13 +75,13 @@ internal class Corrector(private var params: CorrectionParams) {
         val maxCost = minOf(params.maxCostCap, params.maxCostBase + params.maxCostPerChar * n)
         for (slot in slots) {
             hits.clear()
-            searcher.search(slot.trie, input, hits, maxCost, params.maxCompletionPrefixCost, slot.supportsElisions)
+            searcher.search(slot.trie, input, hits, maxCost, params.maxCompletionPrefixCost, if (slot.supportsElisions) slot.dict.elisionIds else null)
             scoreWordHits(slot)
             expandCompletions(slot, blockOffensive)
         }
         if (user.size > 0) {
             hits.clear()
-            searcher.search(user.trie, input, hits, maxCost, params.maxCompletionPrefixCost, false)
+            searcher.search(user.trie, input, hits, maxCost, params.maxCompletionPrefixCost, null)
             scoreUserHits(user)
         }
         analyseLiteral(slots, user, typed.text, caps)
