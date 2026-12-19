@@ -1,0 +1,165 @@
+package dev.kiborde.feature.net
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.kiborde.panel.PanelHost
+import dev.kiborde.theme.KeyboardTheme
+
+/*
+ * Small UI atoms shared by the online panels (translator, memes, browser).
+ * They are deliberately compact (no 48 dp minimum touch target padding) because panels live in
+ * a ~260 dp tall keyboard area, and they play the keyboard's key feedback on every tap.
+ */
+
+fun KeyboardTheme.keyColor() = Color(keyBackground)
+fun KeyboardTheme.specialColor() = Color(specialKeyBackground)
+fun KeyboardTheme.textColor() = Color(keyText)
+fun KeyboardTheme.hintColor() = Color(keyHintText)
+fun KeyboardTheme.accentColor() = Color(accent)
+fun KeyboardTheme.onAccentColor() = Color(onAccent)
+
+/** Rounded text/icon button. [primary] uses the accent color. */
+@Composable
+fun PanelButton(
+    host: PanelHost,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    icon: ImageVector? = null,
+    contentDescription: String? = label,
+    primary: Boolean = false,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val theme = host.theme.value
+    val bg = when {
+        primary -> theme.accentColor()
+        selected -> theme.accentColor().copy(alpha = 0.25f)
+        else -> theme.keyColor()
+    }
+    val fg = if (primary) theme.onAccentColor() else theme.textColor()
+    Row(
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.4f)
+            .clip(RoundedCornerShape(10.dp))
+            .background(bg)
+            .combinedClickable(
+                enabled = enabled,
+                onLongClick = onLongClick?.let { lc -> { host.keyFeedback(); lc() } },
+                onClick = { host.keyFeedback(); onClick() },
+            )
+            .defaultMinSize(minWidth = 36.dp, minHeight = 34.dp)
+            .padding(horizontal = if (label != null) 10.dp else 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) Icon(icon, contentDescription, tint = fg, modifier = Modifier.size(18.dp))
+        if (label != null) {
+            Text(label, color = fg, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Pill used for tabs and language selectors. */
+@Composable
+fun PanelChip(
+    host: PanelHost,
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    val theme = host.theme.value
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) theme.accentColor() else theme.keyColor())
+            .clickable { host.keyFeedback(); onClick() }
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = if (selected) theme.onAccentColor() else theme.textColor(),
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+        )
+    }
+}
+
+/**
+ * Read-only box that looks like a text field and mirrors an [dev.kiborde.panel.InternalEditor]:
+ * tapping it activates the editor (the IME then shows the letter keys below the panel).
+ */
+@Composable
+fun FakeTextField(
+    host: PanelHost,
+    text: String,
+    hint: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    maxLines: Int = 4,
+    tailChars: Int = 140,
+    leading: @Composable (RowScope.() -> Unit)? = null,
+    trailing: @Composable (RowScope.() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
+    val theme = host.theme.value
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(theme.keyColor())
+            .border(
+                BorderStroke(if (active) 2.dp else 1.dp, if (active) theme.accentColor() else Color(theme.keyBorder)),
+                RoundedCornerShape(10.dp),
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        leading?.invoke(this)
+        Box(Modifier.weight(1f)) {
+            if (text.isEmpty()) {
+                Text(hint, color = theme.hintColor(), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            } else {
+                // While typing, keep the end of long texts visible (that's where the caret is).
+                val shown = if (active && text.length > tailChars) "…" + text.takeLast(tailChars) else text
+                Text(
+                    if (active) "$shown▏" else shown,
+                    color = theme.textColor(),
+                    fontSize = 15.sp,
+                    maxLines = maxLines,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        trailing?.invoke(this)
+    }
+}
