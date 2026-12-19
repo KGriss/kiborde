@@ -1,0 +1,154 @@
+package dev.kiborde.engine.user
+
+import dev.kiborde.engine.text.CharFolding
+import java.io.File
+
+/**
+ * What the user typed, learned locally: unigram and bigram counts (with exponential decay and
+ * a size cap) and the words whose autocorrection the user reverted.
+ *
+ * Keys are lower-case; the most recent committed form of each word is kept for display.
+ * Persisted as a small TSV file (see [save]).
+ */
+internal class LearnedHistory {
+
+    private class Unigram(var form: String, var count: Float)
+
+    private val unigrams = HashMap<String, Unigram>()
+    /** Lower-case previous token -> (lower-case word -> count). */
+    private val bigrams = HashMap<String, HashMap<String, Float>>()
+    private var bigramEntries = 0
+    private val reverted = HashSet<String>()
+    private var commitsSinceDecay = 0
+
+    /** Total (decayed) unigram count. */
+    var total = 0f
+        private set
+
+    /** Incremented on every change, so that derived caches know when to rebuild. */
+    var version = 0
+        private set
+
+    val unigramCount: Int get() = unigrams.size
+
+    fun count(word: String): Float = unigrams[CharFolding.lower(word)]?.count ?: 0f
+
+    fun bigramCount(previous: String, word: String): Float =
+        bigrams[CharFolding.lower(previous)]?.get(CharFolding.lower(word)) ?: 0f
+
+    /** Words seen after [previous] (lower case) with their counts. */
+    fun successors(previous: String): Map<String, Float> = bigrams[CharFolding.lower(previous)].orEmpty()
+
+    /** Display form of a learned word (lower-case key), or null. */
+    fun formOf(lower: String): String? = unigrams[lower]?.form
+
+    fun isReverted(typed: String): Boolean = CharFolding.lower(typed) in reverted
+
+    /** Records a committed [word] after [previous] (a token, `<s>`, or null when no context). */
+    fun recordCommit(previous: String?, word: String, weight: Float = 1f) {
+        val lower = CharFolding.lower(word)
+        val u = unigrams.getOrPut(lower) { Unigram(word, 0f) }
+        u.form = word
+        u.count += weight
+        total += weight
+        if (previous != null) {
+            val row = bigrams.getOrPut(CharFolding.lower(previous)) { HashMap(4) }
+            if (row.put(lower, (row[lower] ?: 0f) + weight) == null) bigramEntries++
+        }
+        version++
+        if (++commitsSinceDecay >= DECAY_PERIOD) decay()
+    }
+
+    fun recordRevert(typed: String) {
+        reverted += CharFolding.lower(typed)
+        version++
+    }
+
+    /** Forgets [word] entirely (blacklisted by the user). */
+    fun forget(word: String) {
+        val lower = CharFolding.lower(word)
+        unigrams.remove(lower)?.let { total -= it.count }
+        bigrams.remove(lower)
+        bigrams.values.forEach { it.remove(lower) }
+        bigramEntries = bigrams.values.sumOf { it.size }
+        reverted -= lower
+        version++
+    }
+
+    /** Display forms of the words used at least [minCount] times. */
+    fun frequentForms(minCount: Float): List<Pair<String, Float>> =
+        unigrams.values.filter { it.count >= minCount }.map { it.form to it.count }
+
+    /** Calls [action] with every bigram (lower-case previous token and word). */
+    fun forEachBigram(action: (previous: String, word: String, count: Float) -> Unit) {
+        for ((prev, row) in bigrams) for ((w, c) in row) action(prev, w, c)
+    }
+
+    /** Calls [action] with every unigram (display form). */
+    fun forEachUnigram(action: (form: String, count: Float) -> Unit) {
+        for (u in unigrams.values) action(u.form, u.count)
+    }
+
+    private fun decay() {
+        commitsSinceDecay = 0
+        unigrams.values.forEach { it.count *= DECAY }
+        unigrams.values.removeAll { it.count < MIN_COUNT }
+        for (row in bigrams.values) {
+            row.replaceAll { _, c -> c * DECAY }
+            row.values.removeAll { it < MIN_COUNT }
+        }
+        bigrams.values.removeAll { it.isEmpty() }
+        total = unigrams.values.sumOf { it.count.toDouble() }.toFloat()
+        if (unigrams.size > MAX_UNIGRAMS) {
+            val keep = unigrams.entries.sortedByDescending { it.value.count }.take(MAX_UNIGRAMS).map { it.key }.toHashSet()
+            unigrams.keys.retainAll(keep)
+            total = unigrams.values.sumOf { it.count.toDouble() }.toFloat()
+        }
+        bigramEntries = bigrams.values.sumOf { it.size }
+        if (bigramEntries > MAX_BIGRAMS) {
+            val threshold = bigrams.values.flatMap { it.values }.sortedDescending()[MAX_BIGRAMS]
+            for (row in bigrams.values) row.values.removeAll { it <= threshold }
+            bigrams.values.removeAll { it.isEmpty() }
+            bigramEntries = bigrams.values.sumOf { it.size }
+        }
+    }
+
+    /** Writes the history atomically. */
+    fun save(file: File) = AtomicFiles.write(file) { w ->
+        w.write("$HEADER\n")
+        for (u in unigrams.values) w.write("u\t${u.form}\t${u.count}\n")
+        for ((prev, row) in bigrams) for ((word, c) in row) w.write("b\t$prev\t$word\t$c\n")
+        for (r in reverted) w.write("r\t$r\n")
+    }
+
+    /** Replaces the content with [file]'s (ignored if missing or unreadable). */
+    fun load(file: File) {
+        unigrams.clear(); bigrams.clear(); reverted.clear(); total = 0f; bigramEntries = 0
+        val lines = AtomicFiles.readLines(file)
+        if (lines.isNotEmpty()) {
+            for (line in lines) {
+                val f = line.split('\t')
+                when {
+                    f[0] == "u" && f.size == 3 -> f[2].toFloatOrNull()?.let { c ->
+                        unigrams[CharFolding.lower(f[1])] = Unigram(f[1], c); total += c
+                    }
+                    f[0] == "b" && f.size == 4 -> f[3].toFloatOrNull()?.let { c ->
+                        bigrams.getOrPut(CharFolding.lower(f[1])) { HashMap(4) }[CharFolding.lower(f[2])] = c
+                        bigramEntries++
+                    }
+                    f[0] == "r" && f.size == 2 -> reverted += f[1]
+                }
+            }
+        }
+        version++
+    }
+
+    companion object {
+        private const val HEADER = "#kiborde-history\t1"
+        private const val DECAY_PERIOD = 500
+        private const val DECAY = 0.97f
+        private const val MIN_COUNT = 0.1f
+        private const val MAX_UNIGRAMS = 15_000
+        private const val MAX_BIGRAMS = 40_000
+    }
+}

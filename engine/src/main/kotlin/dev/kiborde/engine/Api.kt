@@ -49,6 +49,12 @@ interface SuggestionEngine {
 
     /** Persists learned data. Called when the keyboard is hidden and periodically. */
     fun flush()
+
+    /**
+     * Reloads the user-editable files (personal dictionary, blacklist, shortcuts) after the
+     * settings screen changed them.
+     */
+    fun reloadUserFiles() = Unit
 }
 
 /** One key of the current layout, used by the spatial model. */
