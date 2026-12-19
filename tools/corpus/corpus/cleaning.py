@@ -119,3 +119,12 @@ def is_test_candidate(text: str, min_words: int = 4, max_words: int = 25) -> boo
     if not text[0].isalpha() and text[0] not in "«\"'¿¡-–—":
         return False
     return True
+
+
+# Tatoeba is full of a few recurring characters, which would dominate the proper-noun statistics and the
+# sentence-start bigrams; sentences mentioning them are not counted.
+_TATOEBA_NAMES = re.compile(r"\b(Tom|Mary|Marie|Sami|Layla|Yanni|Rima|Skura|Fadil|Tomás)\b")
+
+
+def has_tatoeba_recurring_name(text: str) -> bool:
+    return _TATOEBA_NAMES.search(text) is not None

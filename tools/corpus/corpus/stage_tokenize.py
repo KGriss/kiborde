@@ -30,6 +30,7 @@ def work_dir(lang: C.Language, src: C.Source) -> Path:
 def _process_chunk(args):
     idx, lines, out_dir, fmt = args
     clean = cleaning.clean_subtitle_line if fmt == "opensubtitles" else cleaning.clean_written_line
+    tatoeba = fmt == "tatoeba"
     all_c: Counter = Counter()
     init_c: Counter = Counter()
     n_clean = n_held = n_tok = 0
@@ -38,6 +39,8 @@ def _process_chunk(args):
     for line in lines:
         s = clean(line)
         if s is None:
+            continue
+        if tatoeba and cleaning.has_tatoeba_recurring_name(s):
             continue
         if cleaning.is_heldout(s):
             n_held += 1

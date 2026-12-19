@@ -45,5 +45,12 @@ class CleaningTest(unittest.TestCase):
         self.assertFalse(cl.looks_english("Tu sais ce que c'est"))
 
 
+
+class TatoebaNamesTest(unittest.TestCase):
+    def test_recurring_names(self):
+        self.assertTrue(cl.has_tatoeba_recurring_name("Tom a dit oui."))
+        self.assertFalse(cl.has_tatoeba_recurring_name("Tomate et salade."))
+
+
 if __name__ == "__main__":
     unittest.main()

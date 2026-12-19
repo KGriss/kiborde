@@ -271,7 +271,7 @@ def build_vocab(lang: C.Language, rules: Rules, sources, curated: dict) -> Vocab
             top_upper = len(top_cap) > 1 and top_cap == top_cap.upper()
             if both and not top_upper:
                 mode = "both"
-            elif r >= 0.5 and cap_non >= 5 and not (top_upper and lc_non >= 0.1 * cap_non):
+            elif r >= 0.5 and cap_non >= 5 and not (top_upper and lc_non >= 0.5 * cap_non):
                 mode = "cap"
             else:
                 mode = "lower"
@@ -312,7 +312,12 @@ def build_vocab(lang: C.Language, rules: Rules, sources, curated: dict) -> Vocab
             if miss or k in rules.apostrophe_free:
                 reject("missing-apostrophe", k)
                 continue
-        if "-" in k and not is_name and not all(rules.part_validated(p) or p in slang for p in k.split("-")):
+        parts = k.split("-")
+        if lang.code == "en":  # co-founder, self-defense, sci-fi: only the last part has to be a known word
+            hyphen_ok = rules.part_validated(parts[-1]) or parts[-1] in slang
+        else:
+            hyphen_ok = all(rules.part_validated(p) or p in slang for p in parts)
+        if "-" in k and not is_name and not hyphen_ok:
             reject("hyphen-part-unknown", k)
             continue
         if en_all:
