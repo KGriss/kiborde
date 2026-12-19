@@ -1,6 +1,7 @@
 package dev.kiborde.engine.benchmark
 
 import dev.kiborde.engine.CapsMode
+import dev.kiborde.engine.CommitEvent
 import dev.kiborde.engine.EngineConfig
 import dev.kiborde.engine.KeyboardGeometry
 import dev.kiborde.engine.KibordeEngine
@@ -96,8 +97,11 @@ class Benchmark(
                     val p = pred.suggestions.filter { it.kind == SuggestionKind.PREDICTION }.map { CharFolding.lower(it.text) }
                     predictions++
                     val lowerTok = CharFolding.lower(tokens[i])
-                    if (p.firstOrNull() == lowerTok) predTop1++
-                    if (lowerTok in p.take(3)) predTop3++
+                    // A predicted elision may come merged with its successor ("l'heure").
+                    val merged = if (lowerTok.endsWith('\'') && i + 1 < tokens.size) lowerTok + CharFolding.lower(tokens[i + 1]) else null
+                    val hit = { s: String -> s == lowerTok || s == merged }
+                    if (p.firstOrNull()?.let(hit) == true) predTop1++
+                    if (p.take(3).any(hit)) predTop3++
                     if (si % kssEvery == 0) {
                         val (typedKeys, total) = keystrokes(sim, tokens, i, context)
                         kssTyped += typedKeys; kssTotal += total
@@ -110,7 +114,9 @@ class Benchmark(
                         unit = Unit(tok + tokens[i + 1], context, i == 1 && tokens[0] == Tokenizer.SENTENCE_START, tok.length)
                         i += 2
                     } else if (isElision) {
-                        i += 1 // typed with its apostrophe: committed as-is by the IME
+                        // Typed with its apostrophe: committed as-is by the IME.
+                        engine.onWordCommitted(CommitEvent(context, tok, tok, wasAutoCorrected = false, wasPickedFromSuggestions = false, learningAllowed = false))
+                        i += 1
                         continue
                     } else {
                         unit = Unit(tok, context, i == 1 && tokens[0] == Tokenizer.SENTENCE_START)
@@ -124,6 +130,8 @@ class Benchmark(
                     val r = engine.suggest(SuggestionRequest(unit.context, typed, caps, 3, learningAllowed = false))
                     latencies += (System.nanoTime() - t0) / 1000
                     val output = r.autoCorrection?.text ?: typed.text
+                    // As the IME does: the language mixer learns from committed words.
+                    engine.onWordCommitted(CommitEvent(unit.context, output, typed.text, r.autoCorrection != null, false, learningAllowed = false))
                     val ok = CharFolding.lower(output) == CharFolding.lower(target)
                     val typedOk = CharFolding.lower(typed.text) == CharFolding.lower(target)
                     units++
@@ -240,12 +248,14 @@ fun main(args: Array<String>) {
         val enFile = File(data, "en/test_sentences.txt")
         if (enFile.exists()) {
             val enSentences = enFile.readLines().filter { it.isNotBlank() }.take(opts["enlimit"]?.toInt() ?: 500)
-            val qwerty = StandardLayouts.qwertyPhone()
-            engine.setKeyboardGeometry(qwerty)
-            results += Benchmark(engine, qwerty, sigma).run("en text, fr+en dicts σ=$sigma", enSentences, kssEvery = 1_000_000)
+            // A bilingual French user types English on the same AZERTY layout.
+            results += Benchmark(engine, geometryFr, sigma).run("en text, fr+en dicts σ=$sigma", enSentences, kssEvery = 1_000_000)
+            // Code switching: French and English sentences alternate.
+            val mixed = enSentences.indices.flatMap { listOf(frSentences[it % frSentences.size], enSentences[it]) }
+            results += Benchmark(engine, geometryFr, sigma).run("alternating fr/en sentences", mixed, kssEvery = 1_000_000)
             val enOnly = KibordeEngine.create(listOf(en), userDir, null, EngineConfig(learningEnabled = false, languages = listOf(LanguageConfig("en"))), params)
-            enOnly.setKeyboardGeometry(qwerty)
-            results += Benchmark(enOnly, qwerty, sigma).run("en text, en dict σ=$sigma", enSentences, kssEvery = 4)
+            enOnly.setKeyboardGeometry(geometryFr)
+            results += Benchmark(enOnly, geometryFr, sigma).run("en text, en dict σ=$sigma", enSentences, kssEvery = 1_000_000)
         }
     }
     for (r in results) {

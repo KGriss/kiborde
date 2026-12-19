@@ -45,7 +45,16 @@ internal class TypedInput(private val params: ErrorModelParams) {
             chars[i] = c
             folded[i] = CharFolding.fold(c)
             spatialModel.fillCosts(c, word.touches[i], subCost, i * keys)
-            insertCost[i] = if (i > 0 && folded[i] == folded[i - 1]) params.repeatInsertion else params.insertion
+        }
+        // An extra char is likely a double hit (repeat) or a slip onto a key touching its
+        // neighbours; an extra char far from both is less likely.
+        for (i in 0 until length) {
+            insertCost[i] = when {
+                i > 0 && folded[i] == folded[i - 1] -> params.repeatInsertion
+                (i > 0 && spatialModel.areAdjacent(folded[i], folded[i - 1])) ||
+                    (i + 1 < length && spatialModel.areAdjacent(folded[i], folded[i + 1])) -> params.insertion
+                else -> params.farInsertion
+            }
         }
         return true
     }

@@ -59,6 +59,8 @@ internal class AutocorrectPolicy(private var params: CorrectionParams) {
         if (trustLiteral) {
             val gap = score - c.literalScore
             if (CharFolding.skeleton(bestText) == CharFolding.skeleton(typed)) {
+                // Accents the user typed are deliberate ("il est vénère" stays).
+                if (typed.any(CharFolding::isAccented)) return -1
                 return if (gap >= params.knownVariantMargin[s]) best else -1
             }
             val realWordError = cand.cost[best] <= params.knownOtherMaxCost && gap >= params.knownOtherMargin[s]

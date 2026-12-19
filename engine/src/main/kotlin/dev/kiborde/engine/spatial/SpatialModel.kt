@@ -26,6 +26,9 @@ internal class SpatialModel(geometry: KeyboardGeometry, private val params: Erro
     /** Substitution cost between key centres (used when no touch point is known). */
     private val centreCost: FloatArray
 
+    /** Key pairs whose centres are at most [ADJACENT] key sizes apart. */
+    private val adjacent: BooleanArray
+
     init {
         val sx = params.sigmaX * geometry.mostCommonKeyWidth
         val sy = params.sigmaY * geometry.mostCommonKeyHeight
@@ -51,6 +54,18 @@ internal class SpatialModel(geometry: KeyboardGeometry, private val params: Erro
                 (params.noTouchNeighbourSubstitution * d).coerceAtMost(params.maxSubstitution)
             }
         }
+        adjacent = BooleanArray(keyCount * keyCount) { idx ->
+            val dx = (cx[idx / keyCount] - cx[idx % keyCount]) / kw
+            val dy = (cy[idx / keyCount] - cy[idx % keyCount]) / kh
+            dx * dx + dy * dy <= ADJACENT * ADJACENT
+        }
+    }
+
+    /** True if the keys of [a] and [b] touch (or are the same key); false when either is missing. */
+    fun areAdjacent(a: Char, b: Char): Boolean {
+        val ka = keyIndex(a)
+        val kb = keyIndex(b)
+        return ka >= 0 && kb >= 0 && adjacent[ka * keyCount + kb]
     }
 
     val keys: Int get() = keyCount
@@ -95,5 +110,6 @@ internal class SpatialModel(geometry: KeyboardGeometry, private val params: Erro
 
     private companion object {
         const val TABLE = 0x250
+        const val ADJACENT = 1.5f
     }
 }

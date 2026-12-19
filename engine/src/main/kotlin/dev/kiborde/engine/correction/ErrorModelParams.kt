@@ -31,8 +31,10 @@ data class ErrorModelParams(
     val omission: Float = 4.2f,
     /** The omitted letter doubles the previous one ("apeler" for "appeler"). */
     val doubleOmission: Float = 2.4f,
-    /** An extra letter was typed. */
+    /** An extra letter was typed, on a key touching a neighbouring typed key. */
     val insertion: Float = 4.2f,
+    /** An extra letter was typed, far from both neighbouring typed keys. */
+    val farInsertion: Float = 6.0f,
     /** The extra letter repeats the previous typed letter ("bonjjour"). */
     val repeatInsertion: Float = 2.4f,
     /** Two adjacent letters swapped. */

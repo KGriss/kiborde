@@ -8,12 +8,23 @@ import kotlin.math.ln
  * recent words best (exponentially decaying evidence), so a user switching to English gets
  * English corrections within a word or two, and back.
  */
-internal class LanguageMixer {
+internal class LanguageMixer(
+    /** Weight of the accumulated evidence in the priors. */
+    private var beta: Float = 0.35f,
+    /** Per-word decay of the evidence (memory of about 1 / (1 - decay) words). */
+    private var decay: Float = 0.6f,
+) {
     private var baseLog = FloatArray(0)
     private var evidence = FloatArray(0)
     private val priors = FloatArray(MAX_LANGUAGES)
 
     val size: Int get() = baseLog.size
+
+    fun setRates(beta: Float, decay: Float) {
+        this.beta = beta
+        this.decay = decay
+        recompute()
+    }
 
     /** Resets with the configured [weights] (any positive scale). */
     fun configure(weights: FloatArray) {
@@ -32,7 +43,7 @@ internal class LanguageMixer {
         val max = logLikelihoods.max()
         for (k in evidence.indices) {
             val delta = (logLikelihoods[k] - max).coerceAtLeast(-MAX_WORD_EVIDENCE)
-            evidence[k] = DECAY * evidence[k] + delta
+            evidence[k] = decay * evidence[k] + delta
         }
         recompute()
     }
@@ -43,7 +54,7 @@ internal class LanguageMixer {
     private fun recompute() {
         if (size < 2) return
         var norm = 0.0
-        val raw = FloatArray(size) { baseLog[it] + BETA * evidence[it] }
+        val raw = FloatArray(size) { baseLog[it] + beta * evidence[it] }
         val max = raw.max()
         for (k in 0 until size) norm += kotlin.math.exp((raw[k] - max).toDouble())
         val logNorm = max + ln(norm).toFloat()
@@ -52,8 +63,6 @@ internal class LanguageMixer {
 
     private companion object {
         const val MAX_LANGUAGES = 8
-        const val DECAY = 0.6f
-        const val BETA = 0.35f
         const val MAX_WORD_EVIDENCE = 8f
     }
 }

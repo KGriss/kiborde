@@ -51,7 +51,7 @@ class KibordeEngine private constructor(
     private val corrector = Corrector(params)
     private val predictor = Predictor(params)
     private val policy = AutocorrectPolicy(params)
-    private val mixer = LanguageMixer()
+    private val mixer = LanguageMixer(params.languageEvidenceWeight, params.languageEvidenceDecay)
     private var slots: List<LanguageSlot> = emptyList()
     private var slotBySource: Array<LanguageSlot?> = emptyArray()
     private var userLexicon = UserLexicon.EMPTY
@@ -79,6 +79,7 @@ class KibordeEngine private constructor(
         corrector.updateParams(params)
         predictor.updateParams(params)
         policy.updateParams(params)
+        mixer.setRates(params.languageEvidenceWeight, params.languageEvidenceDecay)
         spatial = SpatialModel(if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, params.errors)
         rebuildUserLexicon()
     }
@@ -189,17 +190,48 @@ class KibordeEngine private constructor(
             textCount = 0
             val ranked = candidates.topIndices(MAX_RANKED, order) { true }
             val seen = HashSet<String>()
+            var elisions = 0
             for (k in 0 until ranked) {
                 if (out.size >= request.maxSuggestions) break
                 val i = order[k]
                 val text = applyCaps(textOf(i), request.capsMode)
+                if (text.endsWith('\'')) elisions++
                 if (seen.add(CharFolding.lower(text))) out += Suggestion(text, SuggestionKind.PREDICTION, candidates.score[i], fromHistory(i))
             }
+            if (elisions > 0) completeElisions(request.previousTokens, out)
         }
         if (config.emojiSuggestions && last != null && last != Tokenizer.SENTENCE_START) {
             for (e in emoji.suggest(last, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
         }
         return if (out.isEmpty()) SuggestionResult.EMPTY else SuggestionResult(out, null, false)
+    }
+
+    /**
+     * Replaces a predicted lone elision ("l'") by the elision plus its most likely successor
+     * ("l'heure") when that successor is likely enough: one tap instead of two.
+     */
+    private fun completeElisions(previous: List<String>, out: MutableList<Suggestion>) {
+        val context = ArrayList<String>(3)
+        for (j in out.indices) {
+            val s = out[j]
+            if (!s.text.endsWith('\'')) continue
+            context.clear()
+            previous.lastOrNull()?.let { context += it }
+            context += CharFolding.lower(s.text)
+            for (slot in slots) slot.setContext(context)
+            predictor.run(slots, userLexicon, userData.history, context.last(), config.blockOffensiveWords)
+            activeCandidates = predictor.candidates
+            textCount = 0
+            val n = predictor.candidates.topIndices(4, order) { true }
+            for (k in 0 until n) {
+                if (predictor.candidates.score[order[k]] < params.elisionMergeMinLogProb) break
+                val next = textOf(order[k])
+                if (next.endsWith('\'') || !CharFolding.canFollowElision(next[0])) continue
+                val merged = s.text + next
+                if (out.none { it.text.equals(merged, ignoreCase = true) }) out[j] = s.copy(text = merged)
+                break
+            }
+        }
     }
 
     override fun onWordCommitted(event: CommitEvent) {
