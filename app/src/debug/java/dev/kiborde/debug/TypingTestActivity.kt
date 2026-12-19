@@ -11,6 +11,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 
 /**
  * Debug-only activity with one text field per interesting input type (text, email, URL, number,
@@ -57,6 +59,17 @@ class TypingTestActivity : Activity() {
         field("phone", "Téléphone", InputType.TYPE_CLASS_PHONE)
         field("nosuggest", "Sans suggestions", text or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
         field("raw", "TYPE_NULL (terminal)", InputType.TYPE_NULL)
-        setContentView(ScrollView(this).apply { fitsSystemWindows = true; addView(column) })
+        // Spacer so that every field can be scrolled above the keyboard whatever the inset handling.
+        column.addView(android.view.View(this), LinearLayout.LayoutParams(1, (resources.displayMetrics.heightPixels * 0.45f).toInt()))
+        val scroll = ScrollView(this).apply { addView(column) }
+        // Edge-to-edge is enforced on API 35+: pad for system bars and the IME ourselves so the
+        // focused field scrolls above the keyboard.
+        ViewCompat.setOnApplyWindowInsetsListener(scroll) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            insets
+        }
+        scroll.clipToPadding = false
+        setContentView(scroll)
     }
 }
