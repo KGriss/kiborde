@@ -60,8 +60,11 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
     private var row0 = FloatArray(n); private var row1 = FloatArray(n)
     private val kx = FloatArray(GestureKeyboard.MAX_KEYS)
     private val ky = FloatArray(GestureKeyboard.MAX_KEYS)
+    /** Keys near the trace's first / last point: the candidates' possible first / last keys. */
     private var startKeys = IntArray(16)
     private var endKeys = IntArray(16)
+    private var startCount = 0
+    private var endCount = 0
 
     // ---- Survivors of the gesture stage ----
     private var cap = 1024
@@ -210,9 +213,6 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
         if (c == 0) out[c++] = kb.nearestKey(x, y)
         if (start) startCount = c else endCount = c
     }
-
-    private var startCount = 0
-    private var endCount = 0
 
     /** Scores the entries of [index] compatible with the trace; returns the updated best gesture score. */
     private fun scan(kb: GestureKeyboard, index: GestureIndex, source: Int, traceLength: Float, bestIn: Float): Float {

@@ -194,11 +194,19 @@ internal fun runGestureBenchmark(opts: Map<String, String>, log: (String) -> kot
     val nSentences = opts["sentences"]?.toInt() ?: 400
     val sentenceUnits = GestureBenchmark.sentenceUnits(sentences.take(nSentences))
     for (sigma in sigmas) {
-        val bench = GestureBenchmark(dict, params = params, sigma = sigma)
-        if (opts["explain"] == "1") bench.explainer = GestureExplainer(dict, StandardLayouts.azertyPhone(), params)
+        val geometry = if (opts["layout"] == "qwerty") StandardLayouts.qwertyPhone() else StandardLayouts.azertyPhone()
+        val bench = GestureBenchmark(dict, geometry, params, sigma)
+        if (opts["explain"] == "1") bench.explainer = GestureExplainer(dict, geometry, params)
         val t0 = System.nanoTime()
-        bench.decoder.prepare(StandardLayouts.azertyPhone(), listOf(LanguageSlot(dict, 0)), UserLexicon.EMPTY)
+        bench.decoder.prepare(geometry, listOf(LanguageSlot(dict, 0)), UserLexicon.EMPTY)
         out("index build: %.0f ms".format((System.nanoTime() - t0) / 1e6))
+        if (sigma == sigmas.first()) {
+            val v = GestureVocabulary.of(dict, params.dictionaryWords, params.successorsPerElision)
+            val idx = GestureIndex.build(GestureKeyboard(geometry, params.yScale), v)
+            val chars = (0 until v.size).sumOf { v.form(it).length }
+            out("vocabulary: %d entries, %.1f MB; index: %d entries, %.1f MB".format(
+                v.size, (v.size * 9L + chars * 2L) / 1e6, idx.size, (idx.size * 9L + idx.seq.size + idx.bucketStart.size * 4L) / 1e6))
+        }
         // Warm-up (JIT), not measured: different sentences.
         bench.run("warmup", GestureBenchmark.sentenceUnits(sentences.takeLast(150), seed = 3), seed = 1)
         val results = listOf(

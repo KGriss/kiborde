@@ -1,6 +1,9 @@
 package dev.kiborde.engine.gesture
 
+import dev.kiborde.engine.correction.LanguageSlot
+import dev.kiborde.engine.spatial.StandardLayouts
 import dev.kiborde.engine.testutil.MiniCorpus
+import dev.kiborde.engine.user.UserLexicon
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
@@ -21,6 +24,8 @@ class GestureBenchmarkTest {
         if (!unigrams.exists() || !sentencesFile.exists()) return
         val full = System.getenv("KIBORDE_GESTURE_BENCH") == "full"
         val bench = GestureBenchmark(dict)
+        // Index building (done in the background by KibordeEngine) is not part of the latency.
+        bench.decoder.prepare(StandardLayouts.azertyPhone(), listOf(LanguageSlot(dict, 0)), UserLexicon.EMPTY)
         val sentences = sentencesFile.readLines().filter { it.isNotBlank() }
         val words = bench.run("words", GestureBenchmark.frequentWords(unigrams, if (full) 3000 else 600))
         val withContext = bench.run("sentences", GestureBenchmark.sentenceUnits(sentences.take(if (full) 1000 else 120)))
