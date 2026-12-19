@@ -105,7 +105,8 @@ internal class NgramModel(
     ) {
         if (ctx.hasTrigram) {
             var i = lowerBound(triWord, ctx.triLo, ctx.triHi, from)
-            val end = minOf(lowerBound(triWord, i, ctx.triHi, to), i + maxPerRow)
+            val hi = lowerBound(triWord, i, ctx.triHi, to)
+            val end = if (hi - i > maxPerRow) i + maxPerRow else hi
             while (i < end) {
                 sink(triWord[i], triBook.decode(triProb[i]))
                 i++
@@ -113,7 +114,8 @@ internal class NgramModel(
         }
         if (ctx.hasBigram) {
             var i = lowerBound(biWord, ctx.biLo, ctx.biHi, from)
-            val end = minOf(lowerBound(biWord, i, ctx.biHi, to), i + maxPerRow)
+            val hi = lowerBound(biWord, i, ctx.biHi, to)
+            val end = if (hi - i > maxPerRow) i + maxPerRow else hi
             while (i < end) {
                 val w = biWord[i]
                 sink(w, logProb(ctx, w))

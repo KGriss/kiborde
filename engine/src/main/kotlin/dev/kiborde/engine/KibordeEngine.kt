@@ -98,6 +98,8 @@ class KibordeEngine private constructor(
         }
         val typed = request.composing.text
         if (typed.isEmpty()) return predict(request)
+        val elision = leadingElisionLength(typed)
+        if (elision > 0) return suggestAfterElision(request, elision)
         val caps = effectiveCaps(typed, request.capsMode)
         val literalOnly = typed.any { !it.isLetter() && it != '\'' && it != '-' && it != '’' }
         if (literalOnly || !corrector.run(slots, userLexicon, request.composing, caps, spatial, config.blockOffensiveWords, config.splitMissingSpace)) {
@@ -109,8 +111,10 @@ class KibordeEngine private constructor(
         val ranked = candidates.topIndices(MAX_RANKED, order) { true }
         val protected = AutocorrectPolicy.isProtected(typed, caps) || userData.history.isReverted(typed) ||
             shortcuts.isShortcut(typed) || corrector.literalIsUserWord
+        val sentenceStart = request.previousTokens.lastOrNull().let { it == null || it == Tokenizer.SENTENCE_START }
+        val capitalizedName = !sentenceStart && typed[0].isUpperCase() && caps != CapsMode.ALL
         val ac = if (config.autocorrectEnabled && !protected) {
-            policy.choose(corrector, order, ranked, ::textOf, config.autocorrectStrength)
+            policy.choose(corrector, order, ranked, ::textOf, config.autocorrectStrength, capitalizedName)
         } else -1
 
         val max = request.maxSuggestions.coerceAtLeast(1)
@@ -147,6 +151,32 @@ class KibordeEngine private constructor(
             for (e in emoji.suggest(autoCorrection?.text ?: typed, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
         }
         return SuggestionResult(out, autoCorrection, corrector.literalKnown || corrector.literalKnownAnyCase)
+    }
+
+    /**
+     * A composing word that starts with an elision typed with its apostrophe ("j'ai" resumed
+     * from the text, or an IME that does not split): correct the rest with the elision as
+     * context, and prefix the results with it.
+     */
+    private fun suggestAfterElision(request: SuggestionRequest, length: Int): SuggestionResult {
+        val typed = request.composing.text
+        val prefix = Tokenizer.normalizeApostrophes(typed.substring(0, length))
+        val rest = TypedWord(typed.substring(length), request.composing.touches.subList(length, typed.length))
+        val restCaps = if (request.capsMode == CapsMode.ALL) CapsMode.ALL else CapsMode.NONE
+        val sub = suggest(request.copy(previousTokens = (request.previousTokens + prefix).takeLast(3), composing = rest, capsMode = restCaps))
+        fun map(s: Suggestion) = when (s.kind) {
+            SuggestionKind.EMOJI -> s
+            SuggestionKind.TYPED -> s.copy(text = typed)
+            else -> s.copy(text = prefix + s.text)
+        }
+        return SuggestionResult(sub.suggestions.map(::map), sub.autoCorrection?.let(::map), sub.typedWordIsValid)
+    }
+
+    /** Length of a leading elision with its apostrophe ("qu'" in "qu'il"), 0 if none. */
+    private fun leadingElisionLength(typed: String): Int {
+        val apostrophe = typed.indexOfFirst { it == '\'' || it == '’' }
+        if (apostrophe <= 0 || apostrophe == typed.length - 1) return 0
+        return if (Tokenizer.isElisionPrefix(typed.substring(0, apostrophe))) apostrophe + 1 else 0
     }
 
     private fun predict(request: SuggestionRequest): SuggestionResult {

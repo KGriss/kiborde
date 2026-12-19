@@ -39,6 +39,8 @@ data class CorrectionParams(
     val unknownMargin: FloatArray = floatArrayOf(3.0f, 1.0f, -0.5f),
     /** Extra margin for very short unknown words (1-2 chars). */
     val shortWordExtraMargin: Float = 3.0f,
+    /** Extra margin for an unknown word capitalised in the middle of a sentence (likely a name). */
+    val capitalizedExtraMargin: Float = 4.0f,
     /** Known typed word: an accent / apostrophe / case variant must beat it by this margin. */
     val knownVariantMargin: FloatArray = floatArrayOf(5.0f, 3.0f, 2.0f),
     /** Known typed word, non-variant correction (AGGRESSIVE only). */

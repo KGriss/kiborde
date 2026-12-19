@@ -22,6 +22,7 @@ internal class AutocorrectPolicy(private var params: CorrectionParams) {
     /**
      * Index in [c]'s candidates of the autocorrection, or -1. [textOf] returns the canonical
      * text of a candidate; [order] lists candidate indices by decreasing score.
+     * [capitalizedMidSentence]: the user typed a capital outside a sentence start.
      */
     fun choose(
         c: Corrector,
@@ -29,6 +30,7 @@ internal class AutocorrectPolicy(private var params: CorrectionParams) {
         orderSize: Int,
         textOf: (Int) -> String,
         strength: AutocorrectStrength,
+        capitalizedMidSentence: Boolean,
     ): Int {
         val cand = c.candidates
         val typed = c.typedLower
@@ -62,6 +64,8 @@ internal class AutocorrectPolicy(private var params: CorrectionParams) {
         val reference = maxOf(params.unknownWordLogProb, c.literalScore)
         var margin = params.unknownMargin[s]
         if (c.typedLength <= 2) margin += params.shortWordExtraMargin
+        // A capital typed in the middle of a sentence usually starts a name the dictionary lacks.
+        if (capitalizedMidSentence) margin += params.capitalizedExtraMargin
         return if (score - reference >= margin) best else -1
     }
 
