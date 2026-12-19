@@ -78,8 +78,95 @@ data class KeyboardTheme(
             popupBackground = 0xFF1A1A1A.toInt(),
         )
 
+        /** Deep blue-green dark theme. */
+        val OCEAN = DARK.copy(
+            id = "ocean",
+            background = 0xFF0B2A3A.toInt(),
+            keyBackground = 0xFF15465E.toInt(),
+            keyBackgroundPressed = 0xFF1F6685.toInt(),
+            specialKeyBackground = 0xFF0F3549.toInt(),
+            keyText = 0xFFE3F4FB.toInt(),
+            keyHintText = 0xFF8FB8CC.toInt(),
+            accent = 0xFF4DD0E1.toInt(),
+            onAccent = 0xFF00262E.toInt(),
+            stripBackground = 0xFF0B2A3A.toInt(),
+            stripText = 0xFFE3F4FB.toInt(),
+            popupBackground = 0xFF15465E.toInt(),
+            popupText = 0xFFE3F4FB.toInt(),
+        )
+
+        /** Soft green light theme. */
+        val FOREST = LIGHT.copy(
+            id = "forest",
+            background = 0xFFDCE8D8.toInt(),
+            keyBackground = 0xFFF6FBF3.toInt(),
+            keyBackgroundPressed = 0xFFBBD0B4.toInt(),
+            specialKeyBackground = 0xFFB9CFB2.toInt(),
+            keyText = 0xFF1B2E1A.toInt(),
+            keyHintText = 0xFF5E7A5B.toInt(),
+            accent = 0xFF2E7D32.toInt(),
+            onAccent = 0xFFFFFFFF.toInt(),
+            stripBackground = 0xFFDCE8D8.toInt(),
+            stripText = 0xFF1B2E1A.toInt(),
+            popupBackground = 0xFFF6FBF3.toInt(),
+            popupText = 0xFF1B2E1A.toInt(),
+        )
+
+        /** Purple dark theme. */
+        val LAVENDER = DARK.copy(
+            id = "lavender",
+            background = 0xFF2A2140.toInt(),
+            keyBackground = 0xFF433562.toInt(),
+            keyBackgroundPressed = 0xFF5D4B87.toInt(),
+            specialKeyBackground = 0xFF352A52.toInt(),
+            keyText = 0xFFF0EAFB.toInt(),
+            keyHintText = 0xFFB4A6D6.toInt(),
+            accent = 0xFFCE93D8.toInt(),
+            onAccent = 0xFF2B0F33.toInt(),
+            stripBackground = 0xFF2A2140.toInt(),
+            stripText = 0xFFF0EAFB.toInt(),
+            popupBackground = 0xFF433562.toInt(),
+            popupText = 0xFFF0EAFB.toInt(),
+        )
+
+        /** Warm beige light theme. */
+        val SAND = LIGHT.copy(
+            id = "sand",
+            background = 0xFFEADFCB.toInt(),
+            keyBackground = 0xFFFBF6EC.toInt(),
+            keyBackgroundPressed = 0xFFD3C3A4.toInt(),
+            specialKeyBackground = 0xFFD8CBB0.toInt(),
+            keyText = 0xFF3A2E1C.toInt(),
+            keyHintText = 0xFF8A7757.toInt(),
+            accent = 0xFFB86A1E.toInt(),
+            onAccent = 0xFFFFFFFF.toInt(),
+            stripBackground = 0xFFEADFCB.toInt(),
+            stripText = 0xFF3A2E1C.toInt(),
+            popupBackground = 0xFFFBF6EC.toInt(),
+            popupText = 0xFF3A2E1C.toInt(),
+        )
+
+        /** Black / white / yellow, strong borders: maximum legibility. */
+        val HIGH_CONTRAST = DARK.copy(
+            id = "contrast",
+            background = 0xFF000000.toInt(),
+            keyBackground = 0xFF000000.toInt(),
+            keyBackgroundPressed = 0xFF4A4A4A.toInt(),
+            specialKeyBackground = 0xFF1C1C1C.toInt(),
+            keyText = 0xFFFFFFFF.toInt(),
+            keyHintText = 0xFFE0E0E0.toInt(),
+            accent = 0xFFFFEB3B.toInt(),
+            onAccent = 0xFF000000.toInt(),
+            keyBorder = 0xFFFFFFFF.toInt(),
+            stripBackground = 0xFF000000.toInt(),
+            stripText = 0xFFFFFFFF.toInt(),
+            stripDivider = 0x66FFFFFF,
+            popupBackground = 0xFF000000.toInt(),
+            popupText = 0xFFFFFFFF.toInt(),
+        )
+
         /** Presets selectable in settings (besides "system" and "dynamic"). */
-        val PRESETS: List<KeyboardTheme> = listOf(LIGHT, DARK, BLACK)
+        val PRESETS: List<KeyboardTheme> = listOf(LIGHT, DARK, BLACK, OCEAN, FOREST, LAVENDER, SAND, HIGH_CONTRAST)
 
         /**
          * Resolves the theme for a preference value. "system" follows the night mode,
