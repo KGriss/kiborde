@@ -24,8 +24,15 @@ class Prefs private constructor(context: Context) {
     /** Emits (counter, key) for each change; the counter makes consecutive identical keys distinct. */
     val changes: StateFlow<Pair<Long, String>> = _changes.asStateFlow()
 
-    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        _changes.value = (_changes.value.first + 1) to (key ?: "")
+    private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key -> notifyChanged(key ?: "") }
+
+    /**
+     * Emits a change right away. Every setter calls it itself instead of relying only on the
+     * SharedPreferences listener: on some devices (seen on EMUI / Android 10) that callback is
+     * delayed or dropped, which left the settings screens showing stale values until reopened.
+     */
+    fun notifyChanged(key: String) {
+        synchronized(_changes) { _changes.value = (_changes.value.first + 1) to key }
     }
 
     init {
@@ -42,7 +49,7 @@ class Prefs private constructor(context: Context) {
     var enabledLayouts by StringPref(K.ENABLED_LAYOUTS, "")
     /** Comma separated language codes used simultaneously by the engine (multilingual typing). */
     var languages by StringPref(K.LANGUAGES, "fr,en")
-    var numberRow by BoolPref(K.NUMBER_ROW, false)
+    var numberRow by BoolPref(K.NUMBER_ROW, true)
     /** Keyboard height, percentage of the default height (70..140). */
     var keyHeightPercent by IntPref(K.KEY_HEIGHT_PERCENT, 100)
     /** "off", "left" or "right". */
@@ -52,7 +59,8 @@ class Prefs private constructor(context: Context) {
     // ---------------------------------------------------------------- Appearance
     /** "system", "light", "dark", "black", "dynamic" (Material You) or another preset id. */
     var theme by StringPref(K.THEME, "system")
-    var keyBorders by BoolPref(K.KEY_BORDERS, true)
+    /** Draws a rounded background behind every key. Off (default): the flat, borderless style. */
+    var keyBorders by BoolPref(K.KEY_BORDERS, false)
     var showKeyHints by BoolPref(K.SHOW_KEY_HINTS, true)
     var keyPopupPreview by BoolPref(K.KEY_POPUP_PREVIEW, true)
     var keyLabelScalePercent by IntPref(K.KEY_LABEL_SCALE_PERCENT, 100)
@@ -176,17 +184,26 @@ class Prefs private constructor(context: Context) {
 
     private inner class BoolPref(private val key: String, private val def: Boolean) {
         operator fun getValue(thisRef: Any?, property: Any?): Boolean = sp.getBoolean(key, def)
-        operator fun setValue(thisRef: Any?, property: Any?, value: Boolean) = sp.edit().putBoolean(key, value).apply()
+        operator fun setValue(thisRef: Any?, property: Any?, value: Boolean) {
+            sp.edit().putBoolean(key, value).apply()
+            notifyChanged(key)
+        }
     }
 
     private inner class IntPref(private val key: String, private val def: Int) {
         operator fun getValue(thisRef: Any?, property: Any?): Int = sp.getInt(key, def)
-        operator fun setValue(thisRef: Any?, property: Any?, value: Int) = sp.edit().putInt(key, value).apply()
+        operator fun setValue(thisRef: Any?, property: Any?, value: Int) {
+            sp.edit().putInt(key, value).apply()
+            notifyChanged(key)
+        }
     }
 
     private inner class StringPref(private val key: String, private val def: String) {
         operator fun getValue(thisRef: Any?, property: Any?): String = sp.getString(key, def) ?: def
-        operator fun setValue(thisRef: Any?, property: Any?, value: String) = sp.edit().putString(key, value).apply()
+        operator fun setValue(thisRef: Any?, property: Any?, value: String) {
+            sp.edit().putString(key, value).apply()
+            notifyChanged(key)
+        }
     }
 
     companion object {

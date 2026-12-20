@@ -389,46 +389,64 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
 
     override fun onDraw(canvas: Canvas) {
         if (!geometryValid) return
-        val radius = theme.keyCornerRadiusDp * density
         val upper = shiftState.isUpper && keyboard?.isAlphabetic == true
-        val shadowOffset = 1.2f * density
         for (i in keys.indices) {
             val k = keys[i]
             if (k.type == KeyType.SPACER) continue
             val r = rects[i]
-            val isPressed = pressed[i]
-            val bg = keyBackground(k, isPressed)
-            val drawBg = config.keyBorders || isPressed || k.type == KeyType.ENTER
-            if (drawBg && bg != 0) {
-                if (config.keyBorders && k.type != KeyType.ENTER) {
-                    tmpRect.set(r.left, r.top + shadowOffset, r.right, r.bottom + shadowOffset)
-                    canvas.drawRoundRect(tmpRect, radius, radius, shadowPaint)
-                }
-                keyPaint.color = bg
-                if (k.type == KeyType.ENTER && !config.keyBorders) {
-                    // Borderless theme: a pill for the action key.
-                    val h = minOf(r.height(), r.width()) * 0.9f
-                    tmpRect.set(r.centerX() - r.width() * 0.42f, r.centerY() - h / 2, r.centerX() + r.width() * 0.42f, r.centerY() + h / 2)
-                    canvas.drawRoundRect(tmpRect, h / 2, h / 2, keyPaint)
-                } else {
-                    canvas.drawRoundRect(r, radius, radius, keyPaint)
-                }
-            }
+            if (config.keyBorders) drawBorderedKeyBackground(canvas, k, r, pressed[i]) else drawFlatKeyBackground(canvas, k, r, pressed[i])
             drawKeyContent(canvas, i, k, r, upper)
         }
         if (trailVisible) drawTrail(canvas)
     }
 
-    private fun keyBackground(k: Key, isPressed: Boolean): Int = when {
-        k.type == KeyType.ENTER -> if (isPressed) blend(theme.accent, 0xFF000000.toInt(), 0.18f) else theme.accent
-        isPressed -> theme.keyBackgroundPressed
-        k.type == KeyType.SHIFT && shiftState == ShiftState.LOCKED -> blend(theme.specialKeyBackground, theme.accent, 0.35f)
-        k.isFunctional -> theme.specialKeyBackground
-        else -> theme.keyBackground
+    /** Classic style: a rounded rectangle with a soft shadow behind every key. */
+    private fun drawBorderedKeyBackground(canvas: Canvas, k: Key, r: RectF, isPressed: Boolean) {
+        val radius = theme.keyCornerRadiusDp * density
+        val shadowOffset = 1.2f * density
+        if (k.type != KeyType.ENTER) {
+            tmpRect.set(r.left, r.top + shadowOffset, r.right, r.bottom + shadowOffset)
+            canvas.drawRoundRect(tmpRect, radius, radius, shadowPaint)
+        }
+        keyPaint.color = when {
+            k.type == KeyType.ENTER -> if (isPressed) blend(theme.accent, 0xFF000000.toInt(), 0.18f) else theme.accent
+            isPressed -> theme.keyBackgroundPressed
+            k.type == KeyType.SHIFT && shiftState == ShiftState.LOCKED -> blend(theme.specialKeyBackground, theme.accent, 0.35f)
+            k.isFunctional -> theme.specialKeyBackground
+            else -> theme.keyBackground
+        }
+        canvas.drawRoundRect(r, radius, radius, keyPaint)
+    }
+
+    /**
+     * Flat (default) style: keys sit directly on the background. Only the space bar keeps a
+     * discreet pill; a pressed key (and caps lock) shows a fully rounded tonal pill.
+     */
+    private fun drawFlatKeyBackground(canvas: Canvas, k: Key, r: RectF, isPressed: Boolean) {
+        if (k.type == KeyType.SPACE) {
+            val h = r.height() * 0.78f
+            tmpRect.set(r.left + hGap / 2, r.centerY() - h / 2, r.right - hGap / 2, r.centerY() + h / 2)
+            keyPaint.color = if (isPressed) theme.keyBackgroundPressed else theme.spaceFill
+            canvas.drawRoundRect(tmpRect, h / 2, h / 2, keyPaint)
+            return
+        }
+        val locked = k.type == KeyType.SHIFT && shiftState == ShiftState.LOCKED
+        if (!isPressed && !locked) return
+        keyPaint.color = theme.keyBackgroundPressed
+        val radius = minOf(r.width(), r.height()) / 2f
+        canvas.drawRoundRect(r, radius, radius, keyPaint)
+    }
+
+    /** Color of a key's label / icon. */
+    private fun contentColor(k: Key): Int = when {
+        config.keyBorders -> if (k.type == KeyType.ENTER) theme.onAccent else theme.keyText
+        k.type == KeyType.SPACE -> theme.keyHintText
+        k.isFunctional || k.accented -> theme.accent
+        else -> theme.keyText
     }
 
     private fun drawKeyContent(canvas: Canvas, i: Int, k: Key, r: RectF, upper: Boolean) {
-        val contentColor = if (k.type == KeyType.ENTER) theme.onAccent else theme.keyText
+        val contentColor = contentColor(k)
         val icon = k.icon
         if (icon != null && icon != KeyIcon.SPACE) {
             drawIcon(canvas, k, r, contentColor)
@@ -440,7 +458,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                 drawIcon(canvas, k, r, contentColor)
             } else if (kb.isAlphabetic && kb.spaceLabel.isNotEmpty()) {
                 hintPaint.textAlign = Paint.Align.CENTER
-                hintPaint.textSize = (rowHeightPx - vGap) * 0.28f * config.labelScale
+                hintPaint.textSize = (rowHeightPx - vGap) * 0.3f * config.labelScale
                 hintPaint.color = theme.keyHintText
                 val baseline = r.centerY() - (hintPaint.descent() + hintPaint.ascent()) / 2
                 canvas.drawText(kb.spaceLabel, r.centerX(), baseline, hintPaint)
@@ -456,19 +474,29 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         val cy = if (phonePad) r.centerY() - r.height() * 0.1f else r.centerY()
         val baseline = cy - (paint.descent() + paint.ascent()) / 2
         canvas.drawText(label, r.centerX(), baseline, paint)
-        val hint = k.hint
-        if (hint != null && config.showHints) {
-            if (phonePad) {
-                hintPaint.textAlign = Paint.Align.CENTER
-                hintPaint.textSize = r.height() * 0.2f
-                hintPaint.color = theme.keyHintText
-                canvas.drawText(hint, r.centerX(), r.bottom - r.height() * 0.12f, hintPaint)
-                hintPaint.textAlign = Paint.Align.RIGHT
-            } else {
-                hintPaint.textSize = r.height() * 0.24f * config.labelScale
-                hintPaint.color = theme.keyHintText
-                canvas.drawText(hint, r.right - r.width() * 0.12f, r.top + r.height() * 0.3f, hintPaint)
-            }
+        if (!config.showHints) return
+        val hintIcon = k.hintIcon
+        if (hintIcon == KeyIcon.MIC) {
+            val size = r.height() * 0.26f
+            canvas.save()
+            canvas.translate(r.centerX() - size / 2, r.top + r.height() * 0.06f)
+            canvas.scale(size / 24f, size / 24f)
+            iconPaint.color = theme.keyHintText
+            canvas.drawPath(KeyIcons.mic, iconPaint)
+            canvas.restore()
+        }
+        val hint = k.hint ?: return
+        if (phonePad) {
+            hintPaint.textAlign = Paint.Align.CENTER
+            hintPaint.textSize = r.height() * 0.2f
+            hintPaint.color = theme.keyHintText
+            canvas.drawText(hint, r.centerX(), r.bottom - r.height() * 0.12f, hintPaint)
+            hintPaint.textAlign = Paint.Align.RIGHT
+        } else {
+            hintPaint.textSize = r.height() * (if (hint.length > 1) 0.2f else 0.24f) * config.labelScale
+            hintPaint.color = theme.keyHintText
+            val right = if (hint.length > 1) r.right - r.width() * 0.04f else r.right - r.width() * 0.12f
+            canvas.drawText(hint, right, r.top + r.height() * 0.3f, hintPaint)
         }
     }
 
@@ -485,6 +513,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             KeyIcon.EMOJI -> path = KeyIcons.emoji
             KeyIcon.LANGUAGE -> path = KeyIcons.language
             KeyIcon.SPACE -> path = KeyIcons.spaceBar
+            KeyIcon.MIC -> path = KeyIcons.mic
             KeyIcon.ENTER -> path = when (enterAction) {
                 EnterAction.SEND -> KeyIcons.send
                 EnterAction.SEARCH -> KeyIcons.search
@@ -495,7 +524,9 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             }
             else -> return
         }
-        val size = minOf(r.height() * 0.5f, r.width() * 0.5f) * config.labelScale.coerceIn(0.8f, 1.3f)
+        // Flat style: slightly larger icons, as they have no key shape around them.
+        val factor = if (config.keyBorders) 0.5f else 0.56f
+        val size = minOf(r.height() * factor, r.width() * factor) * config.labelScale.coerceIn(0.8f, 1.3f)
         val scale = size / 24f
         canvas.save()
         canvas.translate(r.centerX() - size / 2, r.centerY() - size / 2)
@@ -504,9 +535,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             iconStrokePaint.color = color
             canvas.drawPath(path, iconStrokePaint)
         } else {
-            iconPaint.color = if (k.type == KeyType.SHIFT && shiftState != ShiftState.OFF) {
-                if (shiftState == ShiftState.LOCKED) theme.accent else color
-            } else color
+            iconPaint.color = if (k.type == KeyType.SHIFT && shiftState == ShiftState.LOCKED && config.keyBorders) theme.accent else color
             canvas.drawPath(path, iconPaint)
         }
         canvas.restore()
@@ -818,7 +847,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                 tmpRect.offset((locKeyboard[0] - locOverlay[0]).toFloat(), (locKeyboard[1] - locOverlay[1]).toFloat())
                 // The key's own character first: centred and pre-selected (see showPopup).
                 val own = if (upper) key.outputUpper else key.output
-                overlay.showPopup(tmpRect, listOf(own) + items.filter { it != own })
+                overlay.showPopup(tmpRect, listOf(own) + items.filter { it != own }, pinRight = key.swipeRight)
                 p.state = PState.POPUP
                 gestureTracking = false
                 listener?.onKeyDown(key)

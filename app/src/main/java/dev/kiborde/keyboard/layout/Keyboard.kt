@@ -30,7 +30,7 @@ enum class KeyType {
 }
 
 /** Icons drawn by the key view (see dev.kiborde.keyboard.view.KeyIcons). */
-enum class KeyIcon { SHIFT, DELETE, ENTER, EMOJI, LANGUAGE, SPACE }
+enum class KeyIcon { SHIFT, DELETE, ENTER, EMOJI, LANGUAGE, SPACE, MIC }
 
 /**
  * One key of a layout. Immutable and declarative: the view computes geometry from [width].
@@ -43,6 +43,8 @@ enum class KeyIcon { SHIFT, DELETE, ENTER, EMOJI, LANGUAGE, SPACE }
  * @param swipeRight text produced by sliding right from the key, without waiting for the long
  *   press ("." -> "?").
  * @param width relative width; a regular letter key is 1.
+ * @param hintIcon small icon drawn above the label instead of a text hint (the comma's microphone).
+ * @param accented drawn in the accent color, like the functional keys (punctuation of the bottom row).
  */
 data class Key(
     val type: KeyType,
@@ -53,6 +55,8 @@ data class Key(
     val swipeRight: String? = null,
     val width: Float = 1f,
     val icon: KeyIcon? = null,
+    val hintIcon: KeyIcon? = null,
+    val accented: Boolean = false,
 ) {
     /** True for keys producing a single letter: they take part in words, shift and the spatial model. */
     val isLetter: Boolean = type == KeyType.CHARACTER && output.length == 1 && output[0].isLetter()

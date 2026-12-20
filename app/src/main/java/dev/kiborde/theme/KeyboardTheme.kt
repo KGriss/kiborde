@@ -29,43 +29,52 @@ data class KeyboardTheme(
     val stripDivider: Int,
     val popupBackground: Int,
     val popupText: Int,
-    val keyCornerRadiusDp: Float = 6f,
+    val keyCornerRadiusDp: Float = 10f,
+    /** Pill behind the space bar in the borderless style (0 = keyBackground). */
+    val spaceBackground: Int = 0,
 ) {
+    /** Space bar pill color of the borderless style. */
+    val spaceFill: Int get() = if (spaceBackground != 0) spaceBackground else keyBackground
+
     companion object {
+        /** Material 3 baseline (purple) light scheme: surface, surface-container and primary tones. */
         val LIGHT = KeyboardTheme(
             id = "light", isDark = false,
-            background = 0xFFE8EAED.toInt(),
+            background = 0xFFF7F2FA.toInt(),
             keyBackground = 0xFFFFFFFF.toInt(),
-            keyBackgroundPressed = 0xFFD2D5DA.toInt(),
-            specialKeyBackground = 0xFFCDD1D7.toInt(),
-            keyText = 0xFF202124.toInt(),
-            keyHintText = 0xFF80868B.toInt(),
-            accent = 0xFF3D5AFE.toInt(),
+            keyBackgroundPressed = 0xFFE8DEF8.toInt(),
+            specialKeyBackground = 0xFFE6E0E9.toInt(),
+            keyText = 0xFF1D1B20.toInt(),
+            keyHintText = 0xFF605A6B.toInt(),
+            accent = 0xFF6750A4.toInt(),
             onAccent = 0xFFFFFFFF.toInt(),
-            keyBorder = 0x33000000,
-            stripBackground = 0xFFE8EAED.toInt(),
-            stripText = 0xFF202124.toInt(),
+            keyBorder = 0x22000000,
+            stripBackground = 0xFFF7F2FA.toInt(),
+            stripText = 0xFF1D1B20.toInt(),
             stripDivider = 0x33000000,
             popupBackground = 0xFFFFFFFF.toInt(),
-            popupText = 0xFF202124.toInt(),
+            popupText = 0xFF1D1B20.toInt(),
+            spaceBackground = 0xFFECE6F0.toInt(),
         )
 
+        /** Material 3 baseline (purple) dark scheme. */
         val DARK = KeyboardTheme(
             id = "dark", isDark = true,
-            background = 0xFF202124.toInt(),
-            keyBackground = 0xFF3C4043.toInt(),
-            keyBackgroundPressed = 0xFF5F6368.toInt(),
-            specialKeyBackground = 0xFF2D2F33.toInt(),
-            keyText = 0xFFE8EAED.toInt(),
-            keyHintText = 0xFF9AA0A6.toInt(),
-            accent = 0xFF8C9EFF.toInt(),
-            onAccent = 0xFF0B1A66.toInt(),
+            background = 0xFF18161D.toInt(),
+            keyBackground = 0xFF2B2930.toInt(),
+            keyBackgroundPressed = 0xFF4A4458.toInt(),
+            specialKeyBackground = 0xFF36343B.toInt(),
+            keyText = 0xFFECE6F0.toInt(),
+            keyHintText = 0xFFA9A2B3.toInt(),
+            accent = 0xFFD0BCFF.toInt(),
+            onAccent = 0xFF381E72.toInt(),
             keyBorder = 0x55000000,
-            stripBackground = 0xFF202124.toInt(),
-            stripText = 0xFFE8EAED.toInt(),
+            stripBackground = 0xFF18161D.toInt(),
+            stripText = 0xFFECE6F0.toInt(),
             stripDivider = 0x33FFFFFF,
-            popupBackground = 0xFF3C4043.toInt(),
-            popupText = 0xFFE8EAED.toInt(),
+            popupBackground = 0xFF2B2930.toInt(),
+            popupText = 0xFFECE6F0.toInt(),
+            spaceBackground = 0xFF2B2930.toInt(),
         )
 
         val BLACK = DARK.copy(
@@ -76,6 +85,7 @@ data class KeyboardTheme(
             specialKeyBackground = 0xFF0E0E0E.toInt(),
             stripBackground = 0xFF000000.toInt(),
             popupBackground = 0xFF1A1A1A.toInt(),
+            spaceBackground = 0xFF1A1A1A.toInt(),
         )
 
         /** Deep blue-green dark theme. */
@@ -93,6 +103,7 @@ data class KeyboardTheme(
             stripText = 0xFFE3F4FB.toInt(),
             popupBackground = 0xFF15465E.toInt(),
             popupText = 0xFFE3F4FB.toInt(),
+            spaceBackground = 0,
         )
 
         /** Soft green light theme. */
@@ -110,6 +121,7 @@ data class KeyboardTheme(
             stripText = 0xFF1B2E1A.toInt(),
             popupBackground = 0xFFF6FBF3.toInt(),
             popupText = 0xFF1B2E1A.toInt(),
+            spaceBackground = 0,
         )
 
         /** Purple dark theme. */
@@ -127,6 +139,7 @@ data class KeyboardTheme(
             stripText = 0xFFF0EAFB.toInt(),
             popupBackground = 0xFF433562.toInt(),
             popupText = 0xFFF0EAFB.toInt(),
+            spaceBackground = 0,
         )
 
         /** Warm beige light theme. */
@@ -144,6 +157,7 @@ data class KeyboardTheme(
             stripText = 0xFF3A2E1C.toInt(),
             popupBackground = 0xFFFBF6EC.toInt(),
             popupText = 0xFF3A2E1C.toInt(),
+            spaceBackground = 0,
         )
 
         /** Black / white / yellow, strong borders: maximum legibility. */
@@ -163,6 +177,7 @@ data class KeyboardTheme(
             stripDivider = 0x66FFFFFF,
             popupBackground = 0xFF000000.toInt(),
             popupText = 0xFFFFFFFF.toInt(),
+            spaceBackground = 0,
         )
 
         /** Presets selectable in settings (besides "system" and "dynamic"). */
@@ -199,6 +214,8 @@ data class KeyboardTheme(
                     stripText = c(android.R.color.system_neutral1_50),
                     popupBackground = c(android.R.color.system_neutral1_800),
                     popupText = c(android.R.color.system_neutral1_50),
+                    keyHintText = c(android.R.color.system_neutral2_300),
+                    spaceBackground = c(android.R.color.system_neutral1_800),
                 )
             } else {
                 LIGHT.copy(
@@ -214,6 +231,8 @@ data class KeyboardTheme(
                     stripText = c(android.R.color.system_neutral1_900),
                     popupBackground = c(android.R.color.system_neutral1_10),
                     popupText = c(android.R.color.system_neutral1_900),
+                    keyHintText = c(android.R.color.system_neutral2_600),
+                    spaceBackground = c(android.R.color.system_neutral1_10),
                 )
             }
         }

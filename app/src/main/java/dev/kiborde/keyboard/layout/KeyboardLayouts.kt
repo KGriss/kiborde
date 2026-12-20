@@ -10,6 +10,8 @@ data class LayoutRequest(
     val numberRow: Boolean = false,
     val showLanguageKey: Boolean = false,
     val showEmojiKey: Boolean = true,
+    /** Long press on the comma starts voice input (a small microphone is drawn on the key). */
+    val voiceOnComma: Boolean = false,
 )
 
 /** Declarative definitions of every layout. Keyboards are immutable and cached. */
@@ -110,7 +112,7 @@ object KeyboardLayouts {
         }
         rows += KeyRow(row3)
         val units = rows.maxOf { it.totalWidth }
-        rows += bottomRow(req, units, KeyType.SYMBOLS, "?123")
+        rows += bottomRow(req, units, KeyType.SYMBOLS, "123")
         return Keyboard(l.id, req.mode, rows, l.languageTag, l.spaceLabel)
     }
 
@@ -129,27 +131,32 @@ object KeyboardLayouts {
         heightFactor = 0.85f,
     )
 
-    /** `?123 , [emoji] [globe] space . ⏎` and its email / URL variants. */
+    /** `123 [emoji] , [globe] space . ⏎` and its email / URL variants. */
     private fun bottomRow(req: LayoutRequest, units: Float, switchType: KeyType, switchLabel: String): KeyRow {
         val keys = ArrayList<Key>()
         keys += Key(switchType, switchLabel, width = 1.5f)
-        when (req.mode) {
-            KeyboardMode.EMAIL -> keys += Key(KeyType.CHARACTER, "@", popup = Popups.EMAIL_AT)
-            KeyboardMode.URL -> keys += Key(KeyType.CHARACTER, "/", popup = Popups.URL_SLASH)
-            else -> keys += Key(KeyType.CHARACTER, ",", popup = Popups.COMMA)
-        }
         val textLike = req.mode == KeyboardMode.TEXT || req.mode == KeyboardMode.SYMBOLS || req.mode == KeyboardMode.SYMBOLS_MORE
         if (switchType == KeyType.SYMBOLS && req.showEmojiKey && textLike) {
             keys += Key(KeyType.EMOJI, "", icon = KeyIcon.EMOJI)
         }
+        keys += when (req.mode) {
+            KeyboardMode.EMAIL -> Key(KeyType.CHARACTER, "@", popup = Popups.EMAIL_AT, accented = true)
+            KeyboardMode.URL -> Key(KeyType.CHARACTER, "/", popup = Popups.URL_SLASH, accented = true)
+            else -> if (req.voiceOnComma) {
+                // No popup: the long press starts the dictation (see KibordeImeService.onLongPress).
+                Key(KeyType.CHARACTER, ",", hintIcon = KeyIcon.MIC, accented = true)
+            } else {
+                Key(KeyType.CHARACTER, ",", popup = Popups.COMMA, accented = true)
+            }
+        }
         if (switchType == KeyType.ALPHA) keys += Key(KeyType.NUMPAD, "1234")
         if (req.showLanguageKey) keys += Key(KeyType.LANGUAGE, "", icon = KeyIcon.LANGUAGE)
         val trailing = ArrayList<Key>()
-        if (req.mode == KeyboardMode.URL) trailing += Key(KeyType.CHARACTER, ".com", popup = Popups.DOMAINS, width = 1.5f)
+        if (req.mode == KeyboardMode.URL) trailing += Key(KeyType.CHARACTER, ".com", popup = Popups.DOMAINS, width = 1.5f, accented = true)
         trailing += when (req.mode) {
-            KeyboardMode.EMAIL -> Key(KeyType.CHARACTER, ".", popup = listOf(".com") + Popups.DOMAINS)
-            KeyboardMode.URL -> Key(KeyType.CHARACTER, ".", popup = listOf(":", "-", "_"))
-            else -> Key(KeyType.CHARACTER, ".", popup = Popups.PERIOD, hint = "?", swipeRight = "?")
+            KeyboardMode.EMAIL -> Key(KeyType.CHARACTER, ".", popup = listOf(".com") + Popups.DOMAINS, accented = true)
+            KeyboardMode.URL -> Key(KeyType.CHARACTER, ".", popup = listOf(":", "-", "_"), accented = true)
+            else -> Key(KeyType.CHARACTER, ".", popup = Popups.PERIOD, hint = ",!?", swipeRight = "?", accented = true)
         }
         trailing += Key(KeyType.ENTER, "", icon = KeyIcon.ENTER, width = 1.5f)
         val used = (keys + trailing).sumOf { it.width.toDouble() }.toFloat()
@@ -182,7 +189,7 @@ object KeyboardLayouts {
             KeyRow(symbolRow("~ ` | • √ π ÷ × § ¶".split(' '))),
             KeyRow(symbolRow("£ $ ¥ ¢ ^ ° = { } \\".split(' '))),
             KeyRow(
-                listOf(Key(KeyType.SYMBOLS, "?123", width = 1.5f)) +
+                listOf(Key(KeyType.SYMBOLS, "123", width = 1.5f)) +
                     symbolRow(listOf("%", "©", "®", "«", "»", "…", "µ")) +
                     Key(KeyType.DELETE, "", icon = KeyIcon.DELETE, width = 1.5f),
             ),
