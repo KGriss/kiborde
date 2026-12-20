@@ -220,6 +220,7 @@ internal class Reviser(private var params: RevisionParams = RevisionParams()) {
      * that leaves a stem of [MIN_STEM] letters.
      */
     internal fun endingFamily(lower: String, out: (form: String, family: Int) -> Unit) {
+        if (lower in NO_ENDING_FORMS) return
         for ((f, family) in ENDING_FAMILIES.withIndex()) {
             val ending = LONGEST_FIRST[f].firstOrNull { lower.endsWith(it) && lower.length - it.length >= MIN_STEM } ?: continue
             val stem = lower.substring(0, lower.length - ending.length)
@@ -227,7 +228,8 @@ internal class Reviser(private var params: RevisionParams = RevisionParams()) {
                 if (e == ending) continue
                 // A feminine "e" only where it is silent ("parti" / "partie", not "client" / "cliente").
                 if (f == AGREEMENT_FAMILY && e.startsWith('e') != ending.startsWith('e') && stem.last() !in GENDER_STEM_ENDS) continue
-                out(stem + e, f)
+                val form = stem + e
+                if (form !in NO_ENDING_FORMS) out(form, f)
             }
         }
     }
@@ -252,6 +254,8 @@ internal class Reviser(private var params: RevisionParams = RevisionParams()) {
         /** In this family a feminine "e" is added or dropped only after these letters (silent "e"). */
         internal const val AGREEMENT_FAMILY = 1
         internal const val GENDER_STEM_ENDS = "aàâäeéèêëiîïoôöuùûüyÿlr"
+        /** Words whose ending is not an inflection ("comment" is not "comme" + "-ent"): no forms, never a form. */
+        internal val NO_ENDING_FORMS: List<String> = listOf("comment", "régiment", "survient")
         private val LONGEST_FIRST = ENDING_FAMILIES.map { f -> f.sortedByDescending { it.length } }
         internal const val MAX_ACCENT_LENGTH = 20
         internal const val MAX_VARIANTS = 8

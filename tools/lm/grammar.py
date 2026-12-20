@@ -96,6 +96,10 @@ ENDING_FAMILIES = [
 # ("parti" / "partie", "seul" / "seule"; not "client" / "cliente").
 AGREEMENT_FAMILY = 1
 GENDER_STEM_ENDS = "aàâäeéèêëiîïoôöuùûüyÿlr"
+# Words whose ending is not an inflection ("comment" is not "comme" + "-ent"; from Lexique 3:
+# network words in -ent that are no third person plural but whose stem + "e" is a word): no
+# ending forms for them, and never proposed as one.
+NO_ENDING_FORMS = ["comment", "régiment", "survient"]
 MIN_STEM, MAX_ACCENT_LENGTH, MAX_VARIANTS = 3, 20, 8
 
 
@@ -106,6 +110,8 @@ def accent_key(w: str) -> str:
 def ending_forms(w: str) -> list[str]:
     """Same-stem forms of w from ENDING_FAMILIES (Reviser.endingFamily), w excluded, in order."""
     out = []
+    if w in NO_ENDING_FORMS:
+        return out
     for k, fam in enumerate(ENDING_FAMILIES):
         for end in sorted(fam, key=len, reverse=True):
             if w.endswith(end) and len(w) - len(end) >= MIN_STEM:
@@ -114,7 +120,7 @@ def ending_forms(w: str) -> list[str]:
                     if k == AGREEMENT_FAMILY and t.startswith("e") != end.startswith("e") and stem[-1] not in GENDER_STEM_ENDS:
                         continue
                     f = stem + t
-                    if t != end and f != w and f not in out:
+                    if t != end and f != w and f not in out and f not in NO_ENDING_FORMS:
                         out.append(f)
                 break
     return out

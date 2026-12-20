@@ -47,6 +47,8 @@ class ConfusionSetsSyncTest {
     fun endingFamiliesMatch() {
         assumeTrue(source != null)
         assertEquals(Reviser.ENDING_FAMILIES, groups("ENDING_FAMILIES"))
+        val exceptions = Regex("""(?m)^NO_ENDING_FORMS = \[([^\]]*)]""").find(source!!)!!.groupValues[1]
+        assertEquals(Reviser.NO_ENDING_FORMS, Regex(""""([^"]*)"""").findAll(exceptions).map { it.groupValues[1] }.toList())
     }
 
     @Test
