@@ -1,8 +1,8 @@
 # Neural language model
 
-A small word-level LSTM that the engine mixes with its n-gram model: it sees the whole current
-segment (up to 24 words) instead of the last two, which helps both corrections and next-word
-predictions. It is sized for mid-range phones (target: a 2018 Kirin 710 / Cortex-A73).
+A small word-level LSTM that the engine mixes with its n-gram model: it sees the text being written
+across commas and sentences (up to 32 tokens, `<c>` and `<s>` included) instead of the last two
+words, which helps both corrections and next-word predictions. It is sized for mid-range phones (target: a 2018 Kirin 710 / Cortex-A73).
 
 | | |
 | --- | --- |
@@ -23,16 +23,25 @@ VIRTUAL_ENV=tools/lm/.venv uv pip install -r tools/lm/requirements.txt \
     --index-url https://download.pytorch.org/whl/cu124 --extra-index-url https://pypi.org/simple
 
 cd tools/lm
-.venv/bin/python prepare.py --lang fr                 # ~30 s: id streams from build-data/work/fr/*/tok
+.venv/bin/python prepare.py --lang fr --out fr-msg    # ~30 s: id streams from build-data/work/fr/*/tok
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
-  .venv/bin/python train.py --lang fr --steps 80000   # ~2.5 h on a GTX 1060 3 GB; resumable
-.venv/bin/python export.py --checkpoint ../../build-data/lm/fr/nlm.pt \
-    --vocab ../../build-data/lm/fr/vocab.txt --out ../../app/src/main/assets/dict/fr.knlm
+  .venv/bin/python train.py --lang fr --dir fr-msg --steps 80000   # ~2.5 h on a GTX 1060 3 GB; resumable
+.venv/bin/python export.py --checkpoint ../../build-data/lm/fr-msg/nlm.pt \
+    --vocab ../../build-data/lm/fr-msg/vocab.txt --out ../../app/src/main/assets/dict/fr.knlm
 ```
 
-Training uses the tokenised corpora of `tools/corpus` (benchmark sentences are held out there).
-Every row of training starts at a segment start (`<s>` or `<c>`) from a zero LSTM state, as the
-keyboard runs it. `train.log` reports the validation perplexity and the spread of `log Z`.
+`--out` / `--dir` name the folder under `build-data/lm` (default `fr`). Training uses the tokenised
+corpora of `tools/corpus` (benchmark sentences are held out there). Every row of training starts at
+a segment start (`<s>` or `<c>`) from a zero LSTM state, as the keyboard runs it, and runs on across
+the next segments of the same **message**: a whole subtitle file is one conversation, while each
+sentence of the other corpora (Wikipedia, news, Tatoeba...) is a message of its own. `prepare.py`
+writes the message starts (`train.msg.i64`); targets past the row's message are masked out of the
+loss, so the model never learns from an unrelated sentence. `train.log` reports the validation
+perplexity and the spread of `log Z`.
+
+The keyboard feeds the network from a segment start, at most 33 ids, as in training; in a long
+text a second LSTM state started half a window back takes over when the window is full
+(`NeuralContext.kt`), so a word costs one or two LSTM steps.
 
 The binary format (`KNLM` v1) is documented in `export.py` and read by
 `engine/.../neural/NeuralLm.kt`; `make_fixture.py` regenerates the parity-test fixture.
@@ -52,8 +61,8 @@ typed word is scored `z·E[c] + b[c] + q·E[c] + cb[c]` (see the module docstrin
 sets mirror `Reviser.kt`: keep the two in sync.
 
 ```bash
-PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True .venv/bin/python grammar.py train   # ~15 min on a GTX 1060
-.venv/bin/python grammar.py export --out ../../app/src/main/assets/dict/fr.kgrc
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True .venv/bin/python grammar.py train --dir fr-msg   # ~15 min on a GTX 1060
+.venv/bin/python grammar.py export --dir fr-msg --out ../../app/src/main/assets/dict/fr.kgrc
 ```
 
 The file (~0.4 MB) is checked against the network's vocabulary when attached; retrain it after

@@ -167,6 +167,8 @@ def examples(lm, x, tabs, rng_t, p_keep=0.5, p_n2=0.5, mask=None):
     t = t[b, k]
     n1 = x[b, pos + 1]
     n2 = torch.where(pos + 2 < T, x[b, (pos + 2).clamp(max=T - 1)], torch.zeros_like(n1))
+    if mask is not None:  # the second next word only within the message
+        n2 = torch.where(mask[b, (pos + 1).clamp(max=T - 2)], n2, torch.zeros_like(n1))
     has2 = ((n2 > CLAUSE) & (torch.rand(n1.shape, device=x.device, generator=rng_t) < p_n2)).float()
     # Typed form: t itself, or a look-alike whose confusion set contains t.
     cnt = n_inv[t]

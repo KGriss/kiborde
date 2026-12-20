@@ -28,7 +28,7 @@ internal class Predictor(private var params: CorrectionParams) {
     fun run(slots: List<LanguageSlot>, user: UserLexicon, history: LearnedHistory, lastToken: String?, blockOffensive: Boolean,
             beforeToken: String? = null) {
         candidates.clear()
-        val hw = params.historyWeight
+        val hw = params.predictionHistoryWeight
         for (slot in slots) {
             val vocab = slot.vocab
             slot.lm.forEachStoredSuccessor(slot.ctx, 0, vocab.size, Int.MAX_VALUE) { w, lp ->
@@ -54,7 +54,7 @@ internal class Predictor(private var params: CorrectionParams) {
         if (lastToken == null) return
         // The user's own continuations (also covers learned words unknown to the dictionaries):
         // after the last two tokens (the user's phrases), then after the last one.
-        if (beforeToken != null) addSuccessors(slots, user, history.successors(beforeToken, lastToken), hw)
+        if (beforeToken != null && params.historyPhraseShare > 0f) addSuccessors(slots, user, history.successors(beforeToken, lastToken), hw)
         addSuccessors(slots, user, history.successors(lastToken), hw)
     }
 

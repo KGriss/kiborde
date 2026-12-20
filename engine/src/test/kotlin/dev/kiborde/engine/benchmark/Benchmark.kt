@@ -40,6 +40,8 @@ class Benchmark(
     private val revise: Boolean = true,
     /** False to measure next-word predictions only (and keystroke savings): nothing is typed. */
     private val typing: Boolean = true,
+    /** Diagnostic: another predictor's top-3 for the same contexts (lower case), see [Result.probeTop3]. */
+    private val probe: ((List<String>) -> List<String>)? = null,
 ) {
     class Result(
         val label: String,
@@ -68,6 +70,8 @@ class Benchmark(
         val revisedBad: Int = 0,
         /** Next-word predictions by position of the word: count, top-1 and top-3 hits ([Position]). */
         val predByPosition: Array<IntArray> = Array(3) { IntArray(Position.entries.size) },
+        /** Top-3 hits of the diagnostic probe, when there is one. */
+        val probeTop3: Int = 0,
     ) {
         val accuracyBefore get() = pct(typedCorrect, units)
         val accuracyAfter get() = pct(correctAfter, units)
@@ -112,7 +116,7 @@ class Benchmark(
         val sampling = Random(seed * 17 + 3)
         var units = 0; var typedCorrect = 0; var correctAfter = 0; var perfect = 0; var falseCorr = 0
         var corrupted = 0; var corruptedTop3 = 0; var corruptedFixed = 0
-        var predictions = 0; var predTop1 = 0; var predTop3 = 0
+        var predictions = 0; var predTop1 = 0; var predTop3 = 0; var probeTop3 = 0
         val byPos = Array(3) { IntArray(Position.entries.size) }
         var kssTyped = 0L; var kssTotal = 0L
         val latencies = ArrayList<Long>(sentences.size * 12)
@@ -189,6 +193,7 @@ class Benchmark(
                     else -> Position.CLAUSE_START
                 }
                 val firstWord = i
+                var kssCovered = 0
                 while (i < tokens.size) {
                     val context = Tokenizer.contextOf(ArrayList(message))
                     // Next-word prediction for every token.
@@ -198,14 +203,24 @@ class Benchmark(
                     val lowerTok = CharFolding.lower(tokens[i])
                     // A predicted elision may come merged with its successor ("l'heure").
                     val merged = if (lowerTok.endsWith('\'') && i + 1 < tokens.size) lowerTok + CharFolding.lower(tokens[i + 1]) else null
-                    val hit = { s: String -> s == lowerTok || s == merged }
+                    // A phrase suggestion ("ce soir") counts when all its words come next.
+                    val phrases = phraseTargets(tokens, i)
+                    val hit = { s: String -> s == lowerTok || s == merged || s in phrases }
                     val pos = (if (i == firstWord) position else Position.OTHER).ordinal
                     byPos[0][pos]++
                     if (p.firstOrNull()?.let(hit) == true) { predTop1++; byPos[1][pos]++ }
                     if (p.take(3).any(hit)) { predTop3++; byPos[2][pos]++ }
+                    if (probe != null && probe.invoke(context).any(hit)) probeTop3++
                     if (kssEvery > 0 && si % kssEvery == 0) {
-                        val (typedKeys, total) = keystrokes(sim, tokens, i, context)
-                        kssTyped += typedKeys; kssTotal += total
+                        if (kssCovered > 0) {
+                            // Already written by a phrase picked before.
+                            kssCovered--
+                            kssTotal += tokens[i].length + 1
+                        } else {
+                            val (typedKeys, total, covered) = keystrokes(sim, tokens, i, context)
+                            kssTyped += typedKeys; kssTotal += total
+                            kssCovered = covered
+                        }
                     }
 
                     val tok = tokens[i]
@@ -261,7 +276,7 @@ class Benchmark(
         }
         return Result(label, units, typedCorrect, correctAfter, perfect, falseCorr, corrupted, corruptedTop3, corruptedFixed,
             predictions, predTop1, predTop3, kssTyped, kssTotal, latencies.toLongArray(), examples, causes, slowest,
-            revised, revisedGood, revisedBad, byPos)
+            revised, revisedGood, revisedBad, byPos, probeTop3)
     }
 
     /**
@@ -269,19 +284,27 @@ class Benchmark(
      * it shows in the top-3 suggestions (picking inserts the word and the space). Returns
      * (keystrokes used, keystrokes without suggestions).
      */
-    private fun keystrokes(sim: TypingSimulator, tokens: List<String>, i: Int, context: List<String>): Pair<Int, Int> {
+    private fun keystrokes(sim: TypingSimulator, tokens: List<String>, i: Int, context: List<String>): Triple<Int, Int, Int> {
         val target = tokens[i]
         val lower = CharFolding.lower(target)
         val caps = capsFor(tokens, i)
         val total = target.length + 1
+        val phrases = phraseTargets(tokens, i)
         for (k in 0 until target.length) {
             val prefix = target.substring(0, k)
             val r = engine.suggest(SuggestionRequest(context, if (k == 0) TypedWord.EMPTY else sim.perfect(prefix), caps, 3, learningAllowed = false))
             val top3 = r.suggestions.filter { it.kind != SuggestionKind.EMOJI && it.kind != SuggestionKind.TYPED }.take(3)
-            if (top3.any { CharFolding.lower(it.text) == lower }) return (k + 1) to total
+                .map { CharFolding.lower(it.text) }
+            // The longest phrase on offer first: it writes the following words too.
+            for (p in phrases.indices.reversed()) if (phrases[p] in top3) return Triple(k + 1, total, p + 1)
+            if (lower in top3) return Triple(k + 1, total, 0)
         }
-        return total to total
+        return Triple(total, total, 0)
     }
+
+    /** Lower-case texts of the phrases starting at tokens[i]: 2 words, then 3 (within the segment). */
+    private fun phraseTargets(tokens: List<String>, i: Int): List<String> =
+        (2..3).filter { i + it <= tokens.size }.map { n -> CharFolding.lower(tokens.subList(i, i + n).joinToString(" ")) }
 
     /**
      * [Tokenizer.segments], except that a run starting right after `, ; :` begins with

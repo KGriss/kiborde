@@ -36,6 +36,17 @@ data class CorrectionParams(
     /** ln P floor of user dictionary words, and history interpolation weight. */
     val userWordLogProb: Float = -10.0f,
     val historyWeight: Float = 0.15f,
+    /** History interpolation weight of next-word predictions. */
+    val predictionHistoryWeight: Float = 0.15f,
+    /** Share of the user's phrases (trigrams) in the history estimate when the pair was seen (0: off). */
+    val historyPhraseShare: Float = 0.6f,
+    /**
+     * Phrase suggestions ("ce soir" after "tu fais quoi"): each word must have followed the
+     * previous two at least this many times (decayed counts; 0 disables them)...
+     */
+    val phraseMinCount: Float = 2.5f,
+    /** ...and as this share of what followed them. */
+    val phraseMinShare: Float = 0.7f,
     /**
      * Weight of the neural language model in the mixture λ·P_neural + (1 − λ)·P_ngram, when the
      * dictionary has one and [dev.kiborde.engine.EngineConfig.neuralModel] is on (0 disables it).

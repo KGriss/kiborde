@@ -7,6 +7,9 @@ import dev.kiborde.engine.LanguageConfig
 import dev.kiborde.engine.correction.CorrectionParams
 import dev.kiborde.engine.dict.Dictionary
 import dev.kiborde.engine.neural.GrammarModel
+import dev.kiborde.engine.neural.NeuralBinding
+import dev.kiborde.engine.neural.NeuralContext
+import dev.kiborde.engine.text.CharFolding
 import dev.kiborde.engine.neural.NeuralLanguageModel
 import dev.kiborde.engine.spatial.StandardLayouts
 import java.io.File
@@ -84,6 +87,28 @@ fun main(args: Array<String>) {
     fun frEngine(config: EngineConfig = EngineConfig(learningEnabled = false), p: CorrectionParams = params) =
         KibordeEngine.create(listOf(fr), userDir, null, config, p).also { it.setKeyboardGeometry(azerty) }
 
+    // --probe lm|lmfull: also count the top-3 of the neural model alone for the same contexts,
+    // among the words the engine scans (lm) or the whole vocabulary (lmfull). Diagnostic only.
+    val probe: ((List<String>) -> List<String>)? = opts["probe"]?.let { kind ->
+        val binding = requireNotNull(fr.neural) { "--probe needs the neural model" }
+        val ctx = NeuralContext(binding)
+        val lm = binding.lm
+        val full = kind == "lmfull"
+        { context: List<String> ->
+            ctx.set(context)
+            if (!full) (0 until ctx.topCount).map { CharFolding.lower(fr.vocab.text(ctx.topWords[it])) }.distinct().take(3)
+            else {
+                val z = ctx.features
+                val best = java.util.PriorityQueue<Pair<Float, Int>>(compareBy { it.first })
+                for (net in NeuralBinding.FIRST_WORD until lm.vocabSize) {
+                    val v = lm.logit(z, net)
+                    if (best.size < 8) best.add(v to net) else if (v > best.peek().first) { best.poll(); best.add(v to net) }
+                }
+                best.sortedByDescending { it.first }.map { CharFolding.lower(lm.word(it.second)) }.distinct().take(3)
+            }
+        }
+    }
+
     // JIT warm-up, not measured.
     Benchmark(frEngine(), azerty, sigma, seed = 7).run("warm-up", frSentences.takeLast(200), kssEvery = 1000)
 
@@ -91,7 +116,7 @@ fun main(args: Array<String>) {
     val mainConfig = EngineConfig(learningEnabled = false, autocorrectStrength = strength)
     val strengthLabel = if (strength == AutocorrectStrength.NORMAL) "" else ", $strength"
     if ("fr" in modes) {
-        main += Benchmark(frEngine(mainConfig), azerty, sigma, revise = opts["revise"] != "off", typing = typing).run(opts["label"] ?: "French, ${limit.coerceAtMost(frSentences.size)} sentences$strengthLabel", frSentences.take(limit),
+        main += Benchmark(frEngine(mainConfig), azerty, sigma, revise = opts["revise"] != "off", typing = typing, probe = probe).run(opts["label"] ?: "French, ${limit.coerceAtMost(frSentences.size)} sentences$strengthLabel", frSentences.take(limit),
             kssEvery = opts["kss"]?.toInt() ?: 4)
         md.line("## French")
         md.line()
@@ -113,11 +138,11 @@ fun main(args: Array<String>) {
         val kss = opts["kss"]?.toInt() ?: 4
         if (convFile.isFile) {
             val lines = convFile.readLines().filter { it.isNotBlank() }.take(opts["conv-limit"]?.toInt() ?: 3000)
-            convRuns += Benchmark(frEngine(mainConfig), azerty, sigma, typing = typing).run("conversation, ${lines.size} lines$strengthLabel", lines, kssEvery = kss)
+            convRuns += Benchmark(frEngine(mainConfig), azerty, sigma, typing = typing, probe = probe).run("conversation, ${lines.size} lines$strengthLabel", lines, kssEvery = kss)
         }
         if (msgFile.isFile) {
             val lines = msgFile.readLines().filter { it.isNotBlank() }
-            convRuns += Benchmark(frEngine(mainConfig), azerty, sigma, typing = typing).run("messages, ${lines.size} × 2-3 sentences$strengthLabel", lines, kssEvery = kss)
+            convRuns += Benchmark(frEngine(mainConfig), azerty, sigma, typing = typing, probe = probe).run("messages, ${lines.size} × 2-3 sentences$strengthLabel", lines, kssEvery = kss)
         }
         if (convRuns.isNotEmpty()) {
             md.line("## Conversation")
@@ -339,6 +364,7 @@ private class Markdown {
 
     fun results(results: List<Benchmark.Result>) {
         for (r in results) {
+            if (r.probeTop3 > 0) line("Probe (neural model alone) top-3 for '${r.label}': ${pct(Benchmark.pct(r.probeTop3, r.predictions))}")
             println("slowest request of '${r.label}': ${r.slowest}")
             r.examples.filter { it.startsWith("FALSE") }.forEach { println("  ${r.label}: $it") }
         }

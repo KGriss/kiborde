@@ -271,6 +271,7 @@ internal class NeuralContext(private val binding: NeuralBinding, private val pre
         spare.start(a, fromMarker)
         shadowActive = true
     }
+
     /** The network's output features after the context (owned by the context; do not modify). */
     val features: FloatArray get() = z
 

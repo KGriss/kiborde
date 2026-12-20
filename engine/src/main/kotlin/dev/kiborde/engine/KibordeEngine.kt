@@ -184,6 +184,7 @@ class KibordeEngine private constructor(
         for (slot in slots) {
             slot.logPrior = mixer.logPrior(slot.source)
             slot.neuralWeight = if (predicting) predictionNeuralWeight() else neuralWeight()
+            slot.phraseShare = params.historyPhraseShare
             slot.setContext(context, ngramContext)
         }
         val typed = request.composing.text
@@ -292,6 +293,7 @@ class KibordeEngine private constructor(
                 if (seen.add(CharFolding.lower(text))) out += Suggestion(text, SuggestionKind.PREDICTION, candidates.score[i], fromHistory(i))
             }
             if (elisions > 0) completeElisions(request.previousTokens, out)
+            if (config.learningEnabled && params.phraseMinCount > 0f) completePhrases(last, before, out)
         }
         if (config.emojiSuggestions && last != null && !Tokenizer.isBoundary(last)) {
             for (e in emoji.suggest(last, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
@@ -326,6 +328,44 @@ class KibordeEngine private constructor(
                 break
             }
         }
+    }
+
+    /**
+     * Extends a predicted word into the phrase the user always writes after it in this context
+     * ("tu fais quoi" -> "ce soir"): the user's history must have the word after the last two
+     * tokens, then each next word after the previous two, every time at least
+     * [CorrectionParams.phraseMinCount] times and as [CorrectionParams.phraseMinShare] of what
+     * followed. One tap then writes the whole phrase.
+     */
+    private fun completePhrases(last: String?, before: String?, out: MutableList<Suggestion>) {
+        if (last == null || before == null) return
+        val history = userData.history
+        for (j in out.indices) {
+            val s = out[j]
+            if (s.kind != SuggestionKind.PREDICTION || s.text.endsWith('\'') || ' ' in s.text) continue
+            val first = CharFolding.lower(s.text)
+            if (!isPhraseStep(history.successors(before, last), first)) continue
+            val words = ArrayList<String>(MAX_PHRASE_WORDS)
+            words += s.text
+            var p2: String = last
+            var p1 = first
+            while (words.size < MAX_PHRASE_WORDS) {
+                val row = history.successors(p2, p1)
+                val next = row.maxByOrNull { it.value }?.key ?: break
+                if (next.endsWith('\'') || Tokenizer.isBoundary(next) || !isPhraseStep(row, next)) break
+                words += history.formOf(next) ?: next
+                p2 = p1
+                p1 = next
+            }
+            if (words.size < 2) continue
+            val phrase = words.joinToString(" ")
+            if (out.none { it.text.equals(phrase, ignoreCase = true) }) out[j] = s.copy(text = phrase, fromUserHistory = false)
+        }
+    }
+
+    private fun isPhraseStep(row: Map<String, Float>, word: String): Boolean {
+        val c = row[word] ?: return false
+        return c >= params.phraseMinCount && c >= params.phraseMinShare * row.values.sum()
     }
 
     override fun onWordCommitted(event: CommitEvent) {
@@ -537,6 +577,8 @@ class KibordeEngine private constructor(
         private val DEFAULT_GEOMETRY = StandardLayouts.azertyPhone()
         private const val MAX_RANKED = 40
         private const val MAX_EMOJI = 2
+        /** Words of a phrase suggestion (the predicted word included). */
+        private const val MAX_PHRASE_WORDS = 3
         private const val MAX_LEARNED_LENGTH = 40
 
         /** Count (with decay) from which a word typed by the user becomes known. */

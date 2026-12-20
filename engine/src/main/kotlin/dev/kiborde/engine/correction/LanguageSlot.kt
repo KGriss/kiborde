@@ -27,6 +27,9 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
 
     /** Weight λ of the neural model in the mixture (0: n-gram only). */
     var neuralWeight = 0f
+
+    /** Share of the user's phrases in the history estimate ([CorrectionParams.historyPhraseShare]). */
+    var phraseShare = 0.6f
     private val neural: NeuralContext? = dict.neural?.let { NeuralContext(it) }
     private var neuralActive = false
     private var logLambda = 0f
@@ -134,9 +137,9 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
         if (prev < 0) return pUni
         val pBi = historyBi[(prev.toLong() shl 32) or word.toLong()] / (historyPrevTotal[prev.toLong()] + 5f)
         if (pBi <= 0f) return pUni
-        if (prev2 >= 0 && historyTri.size > 0) {
+        if (prev2 >= 0 && historyTri.size > 0 && phraseShare > 0f) {
             val pTri = historyTri[triKey(prev2, prev, word)] / (historyPairTotal[pairKey(prev2, prev)] + 2f)
-            if (pTri > 0f) return TRI_SHARE * pTri + (1f - TRI_SHARE) * (0.6f * pBi + 0.4f * pUni)
+            if (pTri > 0f) return phraseShare * pTri + (1f - phraseShare) * (0.6f * pBi + 0.4f * pUni)
         }
         return 0.6f * pBi + 0.4f * pUni
     }
@@ -177,9 +180,6 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
 
     private companion object {
         const val MIN_ELISIONS = 8
-
-        /** Share of the user's phrases (trigrams) in the history estimate, when the pair was seen. */
-        const val TRI_SHARE = 0.6f
 
         /** Word ids are packed on 21 bits in the trigram keys. */
         const val ID_BITS = 21

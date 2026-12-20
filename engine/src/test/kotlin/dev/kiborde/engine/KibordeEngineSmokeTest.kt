@@ -107,6 +107,28 @@ class KibordeEngineSmokeTest {
     }
 
     @Test
+    fun offersThePhraseTheUserAlwaysWrites() {
+        val e = KibordeEngine.create(listOf(MiniCorpus.french()), Files.createTempDirectory("kiborde-phrase").toFile())
+        fun predictions(before: String) =
+            e.suggest(SuggestionRequest(Tokenizer.previousTokens(before), TypedWord.EMPTY)).suggestions.map { it.text.lowercase() }
+        fun commit(text: String) {
+            var before = ""
+            for (w in text.split(' ')) {
+                e.onWordCommitted(CommitEvent(Tokenizer.previousTokens(before), w, w, false, false))
+                before += "$w "
+            }
+        }
+        commit("Salut tu viens ce soir")
+        assertTrue(predictions("Salut tu viens ").none { ' ' in it })
+        repeat(2) { commit("Salut tu viens ce soir") }
+        assertTrue("ce soir" in predictions("Salut tu viens "), "${predictions("Salut tu viens ")}")
+        // Not in another context, nor without learning.
+        assertTrue(predictions("Je vais ").none { ' ' in it })
+        e.updateConfig(EngineConfig(learningEnabled = false))
+        assertTrue(predictions("Salut tu viens ").none { ' ' in it })
+    }
+
+    @Test
     fun reloadPicksUpARestoredHistory() {
         val src = Files.createTempDirectory("kiborde-src").toFile()
         KibordeEngine.create(listOf(MiniCorpus.french()), src).apply {

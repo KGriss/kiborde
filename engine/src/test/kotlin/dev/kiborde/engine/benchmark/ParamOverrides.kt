@@ -15,6 +15,11 @@ object ParamOverrides {
             p = when (k) {
                 "neuralWeight" -> p.copy(neuralWeight = f!!, predictionNeuralWeight = f)
                 "predNeuralWeight" -> p.copy(predictionNeuralWeight = f!!)
+                "historyWeight" -> p.copy(historyWeight = f!!, predictionHistoryWeight = f)
+                "predHistoryWeight" -> p.copy(predictionHistoryWeight = f!!)
+                "phraseShare" -> p.copy(historyPhraseShare = f!!)
+                "phraseMinCount" -> p.copy(phraseMinCount = f!!)
+                "phraseMinShare" -> p.copy(phraseMinShare = f!!)
                 "revMargin" -> p.copy(revision = p.revision.copy(margin = f!!))
                 "revAccent" -> p.copy(revision = p.revision.copy(accentPenalty = f!!))
                 "revHomophone" -> p.copy(revision = p.revision.copy(homophonePenalty = f!!))
