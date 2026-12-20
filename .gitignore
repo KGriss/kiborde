@@ -22,3 +22,4 @@ __pycache__/
 # Claude worktrees
 .claude/worktrees/
 tools/corpus/.venv/
+tools/lm/.venv/

@@ -1,0 +1,6 @@
+# Training environment for the neural language model (step 2).
+# Create with:  uv venv --python 3.12 tools/lm/.venv
+#               VIRTUAL_ENV=tools/lm/.venv uv pip install -r tools/lm/requirements.txt --index-url https://download.pytorch.org/whl/cu124 --extra-index-url https://pypi.org/simple
+# cu124 wheels: newest CUDA the NVIDIA 550 driver accepts, and they still ship Pascal (sm_60) kernels.
+torch==2.6.0
+numpy

@@ -77,8 +77,13 @@ class KibordeEngine private constructor(
     // Gesture typing: see dev.kiborde.engine.gesture.GestureDecoder.
     private val gestureDecoder = GestureDecoder().also { it.prepareAsync(dictionaries, DEFAULT_GEOMETRY) }
 
-    override fun decodeGesture(request: GestureRequest): SuggestionResult =
-        gestureDecoder.decode(request, if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, slots, userLexicon)
+    override fun decodeGesture(request: GestureRequest): SuggestionResult {
+        for (slot in slots) slot.neuralWeight = neuralWeight()
+        return gestureDecoder.decode(request, if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, slots, userLexicon)
+    }
+
+    /** Weight of the neural model in this request's scores (0 when disabled). */
+    private fun neuralWeight(): Float = if (config.neuralModel) params.neuralWeight else 0f
 
     /** Applies new user settings (cheap: no dictionary reload). */
     fun updateConfig(config: EngineConfig) {
@@ -172,6 +177,7 @@ class KibordeEngine private constructor(
         val context = if (clauseStart && request.composing.text.isNotEmpty()) emptyList() else request.previousTokens
         for (slot in slots) {
             slot.logPrior = mixer.logPrior(slot.source)
+            slot.neuralWeight = neuralWeight()
             slot.setContext(context)
         }
         val typed = request.composing.text
@@ -243,7 +249,7 @@ class KibordeEngine private constructor(
         val prefix = Tokenizer.normalizeApostrophes(typed.substring(0, length))
         val rest = TypedWord(typed.substring(length), request.composing.touches.subList(length, typed.length))
         val restCaps = if (request.capsMode == CapsMode.ALL) CapsMode.ALL else CapsMode.NONE
-        val sub = suggest(request.copy(previousTokens = (request.previousTokens + prefix).takeLast(3), composing = rest, capsMode = restCaps))
+        val sub = suggest(request.copy(previousTokens = (request.previousTokens + prefix).takeLast(Tokenizer.MAX_CONTEXT), composing = rest, capsMode = restCaps))
         fun map(s: Suggestion) = when (s.kind) {
             SuggestionKind.EMOJI -> s
             SuggestionKind.TYPED -> s.copy(text = typed)
@@ -297,7 +303,8 @@ class KibordeEngine private constructor(
             context.clear()
             previous.lastOrNull()?.let { context += it }
             context += CharFolding.lower(s.text)
-            for (slot in slots) slot.setContext(context)
+            // N-grams only here: re-pointing the neural model would cost a full softmax, twice.
+            for (slot in slots) { slot.neuralWeight = 0f; slot.setContext(context) }
             predictor.run(slots, userLexicon, userData.history, context.last(), config.blockOffensiveWords)
             activeCandidates = predictor.candidates
             textCount = 0
@@ -459,6 +466,7 @@ class KibordeEngine private constructor(
         if (slots.size < 2) return
         val ll = FloatArray(slots.size) { k ->
             val slot = slots[k]
+            slot.neuralWeight = 0f // n-grams are enough to tell languages apart
             slot.setContext(previous)
             val id = slot.dict.tokenId(word)
             if (id < 0) AutocorrectPolicy.unknownLogProb(params, word.length) else slot.lm.logProb(slot.ctx, id)

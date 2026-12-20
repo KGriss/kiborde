@@ -81,7 +81,7 @@ android {
 
     androidResources {
         // Binary dictionaries are memory-mapped / streamed: keep them uncompressed.
-        noCompress += listOf("kdict")
+        noCompress += listOf("kdict", "knlm")
     }
 
     testOptions {

@@ -36,6 +36,11 @@ data class CorrectionParams(
     /** ln P floor of user dictionary words, and history interpolation weight. */
     val userWordLogProb: Float = -10.0f,
     val historyWeight: Float = 0.15f,
+    /**
+     * Weight of the neural language model in the mixture λ·P_neural + (1 − λ)·P_ngram, when the
+     * dictionary has one and [dev.kiborde.engine.EngineConfig.neuralModel] is on (0 disables it).
+     */
+    val neuralWeight: Float = 0.75f,
     /** A predicted elision is shown merged with its best successor when ln P(successor) >= this. */
     val elisionMergeMinLogProb: Float = -0.7f,
     /** Multilingual priors: weight of the recent-language evidence (see LanguageMixer). */

@@ -6,6 +6,7 @@ import dev.kiborde.engine.KibordeEngine
 import dev.kiborde.engine.LanguageConfig
 import dev.kiborde.engine.correction.CorrectionParams
 import dev.kiborde.engine.dict.Dictionary
+import dev.kiborde.engine.neural.NeuralLanguageModel
 import dev.kiborde.engine.spatial.StandardLayouts
 import java.io.File
 import java.nio.file.Files
@@ -41,6 +42,13 @@ fun main(args: Array<String>) {
     val frLoad = measureLoad(frDictFile)
     val enLoad = if (enDictFile.exists()) measureLoad(enDictFile) else null
     val fr = frLoad.dict
+    // Neural language model: --nlm <file> ("off" for none), default the app asset when present.
+    val nlmFile = (opts["nlm"] ?: "$root/app/src/main/assets/dict/fr.knlm").takeIf { it != "off" }?.let(::File)?.takeIf { it.isFile }
+    if (nlmFile != null) {
+        val t = System.nanoTime()
+        fr.attachNeuralModel(NeuralLanguageModel.load(nlmFile))
+        System.err.println("neural model ${nlmFile.name} attached in ${(System.nanoTime() - t) / 1_000_000} ms")
+    }
     val en = enLoad?.dict
 
     md.line("# Kiborde engine benchmark")

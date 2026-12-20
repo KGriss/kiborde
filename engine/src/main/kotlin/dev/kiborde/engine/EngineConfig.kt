@@ -17,6 +17,8 @@ data class EngineConfig(
     val nextWordPrediction: Boolean = true,
     val emojiSuggestions: Boolean = true,
     val learningEnabled: Boolean = true,
+    /** Use the neural language model of the dictionaries that have one. */
+    val neuralModel: Boolean = true,
     /** Re-examine the previous word once the next one is typed ([SuggestionEngine.reviseWord]). */
     val revisePreviousWord: Boolean = true,
     /** Learn where the user taps each key (needs [learningEnabled]). */

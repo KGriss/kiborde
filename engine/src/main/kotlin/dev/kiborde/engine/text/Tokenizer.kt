@@ -25,6 +25,12 @@ object Tokenizer {
      */
     const val CLAUSE_START = "<c>"
 
+    /**
+     * Context tokens given to the engine: the whole current segment up to this many words (the
+     * n-gram model uses the last two, the neural model all of them).
+     */
+    const val MAX_CONTEXT = 24
+
     /** Elided forms (without the apostrophe), lower case. */
     val ELISIONS: Set<String> = setOf(
         "l", "d", "j", "m", "t", "s", "n", "c", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu",
@@ -119,7 +125,7 @@ object Tokenizer {
      * Returns at most [max] tokens, oldest first. Returns [SENTENCE_START] (alone or as first
      * element) when the context begins a sentence / the field.
      */
-    fun previousTokens(textBeforeCursor: String, max: Int = 3): List<String> {
+    fun previousTokens(textBeforeCursor: String, max: Int = MAX_CONTEXT): List<String> {
         val window = if (textBeforeCursor.length > 300) textBeforeCursor.takeLast(300) else textBeforeCursor
         val fieldStart = window.length == textBeforeCursor.length
         val segs = segments(window)

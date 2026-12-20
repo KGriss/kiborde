@@ -168,7 +168,7 @@ class Benchmark(
                 val tokens = segment
                 var i = if (Tokenizer.isBoundary(tokens[0])) 1 else 0
                 while (i < tokens.size) {
-                    val context = tokens.subList(maxOf(0, i - 3), i)
+                    val context = tokens.subList(maxOf(0, i - Tokenizer.MAX_CONTEXT), i)
                     // Next-word prediction for every token.
                     val pred = engine.suggest(SuggestionRequest(context, TypedWord.EMPTY, capsFor(tokens, i), 3, learningAllowed = false))
                     val p = pred.suggestions.filter { it.kind == SuggestionKind.PREDICTION }.map { CharFolding.lower(it.text) }
