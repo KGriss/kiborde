@@ -1,6 +1,7 @@
 package dev.kiborde.engine
 
 import dev.kiborde.engine.testutil.MiniCorpus
+import dev.kiborde.engine.text.Tokenizer
 import dev.kiborde.engine.testutil.Typing
 import java.nio.file.Files
 import kotlin.test.Test
@@ -83,6 +84,26 @@ class KibordeEngineSmokeTest {
         assertEquals("bonjour", auto("", "bonjoir")?.lowercase())
         assertEquals("bonjour", KibordeEngine.create(listOf(MiniCorpus.french()), dir)
             .suggest(Typing.request("", "bonjoir")).autoCorrection?.text?.lowercase())
+    }
+
+    @Test
+    fun learnsTheUsersPhrases() {
+        val e = KibordeEngine.create(listOf(MiniCorpus.french()), Files.createTempDirectory("kiborde-phrases").toFile())
+        fun commit(text: String) {
+            var before = ""
+            for (w in text.split(' ')) {
+                e.onWordCommitted(CommitEvent(Tokenizer.previousTokens(before), w, w, false, false))
+                before += "$w "
+            }
+        }
+        // "est" is followed by both words; the word before tells them apart.
+        repeat(4) { commit("Pierre est venu"); commit("Paris est grande") }
+        fun predictions(before: String) =
+            e.suggest(SuggestionRequest(Tokenizer.previousTokens(before), TypedWord.EMPTY, maxSuggestions = 8)).suggestions.map { it.text.lowercase() }
+        val afterPierre = predictions("Pierre est ")
+        val afterParis = predictions("Paris est ")
+        assertTrue(afterPierre.indexOf("venu") in 0 until afterPierre.indexOf("grande").let { if (it < 0) 99 else it }, "$afterPierre")
+        assertTrue(afterParis.indexOf("grande") in 0 until afterParis.indexOf("venu").let { if (it < 0) 99 else it }, "$afterParis")
     }
 
     @Test

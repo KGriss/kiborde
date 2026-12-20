@@ -4,11 +4,12 @@ import dev.kiborde.engine.text.CharFolding
 import java.io.File
 
 /**
- * What the user typed, learned locally: unigram and bigram counts (with exponential decay and
- * a size cap) and the words whose autocorrection the user reverted.
+ * What the user typed, learned locally: unigram, bigram and trigram counts (with exponential decay
+ * and a size cap) and the words whose autocorrection the user reverted. The trigrams are the
+ * user's short phrases: "tu fais quoi" -> "ce", then "quoi ce" -> "soir".
  *
  * Keys are lower-case; the most recent committed form of each word is kept for display.
- * Persisted as a small TSV file (see [save]).
+ * Persisted as a small TSV file (see [save]); files written before the trigrams load as is.
  */
 internal class LearnedHistory {
 
@@ -18,6 +19,9 @@ internal class LearnedHistory {
     /** Lower-case previous token -> (lower-case word -> count). */
     private val bigrams = HashMap<String, HashMap<String, Float>>()
     private var bigramEntries = 0
+    /** Lower-case "previous2 previous1" ([pairKey]) -> (lower-case word -> count). */
+    private val trigrams = HashMap<String, HashMap<String, Float>>()
+    private var trigramEntries = 0
     /**
      * Lower-case typed word -> lower-case corrections the user undid. [ANY] means "never correct
      * this word" (legacy entries, or several different corrections undone).
@@ -43,6 +47,12 @@ internal class LearnedHistory {
     /** Words seen after [previous] (lower case) with their counts. */
     fun successors(previous: String): Map<String, Float> = bigrams[CharFolding.lower(previous)].orEmpty()
 
+    /** Words seen after [previous2] [previous1] (lower case) with their counts. */
+    fun successors(previous2: String, previous1: String): Map<String, Float> = trigrams[pairKey(previous2, previous1)].orEmpty()
+
+    fun trigramCount(previous2: String, previous1: String, word: String): Float =
+        trigrams[pairKey(previous2, previous1)]?.get(CharFolding.lower(word)) ?: 0f
+
     /** Display form of a learned word (lower-case key), or null. */
     fun formOf(lower: String): String? = unigrams[lower]?.form
 
@@ -55,8 +65,12 @@ internal class LearnedHistory {
         return ANY in set || key(correction) in set
     }
 
-    /** Records a committed [word] after [previous] (a token, `<s>`, or null when no context). */
-    fun recordCommit(previous: String?, word: String, weight: Float = 1f) {
+    /**
+     * Records a committed [word] after [previous] (a token, `<s>`, or null when no context), itself
+     * after [previous2] (a word or `<s>` / `<c>`; null when [previous] starts the context or is a
+     * marker itself).
+     */
+    fun recordCommit(previous: String?, word: String, weight: Float = 1f, previous2: String? = null) {
         val lower = CharFolding.lower(word)
         val u = unigrams.getOrPut(lower) { Unigram(word, 0f) }
         u.form = word
@@ -65,6 +79,10 @@ internal class LearnedHistory {
         if (previous != null) {
             val row = bigrams.getOrPut(CharFolding.lower(previous)) { HashMap(4) }
             if (row.put(lower, (row[lower] ?: 0f) + weight) == null) bigramEntries++
+            if (previous2 != null) {
+                val tri = trigrams.getOrPut(pairKey(previous2, previous)) { HashMap(2) }
+                if (tri.put(lower, (tri[lower] ?: 0f) + weight) == null) trigramEntries++
+            }
         }
         version++
         if (++commitsSinceDecay >= DECAY_PERIOD) decay()
@@ -86,6 +104,10 @@ internal class LearnedHistory {
         bigrams.remove(lower)
         bigrams.values.forEach { it.remove(lower) }
         bigramEntries = bigrams.values.sumOf { it.size }
+        trigrams.keys.removeAll { k -> k.split(PAIR).any { it == lower } }
+        trigrams.values.forEach { it.remove(lower) }
+        trigrams.values.removeAll { it.isEmpty() }
+        trigramEntries = trigrams.values.sumOf { it.size }
         reverted -= lower
         version++
     }
@@ -97,6 +119,16 @@ internal class LearnedHistory {
     /** Calls [action] with every bigram (lower-case previous token and word). */
     fun forEachBigram(action: (previous: String, word: String, count: Float) -> Unit) {
         for ((prev, row) in bigrams) for ((w, c) in row) action(prev, w, c)
+    }
+
+    /** Calls [action] with every trigram (lower-case previous tokens and word). */
+    fun forEachTrigram(action: (previous2: String, previous1: String, word: String, count: Float) -> Unit) {
+        for ((key, row) in trigrams) {
+            val sep = key.indexOf(PAIR)
+            val p2 = key.substring(0, sep)
+            val p1 = key.substring(sep + 1)
+            for ((w, c) in row) action(p2, p1, w, c)
+        }
     }
 
     /** Calls [action] with every unigram (display form). */
@@ -126,10 +158,22 @@ internal class LearnedHistory {
             bigrams.values.removeAll { it.isEmpty() }
             bigramEntries = bigrams.values.sumOf { it.size }
         }
+        for (row in trigrams.values) {
+            row.replaceAll { _, c -> c * DECAY }
+            row.values.removeAll { it < MIN_COUNT }
+        }
+        trigrams.values.removeAll { it.isEmpty() }
+        trigramEntries = trigrams.values.sumOf { it.size }
+        if (trigramEntries > MAX_TRIGRAMS) {
+            val threshold = trigrams.values.flatMap { it.values }.sortedDescending()[MAX_TRIGRAMS]
+            for (row in trigrams.values) row.values.removeAll { it <= threshold }
+            trigrams.values.removeAll { it.isEmpty() }
+            trigramEntries = trigrams.values.sumOf { it.size }
+        }
     }
 
     fun clear() {
-        unigrams.clear(); bigrams.clear(); reverted.clear(); total = 0f; bigramEntries = 0
+        unigrams.clear(); bigrams.clear(); trigrams.clear(); reverted.clear(); total = 0f; bigramEntries = 0; trigramEntries = 0
         version++
     }
 
@@ -138,6 +182,7 @@ internal class LearnedHistory {
         w.write("$HEADER\n")
         for (u in unigrams.values) w.write("u\t${u.form}\t${u.count}\n")
         for ((prev, row) in bigrams) for ((word, c) in row) w.write("b\t$prev\t$word\t$c\n")
+        forEachTrigram { p2, p1, word, c -> w.write("t\t$p2\t$p1\t$word\t$c\n") }
         for ((typed, set) in reverted) for (c in set) {
             w.write(if (c == ANY) "r\t$typed\n" else "r\t$typed\t$c\n")
         }
@@ -145,7 +190,7 @@ internal class LearnedHistory {
 
     /** Replaces the content with [file]'s (ignored if missing or unreadable). */
     fun load(file: File) {
-        unigrams.clear(); bigrams.clear(); reverted.clear(); total = 0f; bigramEntries = 0
+        unigrams.clear(); bigrams.clear(); trigrams.clear(); reverted.clear(); total = 0f; bigramEntries = 0; trigramEntries = 0
         val lines = AtomicFiles.readLines(file)
         if (lines.isNotEmpty()) {
             for (line in lines) {
@@ -157,6 +202,10 @@ internal class LearnedHistory {
                     f[0] == "b" && f.size == 4 -> f[3].toFloatOrNull()?.let { c ->
                         bigrams.getOrPut(CharFolding.lower(f[1])) { HashMap(4) }[CharFolding.lower(f[2])] = c
                         bigramEntries++
+                    }
+                    f[0] == "t" && f.size == 5 -> f[4].toFloatOrNull()?.let { c ->
+                        trigrams.getOrPut(pairKey(f[1], f[2])) { HashMap(2) }[CharFolding.lower(f[3])] = c
+                        trigramEntries++
                     }
                     f[0] == "r" && f.size == 2 -> reverted.getOrPut(f[1]) { HashSet(2) } += ANY
                     f[0] == "r" && f.size == 3 -> reverted.getOrPut(f[1]) { HashSet(2) } += f[2]
@@ -173,10 +222,15 @@ internal class LearnedHistory {
         private const val REVERTS_TO_PROTECT = 2
 
         private fun key(correction: String) = CharFolding.lower(correction).replace('’', '\'')
+
+        /** Separator of the two context tokens of a trigram key (never in a token). */
+        private const val PAIR = '\u0001'
+        private fun pairKey(previous2: String, previous1: String) = CharFolding.lower(previous2) + PAIR + CharFolding.lower(previous1)
         private const val DECAY_PERIOD = 500
         private const val DECAY = 0.97f
         private const val MIN_COUNT = 0.1f
         private const val MAX_UNIGRAMS = 15_000
         private const val MAX_BIGRAMS = 40_000
+        private const val MAX_TRIGRAMS = 40_000
     }
 }

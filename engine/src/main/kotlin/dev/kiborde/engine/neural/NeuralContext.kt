@@ -95,8 +95,15 @@ internal class NeuralBinding(val dict: Dictionary, val model: NeuralLanguageMode
 
 /**
  * The network's view of the current context for one language slot: the LSTM states along the
- * current segment (reused while the user types: a new request usually shares its whole context
+ * text being written (reused while the user types: a new request usually shares its whole context
  * with the previous one) and the network's own best next words.
+ *
+ * The context runs across commas and sentences (`<c>` and `<s>` tokens in the middle of it), from
+ * a segment start, up to [MAX_IDS] ids as in training (`tools/lm/train.py`). Moving that start
+ * forward would mean running the network again over the whole window, so a second track is
+ * started near the end once the main one is half full and advanced with it: when the main track
+ * is full, the second one takes over (it already holds the last half of the window). Each new word
+ * thus costs one LSTM step, two in long texts, and never a whole window.
  *
  * The model is trained self-normalised (log Z ≈ 0, see `tools/lm/train.py`): a raw logit is used
  * as a log-probability, so a new context costs one LSTM step and no scan of the whole vocabulary
@@ -105,10 +112,79 @@ internal class NeuralBinding(val dict: Dictionary, val model: NeuralLanguageMode
 internal class NeuralContext(private val binding: NeuralBinding, private val predictions: Boolean = true) {
     private val lm = binding.lm
     private val zero = lm.newState()
-    private val states = Array(MAX_IDS) { lm.newState() }
-    private val ids = IntArray(MAX_IDS)
-    private var length = 0
-    private val newIds = IntArray(MAX_IDS)
+
+    /** Ids fed from a zero state: a start token (`<s>` / `<c>`), then tokens of the context. */
+    private inner class Track {
+        val states = Array(MAX_IDS) { lm.newState() }
+        val ids = IntArray(MAX_IDS)
+        var length = 0
+        /** ids[0] is a `<c>` that stands for no token of the context (the track starts mid-segment). */
+        var synthetic = false
+        /** Index in the current request's tokens of ids[1]. */
+        var at = 0
+
+        /**
+         * Follows the context from the previous request to this one: the previous tokens from
+         * [shift] on are the first [common] tokens of this request. Returns how many ids of the
+         * track are still valid (0: none).
+         */
+        fun follow(shift: Int, common: Int): Int {
+            if (length == 0 || common == 0) return 0
+            at -= shift
+            // ids[k] (k >= 1) stands for token at + k - 1; ids[0] for token at - 1 unless synthetic.
+            // A track that starts before the window is still right if the text only grew.
+            val inside = at >= (if (synthetic) 0 else 1)
+            if (!inside && shift + common != previousCount) return 0
+            if (!synthetic && at - 1 >= common) return 0
+            return (1 + common - at).coerceIn(1, length)
+        }
+
+        /** Ids needed to run this track to the end of the context. */
+        fun wanted(): Int = 1 + count - at
+
+        /** Keeps the first [valid] states and runs the rest of the context; true if it changed. */
+        fun extend(valid: Int): Boolean {
+            val n = wanted()
+            if (valid == n && n == length) return false
+            for (k in valid until n) {
+                steps++
+                if (k > 0) ids[k] = tokens[at + k - 1]
+                lm.copy(if (k == 0) zero else states[k - 1], states[k])
+                lm.step(states[k], ids[k])
+            }
+            length = n
+            return true
+        }
+
+        /** Starts this track over: from the marker at [a] - 1, or synthetic at [a]. */
+        fun start(a: Int, fromMarker: Boolean) {
+            at = a
+            synthetic = !fromMarker
+            ids[0] = if (fromMarker) tokens[a - 1] else NeuralBinding.CLAUSE
+            length = 0
+            extend(0)
+        }
+    }
+
+    /** LSTM steps run so far (tests). */
+    internal var steps = 0L
+        private set
+
+    /** Index in the last request's tokens where the network's window starts, and whether it starts with a marker (tests). */
+    internal val window: Pair<Int, Boolean> get() = (if (main.synthetic) main.at else main.at - 1) to !main.synthetic
+
+    private var main = Track()
+    private var spare = Track()
+    private var shadowActive = false
+
+    /** The request's tokens (network ids), and which of them are segment markers. */
+    private var tokens = IntArray(Tokenizer.MAX_CONTEXT)
+    private var boundary = BooleanArray(Tokenizer.MAX_CONTEXT)
+    private var count = 0
+    private var previous = IntArray(Tokenizer.MAX_CONTEXT)
+    private var previousCount = 0
+    private var outputsValid = false
+
     private var z = FloatArray(0)
     private var logUnk = 0f
     private val topLogit = FloatArray(TOP_K)
@@ -120,25 +196,69 @@ internal class NeuralContext(private val binding: NeuralBinding, private val pre
 
     /** Points the network at [previousTokens] (the engine's context convention). */
     fun set(previousTokens: List<String>) {
-        // Network input: the segment start token, then the segment's words.
-        var n = 0
-        val first = previousTokens.firstOrNull()
-        newIds[n++] = if (first == Tokenizer.SENTENCE_START) NeuralBinding.BOS else NeuralBinding.CLAUSE
-        val from = if (first == Tokenizer.SENTENCE_START || first == Tokenizer.CLAUSE_START) 1 else 0
-        val skip = (previousTokens.size - from - (MAX_IDS - 1)).coerceAtLeast(0)
-        for (k in from + skip until previousTokens.size) newIds[n++] = binding.tokenId(previousTokens[k])
-        var common = 0
-        while (common < n && common < length && ids[common] == newIds[common]) common++
-        if (common == n && n == length) return
-        for (k in common until n) {
-            lm.copy(if (k == 0) zero else states[k - 1], states[k])
-            lm.step(states[k], newIds[k])
-            ids[k] = newIds[k]
+        val swap = previous; previous = tokens; tokens = swap
+        previousCount = count
+        val from = (previousTokens.size - Tokenizer.MAX_CONTEXT).coerceAtLeast(0)
+        count = previousTokens.size - from
+        for (k in 0 until count) {
+            val t = previousTokens[from + k]
+            tokens[k] = binding.tokenId(t)
+            boundary[k] = Tokenizer.isBoundary(t)
         }
-        length = n
-        computeOutputs(states[n - 1])
+        // How the context moved: the previous tokens from `shift` on start this one (the oldest
+        // tokens fall out of the window as the text grows).
+        var shift = 0
+        var common = -1
+        for (d in 0..minOf(previousCount, MAX_SHIFT)) {
+            var c = 0
+            while (c < count && d + c < previousCount && tokens[c] == previous[d + c]) c++
+            if (c > common) { common = c; shift = d }
+        }
+        val m = main.follow(shift, common)
+        val s = if (shadowActive) spare.follow(shift, common) else 0
+        var changed: Boolean
+        if (m > 0 && main.wanted() <= MAX_IDS) {
+            changed = main.extend(m)
+        } else {
+            if (s > 0 && spare.wanted() <= MAX_IDS) {
+                // The second track takes over.
+                val old = main; main = spare; spare = old
+                main.extend(s)
+            } else {
+                startFresh()
+            }
+            shadowActive = false
+            changed = true
+        }
+        if (shadowActive) {
+            if (s > 0 && spare.wanted() <= MAX_IDS) spare.extend(s) else shadowActive = false
+        }
+        if (!shadowActive && main.length >= SHADOW_AT) startShadow()
+        if (changed || !outputsValid) {
+            computeOutputs(main.states[main.length - 1])
+            outputsValid = true
+        }
     }
 
+    /** Main track over as much of the context as fits, from a segment start when possible. */
+    private fun startFresh() {
+        if (count + 1 <= MAX_IDS && (count == 0 || !boundary[0])) return main.start(0, fromMarker = false)
+        for (b in 0 until count) {
+            if (boundary[b] && count - b <= MAX_IDS) return main.start(b + 1, fromMarker = true)
+        }
+        main.start(count - (MAX_IDS - 1), fromMarker = false)
+    }
+
+    /** Second track from the last segment start if it is near the end, else at the end. */
+    private fun startShadow() {
+        var a = count
+        var fromMarker = false
+        for (b in count - 1 downTo maxOf(0, count - SHADOW_LOOKBACK)) {
+            if (boundary[b]) { a = b + 1; fromMarker = true; break }
+        }
+        spare.start(a, fromMarker)
+        shadowActive = true
+    }
     /** The network's output features after the context (owned by the context; do not modify). */
     val features: FloatArray get() = z
 
@@ -171,8 +291,17 @@ internal class NeuralContext(private val binding: NeuralBinding, private val pre
     }
 
     companion object {
-        /** Segment start token + up to [Tokenizer.MAX_CONTEXT] words. */
-        val MAX_IDS = Tokenizer.MAX_CONTEXT + 1
+        /** Start token + up to 32 tokens: the training rows' length (`train.py --window 33`). */
+        const val MAX_IDS = 33
+
+        /** The second track starts once the main one holds this many ids... */
+        const val SHADOW_AT = 17
+
+        /** ...at the last segment start among the last tokens, if any. */
+        const val SHADOW_LOOKBACK = 4
+
+        /** Oldest tokens that may fall out of the context between two requests. */
+        const val MAX_SHIFT = 8
         const val TOP_K = 24
 
         /** Words scanned for the network's own predictions (the most frequent ones). */

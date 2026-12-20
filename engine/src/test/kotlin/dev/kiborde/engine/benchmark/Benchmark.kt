@@ -216,7 +216,7 @@ class Benchmark(
                         i += 2
                     } else if (isElision) {
                         // Typed with its apostrophe: committed as-is by the IME.
-                        engine.onWordCommitted(CommitEvent(context, tok, tok, wasAutoCorrected = false, wasPickedFromSuggestions = false, learningAllowed = false))
+                        engine.onWordCommitted(CommitEvent(context, tok, tok, wasAutoCorrected = false, wasPickedFromSuggestions = false, learningAllowed = learn))
                         if (revise) pending?.let { revisePending(it, tok + (tokens.getOrNull(i + 1) ?: "")) }
                         pending?.let(::finalize)
                         pending = null

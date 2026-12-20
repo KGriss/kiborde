@@ -26,15 +26,20 @@ object Tokenizer {
     const val CLAUSE_START = "<c>"
 
     /**
-     * Context tokens given to the engine: the whole current segment up to this many words (the
-     * n-gram model uses the last two, the neural model all of them).
+     * Context tokens given to the engine: the last tokens of the text being written, across
+     * commas and sentences, each segment introduced by its marker ([SENTENCE_START] or
+     * [CLAUSE_START]). The n-gram model uses the last two tokens of the current segment, the
+     * neural model up to 32 tokens (see `NeuralContext`).
      */
-    const val MAX_CONTEXT = 24
+    const val MAX_CONTEXT = 40
 
     /** Elided forms (without the apostrophe), lower case. */
     val ELISIONS: Set<String> = setOf(
         "l", "d", "j", "m", "t", "s", "n", "c", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu",
     )
+
+    /** Characters of text before the cursor that [previousTokens] looks at. */
+    private const val WINDOW_CHARS = 300
 
     private val SENTENCE_TERMINATORS = charArrayOf('.', '!', '?', '…', '\n', '\r')
     private val CLAUSE_BREAKS = charArrayOf(',', ';', ':')
@@ -122,29 +127,46 @@ object Tokenizer {
     /**
      * Extracts the context tokens preceding the cursor, for [dev.kiborde.engine.SuggestionRequest.previousTokens].
      * [textBeforeCursor] must NOT include the word being composed.
-     * Returns at most [max] tokens, oldest first. Returns [SENTENCE_START] (alone or as first
-     * element) when the context begins a sentence / the field.
+     * Returns at most [max] tokens, oldest first: the text's segments, each introduced by its
+     * marker ([SENTENCE_START] at the start of the field and after `. ! ? …` or a line break,
+     * [CLAUSE_START] after any other break: `, ; :`, other punctuation, a number), and a final
+     * marker when the text ends with a break. "Salut. Tu vas bien, " gives
+     * `[<s>, Salut, <s>, Tu, vas, bien, <c>]`. The oldest tokens are cut when there are too many;
+     * a text longer than the window does not start with a marker (nor with its first word, which
+     * may be cut).
      */
     fun previousTokens(textBeforeCursor: String, max: Int = MAX_CONTEXT): List<String> {
-        val window = if (textBeforeCursor.length > 300) textBeforeCursor.takeLast(300) else textBeforeCursor
+        val window = if (textBeforeCursor.length > WINDOW_CHARS) textBeforeCursor.takeLast(WINDOW_CHARS) else textBeforeCursor
         val fieldStart = window.length == textBeforeCursor.length
-        val segs = segments(window)
-        if (segs.isEmpty()) {
-            return if (fieldStart || endsWithSentenceTerminator(window)) listOf(SENTENCE_START) else emptyList()
+        var segs = segments(window)
+        if (!fieldStart && segs.isNotEmpty()) {
+            // The window starts at an unknown place, maybe inside a word: its first segment has
+            // no known start and loses its first word.
+            segs = listOf(segs[0].filter { it != SENTENCE_START }.drop(1)) + segs.drop(1)
         }
-        // If the text ends with a context break (e.g. ", " or ". "), the last segment is not "live".
+        val tokens = ArrayList<String>()
+        for ((k, seg) in segs.withIndex()) {
+            if (seg.isEmpty()) continue
+            if (seg[0] != SENTENCE_START && (k > 0 || fieldStart)) tokens += CLAUSE_START
+            tokens += seg
+        }
         val trimmed = window.trimEnd()
-        if (trimmed.isEmpty()) return listOf(SENTENCE_START)
-        val lastChar = normalizeApostrophes(trimmed.last().toString())[0]
-        if (lastChar in SENTENCE_TERMINATORS) return listOf(SENTENCE_START)
-        if (lastChar in CLAUSE_BREAKS) return listOf(CLAUSE_START)
-        if (!lastChar.isLetter() && lastChar != '\'' && lastChar != '-') return emptyList()
-        var last = segs.last()
-        // A segment that starts the window but not the field has an unknown start.
-        if (segs.size == 1 && !fieldStart && last.firstOrNull() == SENTENCE_START) {
-            last = last.drop(1)
+        when {
+            trimmed.isEmpty() -> if (fieldStart || tokens.isEmpty()) tokens += SENTENCE_START
+            else -> {
+                val lastChar = normalizeApostrophes(trimmed.last().toString())[0]
+                val newLine = window.length > trimmed.length && window.substring(trimmed.length).any { it == '\n' || it == '\r' }
+                val boundary = when {
+                    newLine || lastChar in SENTENCE_TERMINATORS -> SENTENCE_START
+                    lastChar.isLetter() || lastChar == '\'' || lastChar == '-' -> null
+                    else -> CLAUSE_START
+                }
+                if (boundary != null && tokens.lastOrNull() != SENTENCE_START) {
+                    if (tokens.lastOrNull() == CLAUSE_START) tokens[tokens.size - 1] = boundary else tokens += boundary
+                }
+            }
         }
-        return last.takeLast(max)
+        return contextOf(tokens, max)
     }
 
     /**
@@ -152,9 +174,13 @@ object Tokenizer {
      * first, each segment introduced by its marker ([SENTENCE_START] or [CLAUSE_START]). This is
      * what [previousTokens] returns for the same text; benchmarks that work on tokens use it.
      */
-    fun contextOf(tokens: List<String>, max: Int = MAX_CONTEXT): List<String> {
-        val start = tokens.indexOfLast { isBoundary(it) }.coerceAtLeast(0)
-        return tokens.subList(maxOf(start, tokens.size - max), tokens.size)
+    fun contextOf(tokens: List<String>, max: Int = MAX_CONTEXT): List<String> =
+        if (tokens.size <= max) tokens else tokens.subList(tokens.size - max, tokens.size)
+
+    /** The current segment of a context: from its last marker (included), or all of it. */
+    fun currentSegment(context: List<String>): List<String> {
+        val start = context.indexOfLast { isBoundary(it) }
+        return if (start <= 0) context else context.subList(start, context.size)
     }
 
     private fun endsWithSentenceTerminator(s: String): Boolean {

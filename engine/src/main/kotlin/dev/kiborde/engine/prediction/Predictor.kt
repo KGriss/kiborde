@@ -21,8 +21,12 @@ internal class Predictor(private var params: CorrectionParams) {
 
     fun updateParams(p: CorrectionParams) { params = p }
 
-    /** Fills [candidates]; [lastToken] is the last context token (null when there is none). */
-    fun run(slots: List<LanguageSlot>, user: UserLexicon, history: LearnedHistory, lastToken: String?, blockOffensive: Boolean) {
+    /**
+     * Fills [candidates]; [lastToken] is the last context token (null when there is none),
+     * [beforeToken] the one before it in the same segment.
+     */
+    fun run(slots: List<LanguageSlot>, user: UserLexicon, history: LearnedHistory, lastToken: String?, blockOffensive: Boolean,
+            beforeToken: String? = null) {
         candidates.clear()
         val hw = params.historyWeight
         for (slot in slots) {
@@ -48,8 +52,13 @@ internal class Predictor(private var params: CorrectionParams) {
             }
         }
         if (lastToken == null) return
-        // The user's own continuations (also covers learned words unknown to the dictionaries).
-        val successors = history.successors(lastToken)
+        // The user's own continuations (also covers learned words unknown to the dictionaries):
+        // after the last two tokens (the user's phrases), then after the last one.
+        if (beforeToken != null) addSuccessors(slots, user, history.successors(beforeToken, lastToken), hw)
+        addSuccessors(slots, user, history.successors(lastToken), hw)
+    }
+
+    private fun addSuccessors(slots: List<LanguageSlot>, user: UserLexicon, successors: Map<String, Float>, hw: Float) {
         if (successors.isEmpty()) return
         val total = successors.values.sum()
         for ((word, count) in successors) {

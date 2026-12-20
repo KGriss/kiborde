@@ -4,6 +4,7 @@ import dev.kiborde.engine.dict.Dictionary
 import dev.kiborde.engine.lm.LmContext
 import dev.kiborde.engine.neural.NeuralContext
 import dev.kiborde.engine.text.CharFolding
+import dev.kiborde.engine.text.Tokenizer
 import dev.kiborde.engine.user.LearnedHistory
 import dev.kiborde.engine.util.LongFloatMap
 import java.util.BitSet
@@ -42,19 +43,32 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
     var lastToken = -1
         private set
 
+    /** Id of the token before it in the same segment, or -1. */
+    var beforeToken = -1
+        private set
+
     // ---- User history, by word id --------------------------------------------------------------
     private val historyUni = LongFloatMap()
     private val historyBi = LongFloatMap()
     private val historyPrevTotal = LongFloatMap()
+    private val historyTri = LongFloatMap()
+    private val historyPairTotal = LongFloatMap()
     private var historyTotal = 0f
 
     /** Words removed by the user (by word id). */
     private var blacklist = BitSet()
 
-    fun setContext(previousTokens: List<String>) {
-        val n = previousTokens.size
-        lastToken = dict.tokenId(previousTokens.getOrNull(n - 1))
-        val before = if (lastToken >= 0) dict.tokenId(previousTokens.getOrNull(n - 2)) else -1
+    /**
+     * Points the models at [previousTokens] (the engine's context convention): the neural model
+     * sees all of it, the n-grams the last two tokens of [ngramTokens] within its current segment
+     * (no n-gram spans a segment marker).
+     */
+    fun setContext(previousTokens: List<String>, ngramTokens: List<String> = previousTokens) {
+        val n = ngramTokens.size
+        val last = ngramTokens.getOrNull(n - 1)
+        lastToken = dict.tokenId(last)
+        val before = if (lastToken >= 0 && !Tokenizer.isBoundary(last)) dict.tokenId(ngramTokens.getOrNull(n - 2)) else -1
+        beforeToken = before
         lm.setContext(ctx, before, lastToken)
         elisionCtxReady = 0
         neuralActive = neural != null && neuralWeight > 0f
@@ -94,21 +108,37 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
     fun logProb(word: Int, e: Int, historyWeight: Float): Float {
         val base: Float
         val prev: Int
+        val prev2: Int
         if (e < 0) {
             base = mixed(word, lm.logProb(ctx, word))
             prev = lastToken
+            prev2 = beforeToken
         } else {
             val eid = dict.elisionIds[e]
             base = mixed(eid, lm.logProb(ctx, eid)) + lm.logProb(elisionContext(e), word)
             prev = eid
+            prev2 = lastToken
         }
         if (historyUni.size == 0) return base
         val cu = historyUni[word.toLong()]
         if (cu <= 0f) return base
+        return ln(exp(base) + historyWeight * historyProb(prev2, prev, word, cu))
+    }
+
+    /**
+     * P(word | prev2 prev) from the user's history ([cu] = word count > 0): the user's phrases
+     * (trigrams) first, then bigrams, then unigrams, interpolated.
+     */
+    private fun historyProb(prev2: Int, prev: Int, word: Int, cu: Float): Float {
         val pUni = cu / (historyTotal + 50f)
-        val pBi = if (prev >= 0) historyBi[(prev.toLong() shl 32) or word.toLong()] / (historyPrevTotal[prev.toLong()] + 5f) else 0f
-        val pHist = if (pBi > 0f) 0.6f * pBi + 0.4f * pUni else pUni
-        return ln(exp(base) + historyWeight * pHist)
+        if (prev < 0) return pUni
+        val pBi = historyBi[(prev.toLong() shl 32) or word.toLong()] / (historyPrevTotal[prev.toLong()] + 5f)
+        if (pBi <= 0f) return pUni
+        if (prev2 >= 0 && historyTri.size > 0) {
+            val pTri = historyTri[triKey(prev2, prev, word)] / (historyPairTotal[pairKey(prev2, prev)] + 2f)
+            if (pTri > 0f) return TRI_SHARE * pTri + (1f - TRI_SHARE) * (0.6f * pBi + 0.4f * pUni)
+        }
+        return 0.6f * pBi + 0.4f * pUni
     }
 
     /** True if the user has used this word (it carries a history boost). */
@@ -123,25 +153,48 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
     }
 
     fun rebuildHistory(history: LearnedHistory) {
-        historyUni.clear(); historyBi.clear(); historyPrevTotal.clear(); historyTotal = 0f
+        historyUni.clear(); historyBi.clear(); historyPrevTotal.clear(); historyTri.clear(); historyPairTotal.clear()
+        historyTotal = 0f
         history.forEachUnigram { form, count ->
             val id = dict.tokenId(form)
             if (id >= 0) historyUni.add(id.toLong(), count)
             historyTotal += count
         }
         history.forEachBigram { prev, word, count -> addBigram(prev, word, count) }
+        history.forEachTrigram { p2, p1, word, count -> addTrigram(p2, p1, word, count) }
     }
 
     /** Incremental update after a commit (mirrors [LearnedHistory.recordCommit]). */
-    fun recordCommit(previous: String?, word: String, weight: Float) {
+    fun recordCommit(previous: String?, word: String, weight: Float, previous2: String? = null) {
         historyTotal += weight
         val id = dict.tokenId(word)
         if (id >= 0) historyUni.add(id.toLong(), weight)
-        if (previous != null) addBigram(previous, word, weight)
+        if (previous != null) {
+            addBigram(previous, word, weight)
+            if (previous2 != null) addTrigram(previous2, previous, word, weight)
+        }
     }
 
     private companion object {
         const val MIN_ELISIONS = 8
+
+        /** Share of the user's phrases (trigrams) in the history estimate, when the pair was seen. */
+        const val TRI_SHARE = 0.6f
+
+        /** Word ids are packed on 21 bits in the trigram keys. */
+        const val ID_BITS = 21
+
+        fun pairKey(prev2: Int, prev: Int): Long = (prev2.toLong() shl ID_BITS) or prev.toLong()
+        fun triKey(prev2: Int, prev: Int, word: Int): Long = (pairKey(prev2, prev) shl ID_BITS) or word.toLong()
+    }
+
+    private fun addTrigram(prev2: String, prev: String, word: String, count: Float) {
+        val a = dict.tokenId(prev2)
+        val b = dict.tokenId(prev)
+        val w = dict.tokenId(word)
+        if (a < 0 || b < 0 || w < 0 || vocab.size >= (1 shl ID_BITS)) return
+        historyTri.add(triKey(a, b, w), count)
+        historyPairTotal.add(pairKey(a, b), count)
     }
 
     private fun addBigram(prev: String, word: String, count: Float) {

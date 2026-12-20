@@ -208,6 +208,41 @@ fun main(args: Array<String>) {
         md.results(runs)
         md.line()
     }
+    if ("user" in modes) {
+        val poolFile = opts["user-pool"]?.let(::File) ?: File(data.parentFile, "bench/fr/user_pool.txt")
+        if (poolFile.isFile) {
+            val sim = UserSimulation(poolFile.readLines(), seed = 3)
+            val warm = sim.messages(opts["user-warm"]?.toInt() ?: 800)
+            val test = sim.messages(opts["user-test"]?.toInt() ?: 400)
+            val learnConfig = EngineConfig(learningEnabled = true, touchAdaptation = false, autocorrectStrength = strength)
+            fun learned(): KibordeEngine {
+                val dir = Files.createTempDirectory("kiborde-user").toFile()
+                val engine = KibordeEngine.create(listOf(fr), dir, null, learnConfig, params).also { it.setKeyboardGeometry(azerty) }
+                Benchmark(engine, azerty, sigma, seed = 13, learn = true).run("warm-up", warm.map { it.text }, kssEvery = 0)
+                return engine
+            }
+            val kss = opts["kss"]?.toInt()?.coerceAtMost(2) ?: 2
+            val all = test.map { it.text }
+            val repeated = test.filter { it.repeated }.map { it.text }
+            val fresh = test.filter { !it.repeated }.map { it.text }
+            val runs = ArrayList<Benchmark.Result>()
+            runs += Benchmark(frEngine(mainConfig), azerty, sigma, seed = 5).run("all messages, no learning", all, kssEvery = kss)
+            runs += Benchmark(learned(), azerty, sigma, seed = 5, learn = true).run("all messages, learning", all, kssEvery = kss)
+            runs += Benchmark(frEngine(mainConfig), azerty, sigma, seed = 5).run("repeated messages, no learning", repeated, kssEvery = kss)
+            runs += Benchmark(learned(), azerty, sigma, seed = 5).run("repeated messages, learned", repeated, kssEvery = kss)
+            runs += Benchmark(frEngine(mainConfig), azerty, sigma, seed = 5).run("new messages, no learning", fresh, kssEvery = kss)
+            runs += Benchmark(learned(), azerty, sigma, seed = 5).run("new messages, learned", fresh, kssEvery = kss)
+            md.line("## Simulated user (learning)")
+            md.line()
+            md.line("A user who repeats themselves (`UserSimulation`, from `build-data/bench/fr/user_pool.txt`): ${sim.habits.size} habitual " +
+                "messages, friends' names (${sim.friends.joinToString()}), and new lines. The engine first learns from ${warm.size} messages, " +
+                "then types ${test.size} more (${repeated.size} repeating a habit or a name, ${fresh.size} new): learning on, or no learning. " +
+                "The repeated / new rows are measured frozen after the same warm-up. Touch adaptation is off.")
+            md.line()
+            md.results(runs)
+            md.line()
+        }
+    }
     if (en != null && "fren" in modes) {
         val enSentences = File(data, "en/test_sentences.txt").takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() }?.take(500).orEmpty()
         val bilingual = EngineConfig(learningEnabled = false, languages = listOf(LanguageConfig("fr", 1f), LanguageConfig("en", 0.5f)))

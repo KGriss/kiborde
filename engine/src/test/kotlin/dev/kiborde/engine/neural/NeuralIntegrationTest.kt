@@ -68,6 +68,42 @@ class NeuralIntegrationTest {
         assertTrue(fresh.logProb(dict.tokenId("plage")) != NeuralContext(binding).also { it.set(b) }.logProb(dict.tokenId("plage")))
     }
 
+    @Test
+    fun longTextsKeepAWindowOfContextAtOneOrTwoStepsPerToken() {
+        val dict = MiniCorpus.freshFrench()
+        val rnd = Random(5)
+        val bytes = NeuralFixtures.knlm(vocab, 6, 5, { _, _ -> rnd.nextFloat() - 0.5f }, { 0f }, { _, _, _ -> rnd.nextFloat() - 0.5f })
+        dict.attachNeuralModel(NeuralLanguageModel.load(ByteArrayInputStream(bytes)))
+        val binding = checkNotNull(dict.neural)
+        val lm = binding.lm
+        val ctx = NeuralContext(binding)
+        val text = StringBuilder()
+        var previous: List<String>? = null
+        val pick = Random(8)
+        repeat(150) { k ->
+            // Sentences and clauses, then a long run without any break.
+            val separator = if (k in 60..110) " " else if (k % 7 == 6) ". " else if (k % 5 == 4) ", " else " "
+            text.append(words[pick.nextInt(words.size)]).append(separator)
+            val tokens = Tokenizer.previousTokens(text.toString())
+            val before = ctx.steps
+            ctx.set(tokens)
+            if (previous != null) assertTrue(ctx.steps - before <= 2 * 3, "word $k: ${ctx.steps - before} steps")
+            previous = tokens
+            // Same values as a fresh run over the window the context uses.
+            val (start, marker) = ctx.window
+            val covered = tokens.size - start
+            assertTrue(covered >= minOf(tokens.size, 12) && covered <= NeuralContext.MAX_IDS, "word $k: window of $covered")
+            val s = lm.newState()
+            if (!marker) lm.step(s, NeuralBinding.CLAUSE)
+            for (t in tokens.subList(start, tokens.size)) lm.step(s, binding.tokenId(t))
+            val z = lm.features(s)
+            for (w in listOf("plage", "il", "Paris")) {
+                val id = dict.tokenId(w)
+                assertEquals(lm.logit(z, binding.toNet[id]), ctx.logProb(id), 1e-5f, "word $k, $w")
+            }
+        }
+    }
+
     private fun predictions(engine: KibordeEngine, before: String): List<String> =
         engine.suggest(SuggestionRequest(Tokenizer.previousTokens(before), TypedWord.EMPTY))
             .suggestions.filter { it.kind == SuggestionKind.PREDICTION }.map { it.text }
