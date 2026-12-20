@@ -15,11 +15,30 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
+import androidx.compose.material.icons.filled.Brush
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Forum
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.SearchOff
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -27,17 +46,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddPhotoAlternate
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Send
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -93,7 +106,14 @@ object MemesPanel : KeyboardPanel {
     override fun Content(host: PanelHost, compact: Boolean) {
         val model = remember { MemesModel.get(host) }
         val editors = remember(host) { MemesEditors(model, host) }
-        DisposableEffect(model) { onDispose { editors.release() } }
+        DisposableEffect(model) {
+            onDispose {
+                editors.release()
+                // Reopening the panel starts from the grid, not from a stale long-press menu.
+                model.overlay = null
+                if (model.query.isBlank()) model.searchOpen = false
+            }
+        }
 
         val searching = model.query.isNotBlank()
         LaunchedEffect(model.tab) { model.ensureLoaded() }
@@ -118,56 +138,73 @@ object MemesPanel : KeyboardPanel {
 
     // ================================================================== browsing
 
+    private fun MemeTab.icon(): ImageVector = when (this) {
+        MemeTab.TRENDING -> Icons.AutoMirrored.Filled.TrendingUp
+        MemeTab.REDDIT -> Icons.Filled.Forum
+        MemeTab.FAVORITES -> Icons.Filled.Favorite
+        MemeTab.MINE -> Icons.Filled.PhotoLibrary
+        MemeTab.CREATE -> Icons.Filled.Brush
+    }
+
     @Composable
     private fun BrowseScreen(host: PanelHost, model: MemesModel, editors: MemesEditors, compact: Boolean) {
         val theme = host.theme.value
         val favorites by model.store.favorites.collectAsState()
         val mine by model.store.mine.collectAsState()
         val searching = model.query.isNotBlank()
+        val searchShown = model.searchOpen || searching || compact
 
         Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                FakeTextField(
-                    host = host,
-                    text = model.query,
-                    hint = "Rechercher un mème",
-                    active = model.editing == EditTarget.SEARCH,
-                    maxLines = 1,
-                    modifier = Modifier.weight(1f),
-                    leading = { Icon(Icons.Filled.Search, null, tint = theme.hintColor(), modifier = Modifier.size(18.dp)) },
-                    trailing = {
-                        if (model.query.isNotEmpty()) {
-                            Icon(
-                                Icons.Filled.Close, "Effacer", tint = theme.hintColor(),
-                                modifier = Modifier.size(20.dp).combinedClickable { host.keyFeedback(); model.query = "" },
-                            )
-                        }
-                    },
-                ) { editors.activate(EditTarget.SEARCH) }
-                if (!searching && model.tab in setOf(MemeTab.TRENDING, MemeTab.REDDIT, MemeTab.CREATE)) {
-                    PanelButton(host, icon = Icons.Filled.Refresh, contentDescription = "Actualiser") { model.refresh() }
-                }
-            }
-
-            if (!compact) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(MemeTab.entries.toList()) { t ->
-                        PanelChip(host, t.label, selected = !searching && model.tab == t) {
+            // One row only, so the images get the room: the tabs, or the search field.
+            Row(Modifier.fillMaxWidth().height(40.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (searchShown) {
+                    FakeTextField(
+                        host = host,
+                        text = model.query,
+                        hint = "Rechercher un mème",
+                        active = model.editing == EditTarget.SEARCH,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f).fillMaxHeight(),
+                        leading = { Icon(Icons.Filled.Search, null, tint = theme.accentColor(), modifier = Modifier.size(18.dp)) },
+                    ) { editors.activate(EditTarget.SEARCH) }
+                    if (model.searchOpen || searching || model.editing == EditTarget.SEARCH) {
+                        PanelButton(host, icon = Icons.Filled.Close, contentDescription = "Fermer la recherche") {
                             model.query = ""
-                            model.tab = t
+                            model.searchOpen = false
                             if (model.editing == EditTarget.SEARCH) editors.release()
                         }
+                    }
+                } else {
+                    PanelButton(host, icon = Icons.Filled.Search, contentDescription = "Rechercher un mème", selected = true) {
+                        model.searchOpen = true
+                        editors.activate(EditTarget.SEARCH)
+                    }
+                    LazyRow(
+                        Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        items(MemeTab.entries.toList()) { t ->
+                            PanelChip(host, t.label, selected = model.tab == t, icon = t.icon()) {
+                                model.tab = t
+                            }
+                        }
+                    }
+                    if (model.tab in setOf(MemeTab.TRENDING, MemeTab.REDDIT, MemeTab.CREATE)) {
+                        PanelButton(host, icon = Icons.Filled.Refresh, contentDescription = "Actualiser") { model.refresh() }
                     }
                 }
             }
 
             val status: Load<*>
             val cells: List<Cell>
+            var emptyIcon: ImageVector = Icons.Filled.Image
             var emptyMessage = "Rien à afficher."
             if (searching) {
                 val results = model.searchResults(favorites, mine)
                 cells = results.map { Cell(it) }
                 status = if (results.isEmpty() && (model.trending is Load.Loading || model.reddit is Load.Loading)) Load.Loading else Load.Ok(Unit)
+                emptyIcon = Icons.Filled.SearchOff
                 emptyMessage = "Aucun mème trouvé pour « ${model.query.trim()} »."
             } else {
                 when (model.tab) {
@@ -178,12 +215,14 @@ object MemesPanel : KeyboardPanel {
                     MemeTab.REDDIT -> {
                         status = model.reddit
                         cells = ((model.reddit as? Load.Ok)?.value ?: emptyList()).map { Cell(it) }
+                        emptyIcon = Icons.Filled.Forum
                         emptyMessage = "Aucun mème image trouvé. Vérifiez les subreddits dans les réglages."
                     }
                     MemeTab.FAVORITES -> {
                         status = Load.Ok(Unit)
                         cells = favorites.map { Cell(it) }
-                        emptyMessage = "Aucun favori. Appui long sur un mème, puis « Ajouter aux favoris »."
+                        emptyIcon = Icons.Filled.FavoriteBorder
+                        emptyMessage = "Aucun favori pour l'instant.\nTouchez le cœur d'un mème pour le garder ici."
                     }
                     MemeTab.MINE -> {
                         status = Load.Ok(Unit)
@@ -197,22 +236,24 @@ object MemesPanel : KeyboardPanel {
                 }
             }
 
+            if (!searching && model.tab == MemeTab.CREATE && !compact) {
+                Text(
+                    "Choisissez un modèle, puis écrivez votre texte.",
+                    color = theme.hintColor(), fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp),
+                )
+            }
+
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 when {
                     cells.isNotEmpty() && !(cells.size == 1 && cells[0].meme == null && status !is Load.Ok) ->
                         MemeGrid(host, model, editors, cells, favorites.map { it.id }.toSet(), compact)
                     status is Load.Loading || status is Load.Idle -> CenterBox {
-                        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp, color = theme.accentColor())
+                        CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 4.dp, color = theme.accentColor())
                     }
-                    status is Load.Failed -> CenterBox {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(status.message, color = ErrorColor, fontSize = 13.sp, textAlign = TextAlign.Center)
-                            PanelButton(host, label = "Réessayer", icon = Icons.Filled.Refresh) { model.refresh() }
-                        }
+                    status is Load.Failed -> EmptyState(host, Icons.Filled.CloudOff, status.message) {
+                        PanelButton(host, label = "Réessayer", icon = Icons.Filled.Refresh, primary = true) { model.refresh() }
                     }
-                    else -> CenterBox {
-                        Text(emptyMessage, color = theme.hintColor(), fontSize = 13.sp, textAlign = TextAlign.Center)
-                    }
+                    else -> EmptyState(host, emptyIcon, emptyMessage)
                 }
             }
         }
@@ -221,6 +262,24 @@ object MemesPanel : KeyboardPanel {
     @Composable
     private fun CenterBox(content: @Composable () -> Unit) {
         Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) { content() }
+    }
+
+    /** Big tonal icon in a soft circle, a message and an optional action. */
+    @Composable
+    private fun EmptyState(host: PanelHost, icon: ImageVector, message: String, action: (@Composable () -> Unit)? = null) {
+        val theme = host.theme.value
+        CenterBox {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier.size(56.dp).clip(CircleShape).background(Color(theme.keyBackgroundPressed)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(icon, null, tint = theme.accentColor(), modifier = Modifier.size(28.dp))
+                }
+                Text(message, color = theme.hintColor(), fontSize = 13.sp, textAlign = TextAlign.Center)
+                action?.invoke()
+            }
+        }
     }
 
     @Composable
@@ -245,8 +304,12 @@ object MemesPanel : KeyboardPanel {
             if (meme == null) {
                 ImportTile(host, modifier)
             } else {
-                MemeTile(host, meme, favoriteIds.contains(meme.id), model.sendingId == meme.id, modifier,
-                    onClick = { onTap(meme) }, onLongClick = { host.keyFeedback(); model.overlay = meme })
+                MemeTile(
+                    host, model, meme, favoriteIds.contains(meme.id), model.sendingId == meme.id, modifier,
+                    onClick = { onTap(meme) },
+                    onLongClick = { host.keyFeedback(); model.overlay = meme },
+                    onToggleFavorite = if (meme.source == MemeSource.LOCAL) null else ({ model.toggleFavorite(host, meme) }),
+                )
             }
         }
         if (compact) {
@@ -258,13 +321,17 @@ object MemesPanel : KeyboardPanel {
                 items(cells, key = { it.meme?.id ?: "import" }) { c -> tile(c, Modifier.fillMaxHeight().aspectRatio(1f)) }
             }
         } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(84.dp),
+            // Mosaic: every image keeps its proportions (known once its thumbnail is loaded).
+            LazyVerticalStaggeredGrid(
+                columns = StaggeredGridCells.Adaptive(104.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalItemSpacing = 6.dp,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(cells, key = { it.meme?.id ?: "import" }) { c -> tile(c, Modifier.fillMaxWidth().aspectRatio(1f)) }
+                items(cells, key = { it.meme?.id ?: "import" }) { c ->
+                    val ratio = c.meme?.let { model.ratios[it.id] } ?: 1f
+                    tile(c, Modifier.fillMaxWidth().aspectRatio(ratio))
+                }
             }
         }
     }
@@ -274,18 +341,20 @@ object MemesPanel : KeyboardPanel {
     @Composable
     private fun MemeTile(
         host: PanelHost,
+        model: MemesModel,
         meme: Meme,
         favorite: Boolean,
         sending: Boolean,
         modifier: Modifier,
         onClick: () -> Unit,
         onLongClick: () -> Unit,
+        onToggleFavorite: (() -> Unit)?,
     ) {
         val theme = host.theme.value
         val ctx = LocalContext.current
         Box(
             modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(16.dp))
                 .background(theme.keyColor())
                 .combinedClickable(onLongClick = onLongClick, onClick = { host.keyFeedback(); onClick() }),
         ) {
@@ -294,24 +363,43 @@ object MemesPanel : KeyboardPanel {
                 contentDescription = meme.title.ifBlank { "Mème" },
                 imageLoader = Images.loader(ctx),
                 contentScale = ContentScale.Crop,
+                onSuccess = { st ->
+                    val size = st.painter.intrinsicSize
+                    if (size.width > 0f && size.height > 0f && model.ratios[meme.id] == null) {
+                        model.ratios[meme.id] = (size.width / size.height).coerceIn(0.56f, 1.9f)
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
-            if (favorite) {
-                Icon(
-                    Icons.Filled.Star, null, tint = Color(0xFFFFC107),
-                    modifier = Modifier.align(Alignment.TopEnd).padding(3.dp).size(16.dp),
-                )
+            if (onToggleFavorite != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(4.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(Color(0x66000000))
+                        .combinedClickable { host.keyFeedback(); onToggleFavorite() },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        if (favorite) "Retirer des favoris" else "Ajouter aux favoris",
+                        tint = if (favorite) Color(0xFFFF8A9A) else Color.White,
+                        modifier = Modifier.size(15.dp),
+                    )
+                }
             }
             if (meme.isGif) {
                 Text(
-                    "GIF", color = Color.White, fontSize = 9.sp,
-                    modifier = Modifier.align(Alignment.BottomStart).padding(3.dp)
-                        .background(Color(0x99000000), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp),
+                    "GIF", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(5.dp)
+                        .background(Color(0x99000000), RoundedCornerShape(50)).padding(horizontal = 6.dp, vertical = 1.dp),
                 )
             }
             if (sending) {
                 Box(Modifier.fillMaxSize().background(Color(0x88000000)), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Color.White)
+                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp, color = Color.White)
                 }
             }
         }
@@ -322,14 +410,14 @@ object MemesPanel : KeyboardPanel {
         val theme = host.theme.value
         Column(
             modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(theme.accentColor().copy(alpha = 0.18f))
+                .clip(RoundedCornerShape(16.dp))
+                .background(Color(theme.keyBackgroundPressed))
                 .combinedClickable { host.keyFeedback(); dev.kiborde.feature.memes.ImportImagesActivity.launch(host.context) },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
-            Icon(Icons.Filled.AddPhotoAlternate, "Importer des images", tint = theme.accentColor(), modifier = Modifier.size(28.dp))
-            Text("Importer", color = theme.accentColor(), fontSize = 11.sp)
+            Icon(Icons.Filled.AddPhotoAlternate, "Importer des images", tint = theme.accentColor(), modifier = Modifier.size(30.dp))
+            Text("Importer", color = theme.accentColor(), fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
     }
 
@@ -346,7 +434,7 @@ object MemesPanel : KeyboardPanel {
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Box(
-                Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(theme.keyColor()),
+                Modifier.weight(1.1f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(theme.keyColor()),
                 contentAlignment = Alignment.Center,
             ) {
                 // Full image (animated for GIFs) as a preview before sending.
@@ -360,41 +448,45 @@ object MemesPanel : KeyboardPanel {
             }
             Column(
                 Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (meme.title.isNotBlank() && !compact) {
-                    Text(meme.title, color = theme.textColor(), fontSize = 12.sp, maxLines = 3)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        meme.title.ifBlank { "Mème" }, color = theme.textColor(), fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                        maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+                    )
+                    PanelButton(host, icon = Icons.Filled.Close, contentDescription = "Fermer") { model.overlay = null }
                 }
-                PanelButton(host, label = "Envoyer", icon = Icons.Filled.Send, primary = true, modifier = Modifier.fillMaxWidth()) {
+                PanelButton(host, label = "Envoyer", icon = Icons.AutoMirrored.Filled.Send, primary = true, modifier = Modifier.fillMaxWidth()) {
                     model.overlay = null
                     model.send(host, meme)
                 }
-                PanelButton(host, label = "Créer un mème", icon = Icons.Filled.Edit, modifier = Modifier.fillMaxWidth()) {
+                PanelButton(host, label = "Créer un mème", icon = Icons.Filled.Brush, modifier = Modifier.fillMaxWidth()) {
                     model.openCreator(meme)
                     editors.activate(EditTarget.TOP)
                 }
-                if (meme.source == MemeSource.LOCAL) {
-                    PanelButton(host, label = "Supprimer", icon = Icons.Filled.DeleteOutline, modifier = Modifier.fillMaxWidth()) {
-                        model.overlay = null
-                        model.delete(host, meme)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (meme.source == MemeSource.LOCAL) {
+                        PanelButton(host, icon = Icons.Filled.DeleteOutline, contentDescription = "Supprimer", modifier = Modifier.weight(1f)) {
+                            model.overlay = null
+                            model.delete(host, meme)
+                        }
+                    } else {
+                        PanelButton(
+                            host,
+                            icon = if (isFav) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                            contentDescription = if (isFav) "Retirer des favoris" else "Ajouter aux favoris",
+                            selected = isFav,
+                            modifier = Modifier.weight(1f),
+                        ) { model.toggleFavorite(host, meme) }
                     }
-                } else {
-                    PanelButton(
-                        host,
-                        label = if (isFav) "Retirer des favoris" else "Ajouter aux favoris",
-                        icon = if (isFav) Icons.Filled.Star else Icons.Filled.StarBorder,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { model.toggleFavorite(host, meme) }
-                }
-                meme.remoteUrl?.let { link ->
-                    PanelButton(host, label = "Copier le lien", icon = Icons.Filled.ContentCopy, modifier = Modifier.fillMaxWidth()) {
-                        val cm = host.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Mème", link))
-                        host.showMessage("Lien copié")
+                    meme.remoteUrl?.let { link ->
+                        PanelButton(host, icon = Icons.Filled.Link, contentDescription = "Copier le lien", modifier = Modifier.weight(1f)) {
+                            val cm = host.context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Mème", link))
+                            host.showMessage("Lien copié")
+                        }
                     }
-                }
-                PanelButton(host, label = "Fermer", icon = Icons.Filled.Close, modifier = Modifier.fillMaxWidth()) {
-                    model.overlay = null
                 }
             }
         }
@@ -417,7 +509,7 @@ object MemesPanel : KeyboardPanel {
 
         Row(Modifier.fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
-                Modifier.weight(0.9f).fillMaxHeight().clip(RoundedCornerShape(10.dp)).background(theme.keyColor()),
+                Modifier.weight(0.9f).fillMaxHeight().clip(RoundedCornerShape(20.dp)).background(theme.keyColor()),
                 contentAlignment = Alignment.Center,
             ) {
                 val preview = st.preview
@@ -438,7 +530,7 @@ object MemesPanel : KeyboardPanel {
                 ) { editors.activate(EditTarget.BOTTOM) }
                 Box(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PanelButton(host, icon = Icons.Filled.ArrowBack, contentDescription = "Retour") {
+                    PanelButton(host, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour") {
                         editors.release()
                         model.closeCreator()
                     }
@@ -446,7 +538,7 @@ object MemesPanel : KeyboardPanel {
                         model.saveCreation(host)
                     }
                     PanelButton(
-                        host, label = if (st.busy) "…" else "Envoyer", icon = Icons.Filled.Send, primary = true,
+                        host, label = if (st.busy) "…" else "Envoyer", icon = Icons.AutoMirrored.Filled.Send, primary = true,
                         enabled = !st.loading && st.error == null && !st.busy,
                         modifier = Modifier.weight(1f),
                     ) {

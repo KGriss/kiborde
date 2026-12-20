@@ -90,9 +90,11 @@ class KeyboardOverlayView(context: Context) : View(context) {
      * own character: it sits right above the key and is pre-selected, so a press held too long
      * still types the key. The alternatives are laid out around it, the most useful ones (first
      * in [items]) closest; when one row is not enough, the next row goes above in the same order.
+     * [pinRight], if among [items], goes in the rightmost cell of the bottom row, so that sliding
+     * right from the key always ends on it ("." -> "?").
      * Returns the popup rect (overlay coordinates).
      */
-    fun showPopup(key: RectF, items: List<String>): RectF {
+    fun showPopup(key: RectF, items: List<String>, pinRight: String? = null): RectF {
         popupItems = items
         val maxCols = ((width / maxOf(key.width(), 36f * density)).toInt()).coerceIn(1, 10)
         popupCols = minOf(items.size, maxCols).coerceAtLeast(1)
@@ -104,7 +106,10 @@ class KeyboardOverlayView(context: Context) : View(context) {
         // Centre the popup on the key, then keep it on screen; the key's character goes in the
         // column right above the key.
         // The middle cell's centre on the key's centre (not a cell boundary, with an even count).
-        var left = key.centerX() - cellW * (popupCols / 2 + 0.5f)
+        // With a pinned item, the key's column is the second to last: the pinned item sits right
+        // next to it and is the last one, nothing to overshoot when sliding right.
+        val pinning = pinRight != null && items.indexOf(pinRight) > 0 && popupCols >= 2
+        var left = if (pinning) key.centerX() - cellW * (popupCols - 1.5f) else key.centerX() - cellW * (popupCols / 2 + 0.5f)
         left = left.coerceIn(0f, (width - w).coerceAtLeast(0f))
         val centerCol = ((key.centerX() - left) / cellW).toInt().coerceIn(0, popupCols - 1)
         var top = key.top - 4f * density - h
@@ -118,6 +123,16 @@ class KeyboardOverlayView(context: Context) : View(context) {
             val cell = (i / popupCols) * popupCols + order[i % popupCols]
             cellOfItem[i] = cell
             itemOfCell[cell] = i
+        }
+        val pinned = if (pinRight != null) items.indexOf(pinRight) else -1
+        val lastCell = popupCols - 1
+        if (pinned > 0 && centerCol < lastCell) {
+            val displaced = itemOfCell[lastCell]
+            val from = cellOfItem[pinned]
+            cellOfItem[pinned] = lastCell
+            itemOfCell[lastCell] = pinned
+            itemOfCell[from] = displaced
+            if (displaced >= 0) cellOfItem[displaced] = from
         }
         popupSelected = 0
         popupTextSize = minOf(cellH * 0.46f, cellW * 0.5f)
@@ -173,7 +188,7 @@ class KeyboardOverlayView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val radius = theme.keyCornerRadiusDp * density * 1.4f
+        val radius = theme.keyCornerRadiusDp * density * 1.8f
         if (previewVisible) {
             canvas.drawRoundRect(previewRect, radius, radius, bgPaint)
             textPaint.color = theme.popupText
@@ -194,7 +209,9 @@ class KeyboardOverlayView(context: Context) : View(context) {
                 if (i == popupSelected) {
                     val inset = 2f * density
                     tmpRect.inset(inset, inset)
-                    canvas.drawRoundRect(tmpRect, radius * 0.8f, radius * 0.8f, selPaint)
+                    // Material 3 Expressive: the selected item is a full pill.
+                    val pill = minOf(tmpRect.width(), tmpRect.height()) / 2f
+                    canvas.drawRoundRect(tmpRect, pill, pill, selPaint)
                     tmpRect.inset(-inset, -inset)
                     textPaint.color = theme.onAccent
                 } else {

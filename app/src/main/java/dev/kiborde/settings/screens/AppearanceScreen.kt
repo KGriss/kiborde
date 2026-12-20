@@ -70,10 +70,10 @@ fun AppearanceScreen(prefs: Prefs, onBack: () -> Unit) {
         }
 
         SectionHeader("Thème")
-        ThemeGrid(prefs, themeId, night)
+        ThemeGrid(prefs, themeId, night, borders)
 
         SectionHeader("Touches")
-        BoolPrefRow(prefs, prefs::keyBorders, "Bordures des touches")
+        BoolPrefRow(prefs, prefs::keyBorders, "Fond des touches", summary = "Dessine un pavé arrondi derrière chaque touche. Désactivé : style épuré, touches posées sur le fond.")
         BoolPrefRow(prefs, prefs::showKeyHints, "Indications sur les touches", "Petit caractère en coin : ce que donne l'appui long.")
         BoolPrefRow(prefs, prefs::keyPopupPreview, "Aperçu de la touche pressée", "Bulle agrandie au-dessus de la touche.")
         IntSliderPrefRow(prefs, prefs::keyLabelScalePercent, "Taille des caractères", 80..130, { "$it %" }, step = 5)
@@ -94,7 +94,7 @@ fun AppearanceScreen(prefs: Prefs, onBack: () -> Unit) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ThemeGrid(prefs: Prefs, selectedId: String, night: Boolean) {
+private fun ThemeGrid(prefs: Prefs, selectedId: String, night: Boolean, borders: Boolean) {
     val context = LocalContext.current
     val available = ThemeNames.filter { it.first != "dynamic" || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S }
     FlowRow(
@@ -114,7 +114,7 @@ private fun ThemeGrid(prefs: Prefs, selectedId: String, night: Boolean) {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             ) {
                 Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MiniKeyboard(theme, compact = true, keyBorders = true, showHints = false)
+                    MiniKeyboard(theme, compact = true, keyBorders = borders, showHints = false)
                     Text(
                         name, style = MaterialTheme.typography.labelLarge,
                         color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,

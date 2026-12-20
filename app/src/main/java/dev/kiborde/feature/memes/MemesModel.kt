@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
@@ -87,6 +88,15 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
 
     var query by mutableStateOf("")
     var editing: EditTarget? by mutableStateOf(null)
+
+    /** The search field replaces the tab row (opened by the search button). */
+    var searchOpen by mutableStateOf(false)
+
+    /**
+     * Width / height of the thumbnails already loaded, by meme id: the mosaic grid gives each tile
+     * its image's proportions (kept here so that scrolling back does not re-measure).
+     */
+    val ratios = mutableStateMapOf<String, Float>()
 
     /** Meme whose long-press menu is open. */
     var overlay: Meme? by mutableStateOf(null)
@@ -384,6 +394,7 @@ class MemesEditors(private val model: MemesModel, private val host: PanelHost) {
     private val fields = EditTarget.entries.associateWith { Field(it) }
 
     fun activate(target: EditTarget) {
+        model.overlay = null
         model.editing = target
         host.setInternalEditor(fields.getValue(target))
     }

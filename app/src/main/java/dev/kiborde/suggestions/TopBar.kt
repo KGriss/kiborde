@@ -32,10 +32,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.OpenWith
@@ -60,6 +60,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kiborde.R
@@ -111,13 +112,22 @@ fun TopBar(state: ImeUiState, actions: TopBarActions) {
 private enum class BarMode { MESSAGE, VOICE, PANEL, REMOVAL, TOOLBAR, SUGGESTIONS }
 
 @Composable
-private fun BarIconButton(icon: ImageVector, description: String, tint: Color, onClick: () -> Unit) {
+private fun BarIconButton(
+    icon: ImageVector,
+    description: String,
+    tint: Color,
+    width: Dp = 42.dp,
+    background: Color = Color.Transparent,
+    onClick: () -> Unit,
+) {
     val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier
             .height(TOP_BAR_HEIGHT)
-            .width(42.dp)
+            .width(width)
+            .padding(vertical = if (background == Color.Transparent) 0.dp else 3.dp)
             .clip(CircleShape)
+            .background(background)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = ripple(bounded = false, radius = 20.dp),
@@ -132,10 +142,9 @@ private fun BarIconButton(icon: ImageVector, description: String, tint: Color, o
 @Composable
 private fun SuggestionRow(state: ImeUiState, actions: TopBarActions, fg: Color) {
     val strip = state.strip
-    val divider = Color(state.theme.stripDivider)
     val accent = Color(state.theme.accent)
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        BarIconButton(Icons.Outlined.GridView, stringResource(R.string.kb_toolbar), fg.copy(alpha = 0.75f)) {
+        BarIconButton(Icons.Outlined.KeyboardArrowUp, stringResource(R.string.kb_toolbar), Color(state.theme.keyHintText), width = 40.dp) {
             actions.onFeedback(); actions.onToggleToolbar()
         }
         val clip = state.recentClip
@@ -143,24 +152,12 @@ private fun SuggestionRow(state: ImeUiState, actions: TopBarActions, fg: Color) 
             ClipChip(clip, fg, Color(state.theme.keyBackground)) { actions.onPasteClip(clip) }
         }
         SlotCell(strip.left, fg, accent, actions)
-        Divider(divider)
         SlotCell(strip.center, fg, accent, actions)
-        Divider(divider)
         SlotCell(strip.right, fg, accent, actions)
         for (emoji in strip.emojis) {
             EmojiChip(emoji, actions)
         }
     }
-}
-
-@Composable
-private fun RowScope.Divider(color: Color) {
-    Box(
-        Modifier
-            .width(1.dp)
-            .height(20.dp)
-            .background(color),
-    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -188,12 +185,8 @@ private fun RowScope.SlotCell(slot: StripSlot?, fg: Color, accent: Color, action
             Text(
                 text = slot.display,
                 color = if (slot.isVerbatim) fg.copy(alpha = 0.8f) else color,
-                fontSize = 17.sp,
-                fontWeight = when {
-                    slot.isAutoCorrection -> FontWeight.Bold
-                    slot.isPrimary -> FontWeight.SemiBold
-                    else -> FontWeight.Normal
-                },
+                fontSize = 18.sp,
+                fontWeight = if (slot.isAutoCorrection || slot.isPrimary) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
@@ -238,9 +231,17 @@ private fun ClipChip(text: String, fg: Color, chipBg: Color, onClick: () -> Unit
 
 @Composable
 private fun ToolbarRow(state: ImeUiState, actions: TopBarActions, fg: Color) {
+    // Material 3 Expressive: the shortcuts use the accent color, like the keyboard's function keys.
+    val accent = Color(state.theme.accent)
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         if (state.suggestionsEnabled && !state.strip.isEmpty && state.toolbarRequested) {
-            BarIconButton(Icons.Outlined.ChevronLeft, stringResource(R.string.kb_suggestions), fg.copy(alpha = 0.75f)) {
+            BarIconButton(
+                Icons.Outlined.KeyboardArrowDown,
+                stringResource(R.string.kb_suggestions),
+                accent,
+                width = 40.dp,
+                background = Color(state.theme.keyBackgroundPressed),
+            ) {
                 actions.onFeedback(); actions.onToggleToolbar()
             }
         }
@@ -253,13 +254,13 @@ private fun ToolbarRow(state: ImeUiState, actions: TopBarActions, fg: Color) {
         ) {
             for (item in state.toolbarItems) {
                 if (item == ToolbarAction.VOICE && !state.voiceAvailable) continue
-                BarIconButton(iconFor(item), labelFor(item), fg) { actions.onFeedback(); actions.onToolbarAction(item) }
+                BarIconButton(iconFor(item), labelFor(item), accent) { actions.onFeedback(); actions.onToolbarAction(item) }
             }
-            BarIconButton(Icons.Outlined.SwapHoriz, stringResource(R.string.kb_one_handed), fg) {
+            BarIconButton(Icons.Outlined.SwapHoriz, stringResource(R.string.kb_one_handed), accent) {
                 actions.onFeedback(); actions.onToggleOneHanded()
             }
         }
-        BarIconButton(Icons.Outlined.Settings, stringResource(R.string.kb_settings), fg) {
+        BarIconButton(Icons.Outlined.Settings, stringResource(R.string.kb_settings), accent) {
             actions.onFeedback(); actions.onOpenSettings()
         }
     }

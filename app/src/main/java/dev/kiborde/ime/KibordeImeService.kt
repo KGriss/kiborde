@@ -44,6 +44,7 @@ import dev.kiborde.feature.emoji.EmojiRepository
 import dev.kiborde.engine.Suggestion
 import dev.kiborde.engine.TouchPoint
 import dev.kiborde.keyboard.layout.Key
+import dev.kiborde.keyboard.layout.KeyIcon
 import dev.kiborde.keyboard.layout.KeyType
 import dev.kiborde.keyboard.layout.Keyboard
 import dev.kiborde.keyboard.layout.KeyboardLayouts
@@ -316,6 +317,7 @@ class KibordeImeService : InputMethodService(),
                 numberRow = prefs.numberRow && m == KeyboardMode.TEXT,
                 showLanguageKey = enabledLayouts().size > 1,
                 showEmojiKey = ui.internalEditor == null,
+                voiceOnComma = prefs.voiceInput && ui.internalEditor == null,
             ),
         )
     }
@@ -556,6 +558,12 @@ class KibordeImeService : InputMethodService(),
         KeyType.EMOJI -> {
             openPanel(PanelId.KAOMOJI)
             true
+        }
+        KeyType.CHARACTER -> if (key.hintIcon == KeyIcon.MIC && prefs.voiceInput) {
+            startVoice()
+            true
+        } else {
+            false
         }
         KeyType.SYMBOLS -> {
             setMode(KeyboardMode.NUMBER)
