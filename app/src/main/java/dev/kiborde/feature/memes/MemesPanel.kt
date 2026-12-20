@@ -51,7 +51,9 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -122,6 +124,11 @@ object MemesPanel : KeyboardPanel {
                 model.ensureLoaded(MemeTab.TRENDING)
                 model.ensureLoaded(MemeTab.REDDIT)
             }
+        }
+        // Web search once the user pauses typing (Enter searches at once).
+        LaunchedEffect(model.query) {
+            if (model.query.isNotBlank()) delay(MemesModel.SEARCH_DEBOUNCE_MS)
+            model.searchRemote(model.query)
         }
 
         val theme = host.theme.value
@@ -200,12 +207,29 @@ object MemesPanel : KeyboardPanel {
             val cells: List<Cell>
             var emptyIcon: ImageVector = Icons.Filled.Image
             var emptyMessage = "Rien à afficher."
+            if (searchShown && !searching) {
+                SearchIdeas(host, model)
+            }
             if (searching) {
-                val results = model.searchResults(favorites, mine)
+                val results = model.searchResults(favorites, mine).filter { model.broken[it.id] != true }
                 cells = results.map { Cell(it) }
-                status = if (results.isEmpty() && (model.trending is Load.Loading || model.reddit is Load.Loading)) Load.Loading else Load.Ok(Unit)
+                val remote = model.remote
+                status = when {
+                    results.isNotEmpty() -> Load.Ok(Unit)
+                    model.remoteSearching -> Load.Loading
+                    remote is Load.Failed -> remote
+                    else -> Load.Ok(Unit)
+                }
                 emptyIcon = Icons.Filled.SearchOff
-                emptyMessage = "Aucun mème trouvé pour « ${model.query.trim()} »."
+                emptyMessage = "Aucun mème trouvé pour « ${model.query.trim()} »." +
+                    (model.englishQuery?.let { "\nRecherché aussi : « $it »." } ?: "")
+                if (results.isNotEmpty() && model.remoteSearching) {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(2.dp),
+                        color = theme.accentColor(),
+                        trackColor = Color.Transparent,
+                    )
+                }
             } else {
                 when (model.tab) {
                     MemeTab.TRENDING -> {
@@ -251,9 +275,35 @@ object MemesPanel : KeyboardPanel {
                         CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 4.dp, color = theme.accentColor())
                     }
                     status is Load.Failed -> EmptyState(host, Icons.Filled.CloudOff, status.message) {
-                        PanelButton(host, label = "Réessayer", icon = Icons.Filled.Refresh, primary = true) { model.refresh() }
+                        PanelButton(host, label = "Réessayer", icon = Icons.Filled.Refresh, primary = true) {
+                            if (searching) model.searchRemote(model.query) else model.refresh()
+                        }
                     }
                     else -> EmptyState(host, emptyIcon, emptyMessage)
+                }
+            }
+        }
+    }
+
+    /** Under an empty search field: the recent searches, then a few ideas, as one-tap chips. */
+    @Composable
+    private fun SearchIdeas(host: PanelHost, model: MemesModel) {
+        val recent = model.recentSearches
+        val ideas = MemesModel.SEARCH_IDEAS.filter { idea -> recent.none { it.equals(idea, ignoreCase = true) } }
+        LazyRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(recent, key = { "r:$it" }) { q ->
+                PanelChip(host, q, selected = false, icon = Icons.Filled.History) { model.query = q }
+            }
+            items(ideas, key = { "i:$it" }) { q ->
+                PanelChip(host, q, selected = false) { model.query = q }
+            }
+            if (recent.isNotEmpty()) {
+                item(key = "clear") {
+                    PanelButton(host, icon = Icons.Filled.Close, contentDescription = "Effacer l'historique de recherche") { model.clearRecentSearches() }
                 }
             }
         }
@@ -369,6 +419,9 @@ object MemesPanel : KeyboardPanel {
                         model.ratios[meme.id] = (size.width / size.height).coerceIn(0.56f, 1.9f)
                     }
                 },
+                // Web results sometimes point to images that no longer load: drop their tile
+                // rather than leaving an empty box in the mosaic.
+                onError = { if (!meme.isLocal) model.broken[meme.id] = true },
                 modifier = Modifier.fillMaxSize(),
             )
             if (onToggleFavorite != null) {

@@ -123,4 +123,32 @@ class MemeParsersTest {
         val merged = MemeParsers.interleave(listOf(listOf(m("a"), m("b"), m("c")), listOf(m("x"), m("a"))))
         assertEquals(listOf("a", "x", "b", "c"), merged.map { it.id })
     }
+
+    @Test
+    fun parsesLemmySearchKeepingSafeImagePostsOnly() {
+        val body = """
+            {"posts":[
+              {"post":{"name":"Le chat du lundi","url":"https://jlai.lu/pictrs/image/a.webp","ap_id":"https://jlai.lu/post/1","nsfw":false}},
+              {"post":{"name":"NSFW","url":"https://x.org/b.png","ap_id":"2","nsfw":true}},
+              {"post":{"name":"Lien","url":"https://example.com/article","ap_id":"3"}},
+              {"post":{"name":"Texte seul","ap_id":"4"}}
+            ]}
+        """.trimIndent()
+        val list = MemeParsers.parseLemmySearch(body)
+        assertEquals(1, list.size)
+        assertEquals("Le chat du lundi", list[0].title)
+        assertEquals(MemeSource.LEMMY, list[0].source)
+        assertEquals("lemmy:https://jlai.lu/post/1", list[0].id)
+    }
+
+    @Test
+    fun searchScorePrefersWholeWordsAndUsesTranslation() {
+        val terms = listOf("chat", "cat")
+        assertEquals(3, MemeParsers.score("Grumpy Cat", terms))
+        assertEquals(2, MemeParsers.score("Un chaton perdu", terms))
+        assertEquals(0, MemeParsers.score("Distracted Boyfriend", terms))
+        assertEquals(0, MemeParsers.score("Drake, approuvé", listOf("drake non")))
+        assertEquals(6, MemeParsers.score("Drake: non / oui", listOf("drake non")))
+        assertEquals(3, MemeParsers.score("Été fatigué", listOf("fatigue")))
+    }
 }

@@ -43,6 +43,10 @@ fun TypingScreen(prefs: Prefs, onBack: () -> Unit) {
 
         SectionHeader("Saisie")
         BoolPrefRow(prefs, prefs::autoCapitalization, "Majuscule automatique", "Majuscule en début de phrase et après un point.")
+        BoolPrefRow(
+            prefs, prefs::autoSpaceAfterPunctuation, "Espace après la ponctuation",
+            "Ajoute une espace après . , ! ? ; : — plusieurs signes à la suite restent collés (?!? ).",
+        )
         BoolPrefRow(prefs, prefs::doubleSpacePeriod, "Point avec double espace", "Deux espaces de suite insèrent un point et une espace.")
 
         SectionHeader("Typographie française")

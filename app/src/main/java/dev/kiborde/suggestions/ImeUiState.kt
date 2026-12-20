@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import dev.kiborde.engine.Suggestion
 import dev.kiborde.panel.InternalEditor
 import dev.kiborde.panel.PanelId
+import dev.kiborde.panel.PanelRegistry
 import dev.kiborde.theme.KeyboardTheme
 
 /** Entries of the toolbar (pref `toolbarItems`). */
@@ -76,6 +77,10 @@ class ImeUiState {
     var message by mutableStateOf<String?>(null)
     var pendingRemoval by mutableStateOf<String?>(null)
     var oneHanded by mutableStateOf("off")
+
+    /** The open panel sits above the keys (browser) and the strip keeps showing suggestions. */
+    val panelAboveKeys: Boolean
+        get() = panel != PanelId.KEYBOARD && internalEditor == null && PanelRegistry[panel]?.aboveKeys == true
 
     val showToolbar: Boolean
         get() = toolbarRequested || !suggestionsEnabled || (recentClip == null && (contextEmpty || strip.isEmpty))

@@ -460,4 +460,32 @@ class InputLogicTest {
         logic.blacklist("cnnard")
         assertEquals(listOf("cnnard"), backend.blacklisted)
     }
+
+    @Test
+    fun autoSpaceAfterPunctuation() {
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = true))
+        type("oui?!?non.")
+        assertEquals("oui?!? non. ", editor.toString())
+    }
+
+    @Test
+    fun autoSpaceKeepsNumbersTogether() {
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = true))
+        type("3,5 et 12:30.")
+        assertEquals("3,5 et 12:30. ", editor.toString())
+    }
+
+    @Test
+    fun autoSpaceWithFrenchSpacing() {
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = true, frenchPunctuationSpacing = true))
+        type("quoi?!ok")
+        assertEquals("quoi\u202F?! ok", editor.toString())
+    }
+
+    @Test
+    fun spaceAfterAutoSpaceIsNotDoubled() {
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = true, doubleSpacePeriod = false))
+        type("oui, non")
+        assertEquals("oui, non", editor.toString())
+    }
 }

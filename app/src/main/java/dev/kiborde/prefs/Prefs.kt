@@ -87,6 +87,7 @@ class Prefs private constructor(context: Context) {
     var autoSpaceAfterSuggestion by BoolPref(K.AUTO_SPACE_AFTER_SUGGESTION, true)
     /** French typography: (narrow) no-break space before ? ! : ; and inside « ». */
     var frenchPunctuationSpacing by BoolPref(K.FRENCH_PUNCTUATION_SPACING, false)
+    var autoSpaceAfterPunctuation by BoolPref(K.AUTO_SPACE_AFTER_PUNCTUATION, true)
     /** Use ’ instead of ' when inserting elisions (j’ai). */
     var typographicApostrophe by BoolPref(K.TYPOGRAPHIC_APOSTROPHE, false)
     var incognito by BoolPref(K.INCOGNITO, false)
@@ -116,6 +117,9 @@ class Prefs private constructor(context: Context) {
     var browserSearchEngine by StringPref(K.BROWSER_SEARCH_ENGINE, "https://duckduckgo.com/?q=%s")
     /** Comma separated subreddits used by the meme bank. */
     var memeSubreddits by StringPref(K.MEME_SUBREDDITS, "rance,FrenchMemes,memes,me_irl")
+
+    /** Last meme searches, most recent first, separated by newlines. */
+    var memeRecentSearches by StringPref(K.MEME_RECENT_SEARCHES, "")
     var skinTone by StringPref(K.SKIN_TONE, "")
     var onboardingDone by BoolPref(K.ONBOARDING_DONE, false)
     /**
@@ -158,6 +162,7 @@ class Prefs private constructor(context: Context) {
         const val LEARN_WORDS = "learn_words"
         const val AUTO_SPACE_AFTER_SUGGESTION = "auto_space_after_suggestion"
         const val FRENCH_PUNCTUATION_SPACING = "french_punctuation_spacing"
+        const val AUTO_SPACE_AFTER_PUNCTUATION = "auto_space_after_punctuation"
         const val TYPOGRAPHIC_APOSTROPHE = "typographic_apostrophe"
         const val INCOGNITO = "incognito"
         const val GESTURE_TYPING = "gesture_typing"
@@ -176,6 +181,7 @@ class Prefs private constructor(context: Context) {
         const val LIBRETRANSLATE_API_KEY = "libretranslate_api_key"
         const val BROWSER_SEARCH_ENGINE = "browser_search_engine"
         const val MEME_SUBREDDITS = "meme_subreddits"
+        const val MEME_RECENT_SEARCHES = "meme_recent_searches"
         const val SKIN_TONE = "skin_tone"
         const val ONBOARDING_DONE = "onboarding_done"
         const val USER_DICT_VERSION = "user_dict_version"

@@ -260,6 +260,7 @@ class KibordeImeService : InputMethodService(),
             nextWordPrediction = prefs.nextWordPrediction,
             autoSpaceAfterSuggestion = prefs.autoSpaceAfterSuggestion,
             frenchPunctuationSpacing = prefs.frenchPunctuationSpacing,
+            autoSpaceAfterPunctuation = prefs.autoSpaceAfterPunctuation,
             typographicApostrophe = prefs.typographicApostrophe,
             learning = prefs.learnWords && !prefs.incognito,
             language = language,
@@ -294,7 +295,7 @@ class KibordeImeService : InputMethodService(),
         popupPreview = prefs.keyPopupPreview,
         keyBorders = prefs.keyBorders,
         labelScale = prefs.keyLabelScalePercent.coerceIn(60, 160) / 100f,
-        longPressDelayMs = prefs.longPressDelayMs.coerceIn(100, 1000).toLong(),
+        longPressDelayMs = prefs.longPressDelayMs.coerceIn(0, 1000).toLong(),
         gestureTyping = prefs.gestureTyping,
         gestureTrail = prefs.gestureTrail,
         spaceSwipe = prefs.spaceSwipeCursor,
@@ -428,9 +429,23 @@ class KibordeImeService : InputMethodService(),
             KeyboardLayouts.build(LayoutRequest(layoutId, KeyboardMode.TEXT, numberRow = prefs.numberRow, showLanguageKey = enabledLayouts().size > 1)),
         )
         val lp = panel.layoutParams
+        val aboveKeys = ui.panel != PanelId.KEYBOARD && PanelRegistry[ui.panel]?.aboveKeys == true
+        // A panel above the keys goes on top of the strip; the others sit between strip and keys.
+        mainColumn?.let { col ->
+            val wanted = if (aboveKeys) 0 else 1
+            if (col.indexOfChild(panel) != wanted) {
+                col.removeView(panel)
+                col.addView(panel, wanted)
+            }
+        }
         when {
             ui.panel == PanelId.KEYBOARD -> {
                 panel.visibility = View.GONE
+                kv.visibility = View.VISIBLE
+            }
+            aboveKeys -> {
+                lp.height = (resources.displayMetrics.heightPixels * if (ui.internalEditor != null) 0.22f else 0.32f).toInt()
+                panel.visibility = View.VISIBLE
                 kv.visibility = View.VISIBLE
             }
             ui.internalEditor != null -> {
@@ -486,7 +501,12 @@ class KibordeImeService : InputMethodService(),
     fun setInternalEditor(editor: InternalEditor?) {
         ui.internalEditor = editor
         if (editor != null && mode !in SYMBOL_MODES) mode = KeyboardMode.TEXT
-        if (editor == null) mode = baseMode
+        // Internal fields (search, address…) start in lower case, whatever the app's field wanted.
+        if (editor != null) inputLogic.shift.setAuto(false)
+        if (editor == null) {
+            mode = baseMode
+            inputLogic.updateAutoCaps()
+        }
         applyPanelLayout()
         keyboardView?.setKeyboard(currentKeyboard())
     }

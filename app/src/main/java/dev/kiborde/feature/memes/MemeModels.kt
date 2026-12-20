@@ -6,7 +6,7 @@ import dev.kiborde.feature.translate.parseJsonObject
 import dev.kiborde.feature.translate.str
 import java.text.Normalizer
 
-enum class MemeSource { IMGFLIP, REDDIT, FAVORITE, LOCAL }
+enum class MemeSource { IMGFLIP, REDDIT, LEMMY, FAVORITE, LOCAL }
 
 /**
  * One image of the meme bank.
@@ -178,4 +178,64 @@ object MemeParsers {
         }
         return out
     }
+
+    /**
+     * Lemmy `GET /api/v3/search?type_=Posts`: image posts only (any host: Lemmy instances serve
+     * their own pictures), NSFW and removed posts dropped.
+     */
+    fun parseLemmySearch(body: String): List<Meme> {
+        val o = parseJsonObject(body)
+        val posts = o.optJSONArray("posts") ?: throw NetException(NetError.BAD_RESPONSE, "Réponse inattendue de Lemmy.")
+        val out = ArrayList<Meme>(posts.length())
+        for (i in 0 until posts.length()) {
+            val pv = posts.optJSONObject(i) ?: continue
+            val post = pv.optJSONObject("post") ?: continue
+            if (post.optBoolean("nsfw", false) || post.optBoolean("removed", false) || post.optBoolean("deleted", false)) continue
+            val url = post.str("url")?.trim() ?: continue
+            if (!url.startsWith("https://")) continue
+            val ext = url.substringBefore('?').substringBefore('#').substringAfterLast('.', "").lowercase()
+            if (ext !in imageExt) continue
+            val apId = post.str("ap_id") ?: url
+            out += Meme(
+                id = "lemmy:$apId",
+                title = post.str("name").orEmpty().trim(),
+                thumbUrl = url,
+                fullUrl = url,
+                source = MemeSource.LEMMY,
+                remoteUrl = url,
+            )
+        }
+        return out
+    }
+
+    /**
+     * Search score of [title] for the query words [terms] (each term is a whole query, e.g. the
+     * French query and its English translation): 0 = no match. Word-prefix matches count more
+     * than matches inside a word ("chat" finds "chaton" before "achat").
+     */
+    fun score(title: String, terms: List<String>): Int {
+        val words = tokens(title)
+        if (words.isEmpty()) return 0
+        var best = 0
+        for (term in terms) {
+            val q = tokens(term)
+            if (q.isEmpty()) continue
+            var total = 0
+            for (w in q) {
+                val s = when {
+                    words.any { it == w } -> 3
+                    words.any { it.startsWith(w) } -> 2
+                    w.length >= 4 && words.any { it.contains(w) } -> 1
+                    else -> 0
+                }
+                if (s == 0) { total = 0; break }
+                total += s
+            }
+            best = maxOf(best, total)
+        }
+        return best
+    }
+
+    /** Folded words of [s] (letters and digits only). */
+    fun tokens(s: String): List<String> = fold(s).split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
 }

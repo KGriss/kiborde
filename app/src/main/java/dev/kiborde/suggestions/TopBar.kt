@@ -16,6 +16,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -87,14 +88,16 @@ fun TopBar(state: ImeUiState, actions: TopBarActions) {
         val mode = when {
             state.message != null -> BarMode.MESSAGE
             state.voiceListening -> BarMode.VOICE
-            state.panel != PanelId.KEYBOARD -> BarMode.PANEL
+            state.panel != PanelId.KEYBOARD && !state.panelAboveKeys -> BarMode.PANEL
             state.pendingRemoval != null -> BarMode.REMOVAL
+            state.showToolbar && state.suggestionsEnabled && !state.strip.isEmpty && state.toolbarRequested -> BarMode.TOOLBAR_CLOSABLE
             state.showToolbar -> BarMode.TOOLBAR
             else -> BarMode.SUGGESTIONS
         }
         AnimatedContent(
             targetState = mode,
-            transitionSpec = { fadeIn(tween(110)) togetherWith fadeOut(tween(90)) },
+            // Sequential fade (out, then in) so that icons and words never overlap mid-transition.
+            transitionSpec = { fadeIn(tween(110, delayMillis = 70)) togetherWith fadeOut(tween(70)) },
             label = "topbar",
         ) { m ->
             when (m) {
@@ -102,14 +105,17 @@ fun TopBar(state: ImeUiState, actions: TopBarActions) {
                 BarMode.VOICE -> VoiceBar(state, actions, fg)
                 BarMode.PANEL -> PanelHeader(state, actions, fg)
                 BarMode.REMOVAL -> RemovalBar(state.pendingRemoval.orEmpty(), actions, fg, Color(theme.accent))
-                BarMode.TOOLBAR -> ToolbarRow(state, actions, fg)
+                // The close chevron is part of the mode: the outgoing row must not re-layout
+                // (and jump) while it fades out.
+                BarMode.TOOLBAR -> ToolbarRow(state, actions, closable = false)
+                BarMode.TOOLBAR_CLOSABLE -> ToolbarRow(state, actions, closable = true)
                 BarMode.SUGGESTIONS -> SuggestionRow(state, actions, fg)
             }
         }
     }
 }
 
-private enum class BarMode { MESSAGE, VOICE, PANEL, REMOVAL, TOOLBAR, SUGGESTIONS }
+private enum class BarMode { MESSAGE, VOICE, PANEL, REMOVAL, TOOLBAR, TOOLBAR_CLOSABLE, SUGGESTIONS }
 
 @Composable
 private fun BarIconButton(
@@ -230,11 +236,11 @@ private fun ClipChip(text: String, fg: Color, chipBg: Color, onClick: () -> Unit
 }
 
 @Composable
-private fun ToolbarRow(state: ImeUiState, actions: TopBarActions, fg: Color) {
+private fun ToolbarRow(state: ImeUiState, actions: TopBarActions, closable: Boolean) {
     // Material 3 Expressive: the shortcuts use the accent color, like the keyboard's function keys.
     val accent = Color(state.theme.accent)
     Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-        if (state.suggestionsEnabled && !state.strip.isEmpty && state.toolbarRequested) {
+        if (closable) {
             BarIconButton(
                 Icons.Outlined.KeyboardArrowDown,
                 stringResource(R.string.kb_suggestions),
@@ -245,23 +251,29 @@ private fun ToolbarRow(state: ImeUiState, actions: TopBarActions, fg: Color) {
                 actions.onFeedback(); actions.onToggleToolbar()
             }
         }
-        Row(
-            Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            for (item in state.toolbarItems) {
-                if (item == ToolbarAction.VOICE && !state.voiceAvailable) continue
-                BarIconButton(iconFor(item), labelFor(item), accent) { actions.onFeedback(); actions.onToolbarAction(item) }
+        val items = state.toolbarItems.filter { it != ToolbarAction.VOICE || state.voiceAvailable }
+        BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+            // Every shortcut fits on the row when possible (narrower buttons), instead of the
+            // last one being cut off at the edge; the row only scrolls on very narrow screens.
+            val count = items.size + 2
+            val itemWidth = (maxWidth / count).coerceIn(36.dp, 48.dp)
+            Row(
+                Modifier
+                    .fillMaxSize()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = if (itemWidth * count <= maxWidth) Arrangement.SpaceEvenly else Arrangement.Start,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (item in items) {
+                    BarIconButton(iconFor(item), labelFor(item), accent, width = itemWidth) { actions.onFeedback(); actions.onToolbarAction(item) }
+                }
+                BarIconButton(Icons.Outlined.SwapHoriz, stringResource(R.string.kb_one_handed), accent, width = itemWidth) {
+                    actions.onFeedback(); actions.onToggleOneHanded()
+                }
+                BarIconButton(Icons.Outlined.Settings, stringResource(R.string.kb_settings), accent, width = itemWidth) {
+                    actions.onFeedback(); actions.onOpenSettings()
+                }
             }
-            BarIconButton(Icons.Outlined.SwapHoriz, stringResource(R.string.kb_one_handed), accent) {
-                actions.onFeedback(); actions.onToggleOneHanded()
-            }
-        }
-        BarIconButton(Icons.Outlined.Settings, stringResource(R.string.kb_settings), accent) {
-            actions.onFeedback(); actions.onOpenSettings()
         }
     }
 }

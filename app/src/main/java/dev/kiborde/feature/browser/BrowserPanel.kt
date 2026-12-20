@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.OpenInBrowser
@@ -74,6 +75,7 @@ import kotlinx.coroutines.withContext
  */
 object BrowserPanel : KeyboardPanel {
     override val id = PanelId.BROWSER
+    override val aboveKeys = true
 
     private val ErrorColor = Color(0xFFE57373)
 
@@ -185,6 +187,9 @@ object BrowserPanel : KeyboardPanel {
                     PanelButton(host, icon = Icons.Filled.Close, contentDescription = "Arrêter") { session.stop() }
                 } else {
                     PanelButton(host, icon = Icons.Filled.Refresh, contentDescription = "Actualiser") { session.reload() }
+                }
+                if (!editing) {
+                    PanelButton(host, icon = Icons.Filled.KeyboardArrowDown, contentDescription = "Fermer le navigateur") { host.closePanel() }
                 }
             }
 

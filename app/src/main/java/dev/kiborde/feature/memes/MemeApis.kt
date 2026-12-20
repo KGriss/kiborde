@@ -117,11 +117,76 @@ class RedditApi(
         }
     }
 
+    /**
+     * Reddit search restricted to [subs]. Reddit often refuses anonymous clients: then this
+     * returns an empty list quickly (no fallback proxy offers search).
+     */
+    suspend fun search(subs: List<String>, query: String): List<Meme> {
+        val clean = subs.map { it.trim().removePrefix("r/").removePrefix("/r/") }
+            .filter { it.matches(Regex("[A-Za-z0-9_]{2,21}")) }.distinct()
+        if (clean.isEmpty() || query.isBlank() || System.currentTimeMillis() < directBlockedUntil.get()) return emptyList()
+        val q = java.net.URLEncoder.encode(query.trim(), "UTF-8")
+        val url = "https://www.reddit.com/r/${clean.joinToString("+")}/search.json?q=$q&restrict_sr=on&sort=relevance&t=all&limit=50&raw_json=1"
+        return try {
+            MemeParsers.parseRedditListing(client.fetchString(redditRequest(url)))
+        } catch (e: NetException) {
+            if (e.kind == NetError.OFFLINE) throw e
+            if (e.kind == NetError.BLOCKED || e.kind == NetError.BAD_RESPONSE) {
+                directBlockedUntil.set(System.currentTimeMillis() + BLOCK_MS)
+            }
+            emptyList()
+        }
+    }
+
     private fun redditRequest(url: String) = Request.Builder().url(url)
         .header("Accept", "application/json")
         .build()
 
     private companion object {
         const val BLOCK_MS = 10L * 60 * 1000
+    }
+}
+
+/**
+ * Meme search on Lemmy (federated Reddit alternative, open API without key). Searches a few
+ * meme communities: a French humour one with the query as typed, English ones with the query
+ * and its translation.
+ */
+class LemmyApi(private val context: Context, private val client: OkHttpClient = Http.client(context)) {
+
+    /** One community to search, through the instance that hosts it. */
+    data class Community(val instance: String, val name: String, val french: Boolean)
+
+    suspend fun search(frenchQuery: String, englishQuery: String?): List<Meme> = coroutineScope {
+        val jobs = COMMUNITIES.flatMap { c ->
+            // English communities get the translation when there is one ("chat" must find cats,
+            // not ChatGPT), the French one the query as typed.
+            val q = if (c.french) frenchQuery else englishQuery ?: frenchQuery
+            listOf(async { runCatching { searchOne(c, q) } })
+        }
+        val results = jobs.map { it.await() }
+        val lists = results.mapNotNull { it.getOrNull() }
+        if (lists.all { it.isEmpty() }) {
+            results.mapNotNull { it.exceptionOrNull() }.let { errors ->
+                errors.firstOrNull { it is CancellationException }?.let { throw it }
+                errors.filterIsInstance<NetException>().firstOrNull { it.kind == NetError.OFFLINE }?.let { throw it }
+            }
+        }
+        MemeParsers.interleave(lists)
+    }
+
+    private suspend fun searchOne(c: Community, query: String): List<Meme> {
+        val q = java.net.URLEncoder.encode(query.trim(), "UTF-8")
+        val url = "https://${c.instance}/api/v3/search?q=$q&type_=Posts&community_name=${c.name}&sort=TopAll&listing_type=All&limit=40"
+        return MemeParsers.parseLemmySearch(client.fetchString(Request.Builder().url(url).header("Accept", "application/json").build()))
+    }
+
+    companion object {
+        val COMMUNITIES = listOf(
+            Community("jlai.lu", "rance@jlai.lu", french = true),
+            Community("lemmy.world", "memes@lemmy.world", french = false),
+            Community("lemmy.world", "lemmyshitpost@lemmy.world", french = false),
+            Community("lemmy.ml", "memes@lemmy.ml", french = false),
+        )
     }
 }
