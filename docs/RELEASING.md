@@ -27,4 +27,5 @@ Empreinte SHA-256 du certificat :
 1. Augmenter `versionCode` et `versionName` dans `app/build.gradle.kts` (PR habituelle).
 2. Une fois fusionné sur `main` : `git tag -a vX.Y.Z -m "…" && git push origin vX.Y.Z`.
 3. Le workflow `Release` teste, compile, vérifie la signature et publie la release GitHub
-   avec `kiborde-vX.Y.Z.apk`.
+   avec un APK universel `kiborde-vX.Y.Z-universal.apk`, un APK par architecture
+   (`-arm64-v8a`, `-armeabi-v7a`, `-x86_64`, `-x86`) et `SHA256SUMS.txt`.
