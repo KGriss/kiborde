@@ -20,6 +20,10 @@ word is t itself (half the time) or a look-alike m with t in S(m), the label bei
 
     .venv/bin/python grammar.py train            # build-data/lm/fr/grammar.pt (+ .log)
     .venv/bin/python grammar.py export --out ../../app/src/main/assets/dict/fr.kgrc
+
+--dir <name> reads the LM (nlm.pt), its vocabulary and id streams from build-data/lm/<name>
+(default fr) and writes grammar.pt there. With --messages, examples whose context reaches into a
+previous, unrelated message are skipped, as in train.py --messages.
 """
 
 import argparse
@@ -30,16 +34,19 @@ import time
 import zlib
 from pathlib import Path
 
+import os
+
 import numpy as np
 import torch
 from torch import nn
 
 from export import _np, _q8_bytes, dequantized_copy, load_checkpoint
 from model import BOS, CLAUSE
-from train import batch, segment_starts
+from train import batch_rows, load_messages, segment_starts
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "build-data" / "lm" / "fr"
+LM_ROOT = Path(os.environ.get("KIBORDE_BUILD_DATA", ROOT / "build-data")) / "lm"
+DATA = LM_ROOT / "fr"
 MAGIC = b"KGRC"
 VERSION = 1
 K = 10  # max confusion-set size (the typed word included)
@@ -140,8 +147,9 @@ class Head(nn.Module):
         return self.l2(h)
 
 
-def examples(lm, x, tabs, rng_t, p_keep=0.5, p_n2=0.5):
-    """Frozen-LM features and confusion sets for the useful positions of windows x[B, T]."""
+def examples(lm, x, tabs, rng_t, p_keep=0.5, p_n2=0.5, mask=None):
+    """Frozen-LM features and confusion sets for the useful positions of windows x[B, T]
+    (mask[B, T - 1]: targets x[:, 1:] still in the row's first message, or None)."""
     cand, inv, n_inv, useful, lower = tabs
     with torch.no_grad():
         z, _ = lm.features(x)
@@ -152,11 +160,15 @@ def examples(lm, x, tabs, rng_t, p_keep=0.5, p_n2=0.5):
     # lower-cases the word it revises and restores the case).
     t = torch.where(prev <= CLAUSE, lower[t], t)
     ok = (t > CLAUSE) & (n1 > CLAUSE) & useful[t]
+    if mask is not None:
+        ok &= mask[:, i - 1] & mask[:, i]  # the word and the next one in the first message
     b, k = ok.nonzero(as_tuple=True)
     pos = i[k]
     t = t[b, k]
     n1 = x[b, pos + 1]
     n2 = torch.where(pos + 2 < T, x[b, (pos + 2).clamp(max=T - 1)], torch.zeros_like(n1))
+    if mask is not None:  # the second next word only within the message
+        n2 = torch.where(mask[b, (pos + 1).clamp(max=T - 2)], n2, torch.zeros_like(n1))
     has2 = ((n2 > CLAUSE) & (torch.rand(n1.shape, device=x.device, generator=rng_t) < p_n2)).float()
     # Typed form: t itself, or a look-alike whose confusion set contains t.
     cnt = n_inv[t]
@@ -201,6 +213,8 @@ def margins_report(s, label, kept, margins=(0.0, 1.0, 2.0, 3.0, 4.0)):
 
 def train(args):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    global DATA
+    DATA = LM_ROOT / args.dir
     vocab = (DATA / "vocab.txt").read_text(encoding="utf-8").split("\n")
     if vocab[-1] == "":
         vocab.pop()
@@ -214,6 +228,8 @@ def train(args):
     valid_ids = np.fromfile(DATA / "valid.u16", dtype=np.uint16)
     window = args.window
     tr_starts, va_starts = segment_starts(train_ids, window), segment_starts(valid_ids, window)
+    tr_msg = load_messages(DATA / "train.msg.i64", train_ids.size) if args.messages else None
+    va_msg = load_messages(DATA / "valid.msg.i64", valid_ids.size) if args.messages else None
     rng = np.random.default_rng(args.seed)
     g = torch.Generator(device=device); g.manual_seed(args.seed)
     log = open(DATA / "grammar.log", "a")
@@ -228,8 +244,8 @@ def train(args):
         vr = np.random.default_rng(99); vg = torch.Generator(device=device); vg.manual_seed(99)
         parts = []
         for _ in range(40):
-            x = batch(valid_ids, va_starts, vr, args.batch, window, device)
-            zl, n1, n2, has2, S, valid, label, kept = examples(lm, x, tabs, vg, p_n2=0.0)
+            x, mask = batch_rows(valid_ids, va_starts, vr, args.batch, window, device, va_msg)
+            zl, n1, n2, has2, S, valid, label, kept = examples(lm, x, tabs, vg, p_n2=0.0, mask=mask)
             s, base = scores(lm, head, zl, n1, n2, has2, S, valid)
             parts.append((s, base, label, kept))
         head.train()
@@ -242,8 +258,8 @@ def train(args):
     for step in range(args.steps):
         for pg in opt.param_groups:
             pg["lr"] = lr_at(step)
-        x = batch(train_ids, tr_starts, rng, args.batch, window, device)
-        zl, n1, n2, has2, S, valid, label, _ = examples(lm, x, tabs, g)
+        x, mask = batch_rows(train_ids, tr_starts, rng, args.batch, window, device, tr_msg)
+        zl, n1, n2, has2, S, valid, label, _ = examples(lm, x, tabs, g, mask=mask)
         s, _ = scores(lm, head, zl, n1, n2, has2, S, valid)
         loss = nn.functional.cross_entropy(s, label)
         opt.zero_grad(set_to_none=True)
@@ -266,6 +282,8 @@ def vocab_crc(vocab: list[str]) -> int:
 
 
 def export(args):
+    global DATA
+    DATA = LM_ROOT / args.dir
     vocab = (DATA / "vocab.txt").read_text(encoding="utf-8").split("\n")
     if vocab[-1] == "":
         vocab.pop()
@@ -286,6 +304,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("train")
+    t.add_argument("--dir", default="fr", help="folder under build-data/lm")
+    t.add_argument("--messages", action="store_true", help="skip examples across message boundaries (as train.py --messages)")
     t.add_argument("--steps", type=int, default=20000)
     t.add_argument("--batch", type=int, default=256)
     t.add_argument("--window", type=int, default=33)
@@ -294,6 +314,7 @@ def main():
     t.add_argument("--eval-every", type=int, default=2000)
     t.add_argument("--seed", type=int, default=7)
     e = sub.add_parser("export")
+    e.add_argument("--dir", default="fr", help="folder under build-data/lm")
     e.add_argument("--out", required=True)
     args = ap.parse_args()
     train(args) if args.cmd == "train" else export(args)

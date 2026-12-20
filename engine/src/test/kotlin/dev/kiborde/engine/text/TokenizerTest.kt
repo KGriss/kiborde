@@ -47,20 +47,39 @@ class TokenizerTest {
     @Test
     fun previousTokens() {
         assertEquals(listOf("<s>"), Tokenizer.previousTokens(""))
-        assertEquals(listOf("<s>"), Tokenizer.previousTokens("Bonjour. "))
         assertEquals(listOf("<s>", "il", "fait"), Tokenizer.previousTokens("il fait "))
-        // The whole segment by default (the neural model uses it), capped by max.
         assertEquals(listOf("<s>", "Alors", "je", "pense", "qu'"), Tokenizer.previousTokens("Alors je pense qu'"))
         assertEquals(listOf("je", "pense", "qu'"), Tokenizer.previousTokens("Alors je pense qu'", max = 3))
-        val long = (1..40).joinToString(" ") { "mot" } + " "
+        val long = (1..50).joinToString(" ") { "mot" } + " "
         assertEquals(Tokenizer.MAX_CONTEXT, Tokenizer.previousTokens(long).size)
-        assertEquals(listOf("<c>"), Tokenizer.previousTokens("Bonjour, "))
-        assertEquals(listOf("<c>"), Tokenizer.previousTokens("Attention ; "))
-        assertEquals(listOf("<c>"), Tokenizer.previousTokens("Voici la liste :"))
-        // Other breaks (quotes, digits) still give no context.
-        assertEquals(emptyList(), Tokenizer.previousTokens("Il a dit « "))
-        assertEquals(emptyList(), Tokenizer.previousTokens("Il a 3 "))
-        assertEquals(listOf("<s>", "Je"), Tokenizer.previousTokens("Ok ! Je "))
+        // The context runs across sentences and clause breaks, each segment with its marker.
+        assertEquals(listOf("<s>", "Bonjour", "<s>"), Tokenizer.previousTokens("Bonjour. "))
+        assertEquals(listOf("<s>", "Bonjour", "<s>"), Tokenizer.previousTokens("Bonjour\n"))
+        assertEquals(listOf("<s>", "Bonjour", "<c>"), Tokenizer.previousTokens("Bonjour, "))
+        assertEquals(listOf("<s>", "Attention", "<c>"), Tokenizer.previousTokens("Attention ; "))
+        assertEquals(listOf("<s>", "Voici", "la", "liste", "<c>"), Tokenizer.previousTokens("Voici la liste :"))
+        assertEquals(listOf("<s>", "Salut", "<s>", "Tu", "vas", "bien", "<c>"), Tokenizer.previousTokens("Salut. Tu vas bien, "))
+        assertEquals(listOf("<s>", "Ok", "<s>", "Je"), Tokenizer.previousTokens("Ok ! Je "))
+        assertEquals(listOf("<s>", "Oui", "<c>", "on", "y", "va"), Tokenizer.previousTokens("Oui, on y va"))
+        // Other breaks (quotes, digits) are clause breaks too.
+        assertEquals(listOf("<s>", "Il", "a", "dit", "<c>"), Tokenizer.previousTokens("Il a dit « "))
+        assertEquals(listOf("<s>", "Il", "a", "<c>"), Tokenizer.previousTokens("Il a 3 "))
+        assertEquals(listOf("<s>", "J'", "ai", "<c>", "chats"), Tokenizer.previousTokens("J'ai 3 chats "))
+        // A text longer than the window: its first word (maybe cut) and its start are unknown.
+        assertEquals(listOf("un", "deux", "trois"), Tokenizer.previousTokens("a".repeat(310) + " un deux trois "))
+        assertEquals(listOf("un", "deux", "<c>", "trois"), Tokenizer.previousTokens("a".repeat(310) + " un deux, trois "))
+    }
+
+    @Test
+    fun currentSegment() {
+        assertEquals(listOf("<c>", "tu"), Tokenizer.currentSegment(listOf("<s>", "Salut", "<c>", "tu")))
+        assertEquals(listOf("<s>"), Tokenizer.currentSegment(listOf("<s>", "Salut", "<s>")))
+        assertEquals(listOf("un", "deux"), Tokenizer.currentSegment(listOf("un", "deux")))
+        assertEquals(listOf("<s>", "un"), Tokenizer.currentSegment(listOf("<s>", "un")))
+    }
+
+    @Test
+    fun elisionPrefixes() {
         assertTrue(Tokenizer.isElisionPrefix("Qu"))
     }
 }

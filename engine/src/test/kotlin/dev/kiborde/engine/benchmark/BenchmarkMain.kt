@@ -7,6 +7,9 @@ import dev.kiborde.engine.LanguageConfig
 import dev.kiborde.engine.correction.CorrectionParams
 import dev.kiborde.engine.dict.Dictionary
 import dev.kiborde.engine.neural.GrammarModel
+import dev.kiborde.engine.neural.NeuralBinding
+import dev.kiborde.engine.neural.NeuralContext
+import dev.kiborde.engine.text.CharFolding
 import dev.kiborde.engine.neural.NeuralLanguageModel
 import dev.kiborde.engine.spatial.StandardLayouts
 import java.io.File
@@ -20,10 +23,13 @@ import java.util.Locale
  *
  * Options: `--limit N` French sentences of the main run (default 5000), `--variant-limit N`
  * sentences of the variant runs (1500), `--sigma S` typing noise (0.30), `--set k=v,...`
- * parameter overrides (see [ParamOverrides]), `--modes fr,sigma,variants,touch,fren` (all), `--kss N`
+ * parameter overrides (see [ParamOverrides]), `--modes fr,conv,sigma,variants,grammar,touch,fren` (all), `--kss N`
  * keystroke savings measured on every N-th sentence (4), `--label` of the main run, `--data`
  * directory with `fr/` and `en/` test sentences (default: `build-data/out` in the nearest
- * parent), `--out FILE` (default `BENCHMARK.md`, `-` for stdout only), `--examples N`.
+ * parent), `--out FILE` (default `BENCHMARK.md`, `-` for stdout only), `--examples N`,
+ * `--strength MILD|NORMAL|AGGRESSIVE` autocorrection strength of the French and conversation runs,
+ * `--conv FILE` / `--messages FILE` / `--conv-limit N` conversational sets (default
+ * `build-data/bench/fr/{conversation,messages}.txt`, see `tools/corpus/conversation_bench.py`).
  */
 fun main(args: Array<String>) {
     Locale.setDefault(Locale.ROOT)
@@ -37,7 +43,12 @@ fun main(args: Array<String>) {
     val variantLimit = opts["variant-limit"]?.toInt() ?: 1500
     val sigma = opts["sigma"]?.toFloat() ?: 0.30f
     val params = ParamOverrides.apply(CorrectionParams(), opts["set"])
-    val modes = (opts["modes"] ?: "fr,sigma,variants,grammar,touch,fren").split(',').toSet()
+    val modes = (opts["modes"] ?: "fr,conv,sigma,variants,grammar,touch,fren,user").split(',').toSet()
+    val strength = AutocorrectStrength.valueOf(opts["strength"] ?: "NORMAL")
+    // --typing off: next-word predictions (and keystroke savings) only, much faster.
+    val typing = opts["typing"] != "off"
+    // --credit-merges on: keystroke savings count a merged elision ("l'heure") as writing both words.
+    val creditMerges = opts["credit-merges"] == "on"
     val md = Markdown()
 
     val frLoad = measureLoad(frDictFile)
@@ -78,12 +89,36 @@ fun main(args: Array<String>) {
     fun frEngine(config: EngineConfig = EngineConfig(learningEnabled = false), p: CorrectionParams = params) =
         KibordeEngine.create(listOf(fr), userDir, null, config, p).also { it.setKeyboardGeometry(azerty) }
 
+    // --probe lm|lmfull: also count the top-3 of the neural model alone for the same contexts,
+    // among the words the engine scans (lm) or the whole vocabulary (lmfull). Diagnostic only.
+    val probe: ((List<String>) -> List<String>)? = opts["probe"]?.let { kind ->
+        val binding = requireNotNull(fr.neural) { "--probe needs the neural model" }
+        val ctx = NeuralContext(binding)
+        val lm = binding.lm
+        val full = kind == "lmfull"
+        { context: List<String> ->
+            ctx.set(context)
+            if (!full) (0 until ctx.topCount).map { CharFolding.lower(fr.vocab.text(ctx.topWords[it])) }.distinct().take(3)
+            else {
+                val z = ctx.features
+                val best = java.util.PriorityQueue<Pair<Float, Int>>(compareBy { it.first })
+                for (net in NeuralBinding.FIRST_WORD until lm.vocabSize) {
+                    val v = lm.logit(z, net)
+                    if (best.size < 8) best.add(v to net) else if (v > best.peek().first) { best.poll(); best.add(v to net) }
+                }
+                best.sortedByDescending { it.first }.map { CharFolding.lower(lm.word(it.second)) }.distinct().take(3)
+            }
+        }
+    }
+
     // JIT warm-up, not measured.
     Benchmark(frEngine(), azerty, sigma, seed = 7).run("warm-up", frSentences.takeLast(200), kssEvery = 1000)
 
     val main = ArrayList<Benchmark.Result>()
+    val mainConfig = EngineConfig(learningEnabled = false, autocorrectStrength = strength)
+    val strengthLabel = if (strength == AutocorrectStrength.NORMAL) "" else ", $strength"
     if ("fr" in modes) {
-        main += Benchmark(frEngine(), azerty, sigma, revise = opts["revise"] != "off").run(opts["label"] ?: "French, ${limit.coerceAtMost(frSentences.size)} sentences", frSentences.take(limit),
+        main += Benchmark(frEngine(mainConfig), azerty, sigma, revise = opts["revise"] != "off", typing = typing, probe = probe, creditMerges = creditMerges).run(opts["label"] ?: "French, ${limit.coerceAtMost(frSentences.size)} sentences$strengthLabel", frSentences.take(limit),
             kssEvery = opts["kss"]?.toInt() ?: 4)
         md.line("## French")
         md.line()
@@ -96,6 +131,38 @@ fun main(args: Array<String>) {
             "${main[0].revisedBad} right -> wrong.")
         md.line()
         md.line("Slowest request: `${main[0].slowest}`.")
+        md.line()
+    }
+    val convRuns = ArrayList<Benchmark.Result>()
+    if ("conv" in modes) {
+        val convFile = opts["conv"]?.let(::File) ?: File(data.parentFile, "bench/fr/conversation.txt")
+        val msgFile = opts["messages"]?.let(::File) ?: File(data.parentFile, "bench/fr/messages.txt")
+        val kss = opts["kss"]?.toInt() ?: 4
+        if (convFile.isFile) {
+            val lines = convFile.readLines().filter { it.isNotBlank() }.take(opts["conv-limit"]?.toInt() ?: 3000)
+            convRuns += Benchmark(frEngine(mainConfig), azerty, sigma, typing = typing, probe = probe, creditMerges = creditMerges).run("conversation, ${lines.size} lines$strengthLabel", lines, kssEvery = kss)
+        }
+        if (msgFile.isFile) {
+            val lines = msgFile.readLines().filter { it.isNotBlank() }
+            convRuns += Benchmark(frEngine(mainConfig), azerty, sigma, typing = typing, probe = probe, creditMerges = creditMerges).run("messages, ${lines.size} × 2-3 sentences$strengthLabel", lines, kssEvery = kss)
+        }
+        if (convRuns.isNotEmpty()) {
+            md.line("## Conversation")
+            md.line()
+            md.line("Held-out subtitle lines, never seen by the dictionary builder nor the neural model (`conversation`), and short " +
+                "messages of 2-3 consecutive subtitle sentences from the neural model's validation files (`messages`; see " +
+                "`tools/corpus/conversation_bench.py`). Each line is typed as one message.")
+            md.line()
+            md.results(convRuns)
+            md.line()
+        }
+    }
+    if (main.isNotEmpty() || convRuns.isNotEmpty()) {
+        md.line("### Next-word prediction by position")
+        md.line()
+        md.line("pred @1 / @3 before each word, by where the word stands in its line (one line = one message).")
+        md.line()
+        md.positions(main + convRuns)
         md.line()
     }
     val variantSentences = frSentences.take(variantLimit)
@@ -169,6 +236,41 @@ fun main(args: Array<String>) {
         md.line()
         md.results(runs)
         md.line()
+    }
+    if ("user" in modes) {
+        val poolFile = opts["user-pool"]?.let(::File) ?: File(data.parentFile, "bench/fr/user_pool.txt")
+        if (poolFile.isFile) {
+            val sim = UserSimulation(poolFile.readLines(), seed = 3)
+            val warm = sim.messages(opts["user-warm"]?.toInt() ?: 800)
+            val test = sim.messages(opts["user-test"]?.toInt() ?: 400)
+            val learnConfig = EngineConfig(learningEnabled = true, touchAdaptation = false, autocorrectStrength = strength)
+            fun learned(): KibordeEngine {
+                val dir = Files.createTempDirectory("kiborde-user").toFile()
+                val engine = KibordeEngine.create(listOf(fr), dir, null, learnConfig, params).also { it.setKeyboardGeometry(azerty) }
+                Benchmark(engine, azerty, sigma, seed = 13, learn = true).run("warm-up", warm.map { it.text }, kssEvery = 0)
+                return engine
+            }
+            val kss = opts["kss"]?.toInt()?.coerceAtMost(2) ?: 2
+            val all = test.map { it.text }
+            val repeated = test.filter { it.repeated }.map { it.text }
+            val fresh = test.filter { !it.repeated }.map { it.text }
+            val runs = ArrayList<Benchmark.Result>()
+            runs += Benchmark(frEngine(mainConfig), azerty, sigma, seed = 5).run("all messages, no learning", all, kssEvery = kss)
+            runs += Benchmark(learned(), azerty, sigma, seed = 5, learn = true).run("all messages, learning", all, kssEvery = kss)
+            runs += Benchmark(frEngine(mainConfig), azerty, sigma, seed = 5).run("repeated messages, no learning", repeated, kssEvery = kss)
+            runs += Benchmark(learned(), azerty, sigma, seed = 5).run("repeated messages, learned", repeated, kssEvery = kss)
+            runs += Benchmark(frEngine(mainConfig), azerty, sigma, seed = 5).run("new messages, no learning", fresh, kssEvery = kss)
+            runs += Benchmark(learned(), azerty, sigma, seed = 5).run("new messages, learned", fresh, kssEvery = kss)
+            md.line("## Simulated user (learning)")
+            md.line()
+            md.line("A user who repeats themselves (`UserSimulation`, from `build-data/bench/fr/user_pool.txt`): ${sim.habits.size} habitual " +
+                "messages, friends' names (${sim.friends.joinToString()}), and new lines. The engine first learns from ${warm.size} messages, " +
+                "then types ${test.size} more (${repeated.size} repeating a habit or a name, ${fresh.size} new): learning on, or no learning. " +
+                "The repeated / new rows are measured frozen after the same warm-up. Touch adaptation is off.")
+            md.line()
+            md.results(runs)
+            md.line()
+        }
     }
     if (en != null && "fren" in modes) {
         val enSentences = File(data, "en/test_sentences.txt").takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() }?.take(500).orEmpty()
@@ -264,11 +366,22 @@ private class Markdown {
 
     fun results(results: List<Benchmark.Result>) {
         for (r in results) {
+            if (r.probeTop3 > 0) line("Probe (neural model alone) top-3 for '${r.label}': ${pct(Benchmark.pct(r.probeTop3, r.predictions))}")
             println("slowest request of '${r.label}': ${r.slowest}")
             r.examples.filter { it.startsWith("FALSE") }.forEach { println("  ${r.label}: $it") }
         }
         resultTable(results)
     }
+
+    fun positions(results: List<Benchmark.Result>) = table(
+        listOf("run") + Benchmark.Position.entries.map { it.label },
+        results.map { r ->
+            listOf(r.label) + Benchmark.Position.entries.map { p ->
+                val (n, t1, t3) = Triple(r.predByPosition[0][p.ordinal], r.predByPosition[1][p.ordinal], r.predByPosition[2][p.ordinal])
+                if (n == 0) "-" else "${pct(Benchmark.pct(t1, n))} / ${pct(Benchmark.pct(t3, n))} (${"%,d".format(n)})"
+            }
+        },
+    )
 
     private fun resultTable(results: List<Benchmark.Result>) = table(
         listOf("run", "words", "typed OK", "after AC", "false corr.", "typos fixed", "typo in top 3", "pred @1", "pred @3", "KSS", "latency mean / p95 / max"),

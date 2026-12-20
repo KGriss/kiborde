@@ -85,6 +85,9 @@ class KibordeEngine private constructor(
     /** Weight of the neural model in this request's scores (0 when disabled). */
     private fun neuralWeight(): Float = if (config.neuralModel) params.neuralWeight else 0f
 
+    /** Same for next-word predictions. */
+    private fun predictionNeuralWeight(): Float = if (config.neuralModel) params.predictionNeuralWeight else 0f
+
     /** Applies new user settings (cheap: no dictionary reload). */
     fun updateConfig(config: EngineConfig) {
         this.config = config
@@ -172,13 +175,17 @@ class KibordeEngine private constructor(
 
     override fun suggest(request: SuggestionRequest): SuggestionResult {
         // After a clause break the n-grams (trained without commas) help predict the next word
-        // but not correct it (measured on the benchmark): correct without context there.
+        // but not correct it (measured on the benchmark): correct without n-gram context there.
+        // The neural model keeps the context across the break.
         val clauseStart = request.previousTokens.lastOrNull() == Tokenizer.CLAUSE_START
-        val context = if (clauseStart && request.composing.text.isNotEmpty()) emptyList() else request.previousTokens
+        val context = request.previousTokens
+        val ngramContext = if (clauseStart && request.composing.text.isNotEmpty()) emptyList() else context
+        val predicting = request.composing.text.isEmpty()
         for (slot in slots) {
             slot.logPrior = mixer.logPrior(slot.source)
-            slot.neuralWeight = neuralWeight()
-            slot.setContext(context)
+            slot.neuralWeight = if (predicting) predictionNeuralWeight() else neuralWeight()
+            slot.phraseShare = params.historyPhraseShare
+            slot.setContext(context, ngramContext)
         }
         val typed = request.composing.text
         if (typed.isEmpty()) return predict(request)
@@ -196,7 +203,7 @@ class KibordeEngine private constructor(
         val ranked = candidates.topIndices(MAX_RANKED, order) { true }
         val protected = AutocorrectPolicy.isProtected(typed, caps, ::isKnownWord) || userData.history.isReverted(typed) ||
             shortcuts.isShortcut(typed) || corrector.literalIsUserWord
-        val sentenceStart = context.lastOrNull().let { it == null || it == Tokenizer.SENTENCE_START }
+        val sentenceStart = ngramContext.lastOrNull().let { it == null || it == Tokenizer.SENTENCE_START }
         val capitalizedName = !sentenceStart && typed[0].isUpperCase() && caps != CapsMode.ALL
         val ac = if (config.autocorrectEnabled && !protected) {
             policy.choose(corrector, order, ranked, ::textOf, config.autocorrectStrength, capitalizedName)
@@ -269,7 +276,9 @@ class KibordeEngine private constructor(
         val last = request.previousTokens.lastOrNull()
         val out = ArrayList<Suggestion>(request.maxSuggestions + MAX_EMOJI)
         if (config.nextWordPrediction) {
-            predictor.run(slots, userLexicon, userData.history, last, config.blockOffensiveWords)
+            val previous = request.previousTokens
+            val before = if (last == null || Tokenizer.isBoundary(last)) null else previous.getOrNull(previous.size - 2)
+            predictor.run(slots, userLexicon, userData.history, last, config.blockOffensiveWords, before)
             val candidates = predictor.candidates
             activeCandidates = candidates
             textCount = 0
@@ -284,6 +293,7 @@ class KibordeEngine private constructor(
                 if (seen.add(CharFolding.lower(text))) out += Suggestion(text, SuggestionKind.PREDICTION, candidates.score[i], fromHistory(i))
             }
             if (elisions > 0) completeElisions(request.previousTokens, out)
+            if (config.learningEnabled && params.phraseMinCount > 0f) completePhrases(last, before, out)
         }
         if (config.emojiSuggestions && last != null && !Tokenizer.isBoundary(last)) {
             for (e in emoji.suggest(last, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
@@ -303,7 +313,8 @@ class KibordeEngine private constructor(
             context.clear()
             previous.lastOrNull()?.let { context += it }
             context += CharFolding.lower(s.text)
-            // N-grams only here: re-pointing the neural model would cost a full softmax, twice.
+            // N-grams only here: with the neural model too, the merges and keystroke savings
+            // measured the same (conversation benchmark) for one more LSTM step.
             for (slot in slots) { slot.neuralWeight = 0f; slot.setContext(context) }
             predictor.run(slots, userLexicon, userData.history, context.last(), config.blockOffensiveWords)
             activeCandidates = predictor.candidates
@@ -320,6 +331,44 @@ class KibordeEngine private constructor(
         }
     }
 
+    /**
+     * Extends a predicted word into the phrase the user always writes after it in this context
+     * ("tu fais quoi" -> "ce soir"): the user's history must have the word after the last two
+     * tokens, then each next word after the previous two, every time at least
+     * [CorrectionParams.phraseMinCount] times and as [CorrectionParams.phraseMinShare] of what
+     * followed. One tap then writes the whole phrase.
+     */
+    private fun completePhrases(last: String?, before: String?, out: MutableList<Suggestion>) {
+        if (last == null || before == null) return
+        val history = userData.history
+        for (j in out.indices) {
+            val s = out[j]
+            if (s.kind != SuggestionKind.PREDICTION || s.text.endsWith('\'') || ' ' in s.text) continue
+            val first = CharFolding.lower(s.text)
+            if (!isPhraseStep(history.successors(before, last), first)) continue
+            val words = ArrayList<String>(MAX_PHRASE_WORDS)
+            words += s.text
+            var p2: String = last
+            var p1 = first
+            while (words.size < MAX_PHRASE_WORDS) {
+                val row = history.successors(p2, p1)
+                val next = row.maxByOrNull { it.value }?.key ?: break
+                if (next.endsWith('\'') || Tokenizer.isBoundary(next) || !isPhraseStep(row, next)) break
+                words += history.formOf(next) ?: next
+                p2 = p1
+                p1 = next
+            }
+            if (words.size < 2) continue
+            val phrase = words.joinToString(" ")
+            if (out.none { it.text.equals(phrase, ignoreCase = true) }) out[j] = s.copy(text = phrase, fromUserHistory = false)
+        }
+    }
+
+    private fun isPhraseStep(row: Map<String, Float>, word: String): Boolean {
+        val c = row[word] ?: return false
+        return c >= params.phraseMinCount && c >= params.phraseMinShare * row.values.sum()
+    }
+
     override fun onWordCommitted(event: CommitEvent) {
         val tokens = Tokenizer.segments(event.committed).flatten().filter { it != Tokenizer.SENTENCE_START }
         if (tokens.isEmpty()) return
@@ -327,15 +376,18 @@ class KibordeEngine private constructor(
         if (!config.learningEnabled || !event.learningAllowed) { lastTyped = null; return }
         learnTouches(event)
         if (event.committed.any { it.isDigit() || it == '@' || it == '/' }) return
-        var previous = event.previousTokens.lastOrNull()
+        val context = event.previousTokens
+        var previous = context.lastOrNull()
+        var previous2 = if (previous == null || Tokenizer.isBoundary(previous)) null else context.getOrNull(context.size - 2)
         var lexiconChanged = false
         val history = userData.history
         for (token in tokens) {
             if (token.length > MAX_LEARNED_LENGTH) return
             val before = history.count(token)
-            history.recordCommit(previous, token)
-            for (slot in slots) slot.recordCommit(previous, token, 1f)
+            history.recordCommit(previous, token, previous2 = previous2)
+            for (slot in slots) slot.recordCommit(previous, token, 1f, previous2)
             if (before < LEARN_THRESHOLD && history.count(token) >= LEARN_THRESHOLD && !inDictionaries(token)) lexiconChanged = true
+            previous2 = previous
             previous = token
         }
         userData.markHistoryDirty()
@@ -393,7 +445,7 @@ class KibordeEngine private constructor(
         val dict = slot.dict
         val prev = request.previousTokens
         val v = dict.tokenId(prev.lastOrNull())
-        val u = if (v >= 0) dict.tokenId(prev.getOrNull(prev.size - 2)) else -1
+        val u = if (v >= 0 && !Tokenizer.isBoundary(prev.lastOrNull())) dict.tokenId(prev.getOrNull(prev.size - 2)) else -1
         // Following words only: a boundary marker is not a word to score.
         val next = request.nextTokens.filter { !Tokenizer.isBoundary(it) }
         val n1 = dict.tokenId(next.getOrNull(0))
@@ -526,6 +578,8 @@ class KibordeEngine private constructor(
         private val DEFAULT_GEOMETRY = StandardLayouts.azertyPhone()
         private const val MAX_RANKED = 40
         private const val MAX_EMOJI = 2
+        /** Words of a phrase suggestion (the predicted word included). */
+        private const val MAX_PHRASE_WORDS = 3
         private const val MAX_LEARNED_LENGTH = 40
 
         /** Count (with decay) from which a word typed by the user becomes known. */

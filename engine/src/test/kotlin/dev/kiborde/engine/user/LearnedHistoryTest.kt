@@ -33,12 +33,37 @@ class LearnedHistoryTest {
     }
 
     @Test
+    fun learnsPhrasesAndReadsOlderFiles() {
+        val h = LearnedHistory()
+        h.recordCommit("fais", "quoi", previous2 = "tu")
+        h.recordCommit("quoi", "ce", previous2 = "fais")
+        h.recordCommit("quoi", "ce", previous2 = "Fais")
+        assertEquals(2f, h.trigramCount("fais", "quoi", "CE"))
+        assertEquals(mapOf("ce" to 2f), h.successors("fais", "quoi"))
+        val file = Files.createTempFile("history", ".tsv").toFile()
+        h.save(file)
+        val r = LearnedHistory().also { it.load(file) }
+        assertEquals(2f, r.trigramCount("fais", "quoi", "ce"))
+        assertEquals(1f, r.trigramCount("tu", "fais", "quoi"))
+        r.forget("quoi")
+        assertTrue(r.successors("fais", "quoi").isEmpty())
+        assertEquals(0f, r.trigramCount("tu", "fais", "quoi"))
+        // A file of the previous version (no trigrams) still loads.
+        file.writeText("#kiborde-history\t1\nu\tsalut\t3.0\nb\t<s>\tsalut\t2.0\n")
+        val old = LearnedHistory().also { it.load(file) }
+        assertEquals(3f, old.count("salut"))
+        assertEquals(2f, old.bigramCount("<s>", "salut"))
+        assertTrue(old.successors("<s>", "salut").isEmpty())
+    }
+
+    @Test
     fun decayKeepsSizeBounded() {
         val h = LearnedHistory()
-        repeat(2000) { h.recordCommit("le", "mot$it") }
+        repeat(2000) { h.recordCommit("le", "mot$it", previous2 = "de") }
         // Counts decay periodically, so old words weigh less than recent ones.
         assertTrue(h.count("mot0") < h.count("mot1999"))
         assertTrue(h.total < 2000f)
+        assertTrue(h.trigramCount("de", "le", "mot0") < h.trigramCount("de", "le", "mot1999"))
     }
 
     @Test
