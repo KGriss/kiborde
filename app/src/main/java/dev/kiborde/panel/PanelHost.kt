@@ -111,6 +111,12 @@ interface PanelHost {
 interface KeyboardPanel {
     val id: PanelId
 
+    /**
+     * The panel sits above the keys instead of replacing them (mini browser): the keys keep typing
+     * into the app's field and the suggestion strip stays between the panel and the keys.
+     */
+    val aboveKeys: Boolean get() = false
+
     @Composable
     fun Content(host: PanelHost, compact: Boolean)
 }

@@ -303,6 +303,7 @@ object TranslatePanel : KeyboardPanel {
             PanelButton(host, label = "Insérer", icon = Icons.Filled.Done, primary = true, enabled = resultText.isNotBlank()) {
                 releaseEditor(host, model)
                 host.commitText(resultText)
+                host.closePanel()
             }
             if (canReplace && pending != null) {
                 PanelButton(host, label = "Remplacer", primary = false, selected = true) {
@@ -310,6 +311,7 @@ object TranslatePanel : KeyboardPanel {
                     host.replaceFullText(pending.prefix + resultText + pending.suffix)
                     model.undo = pending.original
                     model.pendingReplace = null
+                    host.closePanel()
                 }
             } else {
                 PanelButton(host, label = if (compact) "Champ" else "Traduire le champ") {
