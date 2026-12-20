@@ -13,7 +13,9 @@ import dev.kiborde.feature.net.Http
 import dev.kiborde.feature.net.ImageSender
 import dev.kiborde.feature.net.SharedImage
 import dev.kiborde.feature.net.SharedMedia
+import dev.kiborde.feature.net.NetError
 import dev.kiborde.feature.net.NetException
+import dev.kiborde.feature.translate.TranslationService
 import dev.kiborde.feature.net.downloadTo
 import dev.kiborde.panel.InternalEditor
 import dev.kiborde.panel.PanelHost
@@ -23,6 +25,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
@@ -79,6 +84,8 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     val store = MemeStore.get(appContext)
     private val imgflipApi = ImgflipApi(appContext)
     private val redditApi = RedditApi(appContext)
+    private val lemmyApi = LemmyApi(appContext)
+    private val translator by lazy { TranslationService(appContext, prefs) }
 
     var tab by mutableStateOf(MemeTab.TRENDING)
     var trending: Load<List<Meme>> by mutableStateOf(Load.Idle)
@@ -92,11 +99,28 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     /** The search field replaces the tab row (opened by the search button). */
     var searchOpen by mutableStateOf(false)
 
+    /** Web search results for [remoteQuery] (Lemmy, and Reddit when it lets us in). */
+    var remote: Load<List<Meme>> by mutableStateOf(Load.Idle)
+        private set
+    private var remoteQuery = ""
+
+    /** English translation of the query (most memes are titled in English), when it differs. */
+    var englishQuery: String? by mutableStateOf(null)
+        private set
+    private var searchJob: Job? = null
+
+    /** Recent searches, most recent first. */
+    var recentSearches: List<String> by mutableStateOf(prefs.memeRecentSearches.split('\n').filter { it.isNotBlank() })
+        private set
+
     /**
      * Width / height of the thumbnails already loaded, by meme id: the mosaic grid gives each tile
      * its image's proportions (kept here so that scrolling back does not re-measure).
      */
     val ratios = mutableStateMapOf<String, Float>()
+
+    /** Web images that failed to load, by meme id: their tiles are hidden. */
+    val broken = mutableStateMapOf<String, Boolean>()
 
     /** Meme whose long-press menu is open. */
     var overlay: Meme? by mutableStateOf(null)
@@ -171,15 +195,86 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
 
     // ------------------------------------------------------------------ search
 
-    /** All known memes whose title matches [query] (every loaded source). */
+    /**
+     * Results for [query]: the known memes (favorites, own images, templates, Reddit feed) whose
+     * title matches the query or its English translation, best matches first, then the web
+     * results.
+     */
     fun searchResults(favorites: List<Meme>, mine: List<Meme>): List<Meme> {
-        val all = ArrayList<Meme>()
-        (trending as? Load.Ok)?.value?.let(all::addAll)
-        (reddit as? Load.Ok)?.value?.let(all::addAll)
-        all += favorites
-        all += mine
+        val terms = listOfNotNull(query, englishQuery)
+        val local = ArrayList<Meme>()
+        local += favorites
+        local += mine
+        (trending as? Load.Ok)?.value?.let(local::addAll)
+        (reddit as? Load.Ok)?.value?.let(local::addAll)
         val seen = HashSet<String>()
-        return all.filter { MemeParsers.matches(it.title, query) && seen.add(it.id) }
+        val scored = local.mapNotNull { m -> MemeParsers.score(m.title, terms).takeIf { it > 0 }?.let { m to it } }
+            .sortedByDescending { it.second }
+            .map { it.first }
+            .filter { seen.add(it.id) }
+        val web = if (remoteQuery == query.trim()) (remote as? Load.Ok)?.value.orEmpty().filter { seen.add(it.id) } else emptyList()
+        return scored + web
+    }
+
+    /** True while the web search for the current query is running (or about to). */
+    val remoteSearching: Boolean
+        get() = query.trim().length >= MIN_REMOTE_QUERY && (remoteQuery != query.trim() || remote is Load.Loading)
+
+    /**
+     * Searches the web for [q] (called by the panel once the user paused typing). The query is
+     * also translated to English, because most meme titles are in English.
+     */
+    fun searchRemote(q: String) {
+        val query = q.trim()
+        if (query.length < MIN_REMOTE_QUERY) {
+            searchJob?.cancel()
+            remoteQuery = ""
+            remote = Load.Idle
+            englishQuery = null
+            return
+        }
+        if (query == remoteQuery && (remote is Load.Ok || remote is Load.Loading)) return
+        searchJob?.cancel()
+        remoteQuery = query
+        remote = Load.Loading
+        englishQuery = null
+        searchJob = scope.launch {
+            val english = try {
+                withTimeoutOrNull(TRANSLATE_TIMEOUT_MS) { translator.translate(query, "fr", "en").text.trim() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }?.takeIf { it.isNotBlank() && !it.equals(query, ignoreCase = true) }
+            englishQuery = english
+            val subs = prefs.memeSubreddits.split(',', ';', ' ')
+            val (lemmy, reddit) = coroutineScope {
+                val a = async { runCatching { lemmyApi.search(query, english) } }
+                val b = async { runCatching { redditApi.search(subs, english ?: query) } }
+                a.await() to b.await()
+            }
+            (lemmy.exceptionOrNull() as? CancellationException)?.let { throw it }
+            val lists = listOfNotNull(reddit.getOrNull(), lemmy.getOrNull())
+            val merged = MemeParsers.interleave(lists)
+            remote = if (merged.isEmpty() && lemmy.isFailure) {
+                val e = lemmy.exceptionOrNull()
+                Load.Failed(if (e is NetException && e.kind == NetError.OFFLINE) "Pas de connexion Internet." else "La recherche en ligne a échoué.")
+            } else {
+                Load.Ok(merged)
+            }
+            if (merged.isNotEmpty()) rememberSearch(query)
+        }
+    }
+
+    private fun rememberSearch(query: String) {
+        val list = (listOf(query) + recentSearches.filter { !it.equals(query, ignoreCase = true) }).take(MAX_RECENT_SEARCHES)
+        recentSearches = list
+        prefs.memeRecentSearches = list.joinToString("\n")
+    }
+
+    fun clearRecentSearches() {
+        recentSearches = emptyList()
+        prefs.memeRecentSearches = ""
     }
 
     // ------------------------------------------------------------------ sending
@@ -336,6 +431,15 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
 
     companion object {
         private const val REDDIT_TTL_MS = 10L * 60 * 1000
+        private const val MIN_REMOTE_QUERY = 2
+        private const val TRANSLATE_TIMEOUT_MS = 2500L
+        private const val MAX_RECENT_SEARCHES = 8
+
+        /** Debounce before the web search starts while typing. */
+        const val SEARCH_DEBOUNCE_MS = 450L
+
+        /** Ideas shown under an empty search field. */
+        val SEARCH_IDEAS = listOf("chat", "chien", "lundi", "travail", "fatigué", "drôle", "réaction", "bonne nuit", "école", "argent")
         private const val PREVIEW_SIDE = 480
         private const val EXPORT_SIDE = 1080
 
@@ -387,6 +491,7 @@ class MemesEditors(private val model: MemesModel, private val host: PanelHost) {
         }
 
         override fun onAction() {
+            if (target == EditTarget.SEARCH) model.searchRemote(model.query)
             if (target == EditTarget.TOP && model.creator != null) activate(EditTarget.BOTTOM) else release()
         }
     }
