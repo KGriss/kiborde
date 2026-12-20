@@ -2,6 +2,8 @@ package dev.kiborde.engine.correction
 
 import dev.kiborde.engine.dict.Dictionary
 import dev.kiborde.engine.lm.LmContext
+import dev.kiborde.engine.neural.NeuralBinding
+import dev.kiborde.engine.neural.NeuralContext
 import dev.kiborde.engine.text.CharFolding
 
 /**
@@ -19,6 +21,12 @@ import dev.kiborde.engine.text.CharFolding
  * Homophones and endings need a real word on the left (not a sentence / clause start): measured
  * on the benchmark, they mostly broke correct words without one.
  * A replacement is proposed only when it beats the word by [RevisionParams.margin].
+ *
+ * When the dictionary has a grammar classifier (`Dictionary.attachGrammarModel`), the candidates
+ * known to the network (with wider ending sets: agreements of the participle, "-ez", "-e") are
+ * scored by it instead (left context through the neural language
+ * model, next word(s) through the classifier head), with [RevisionParams.neuralMargin]; the
+ * n-gram scoring remains for words outside the network vocabulary.
  */
 internal class Reviser(private var params: RevisionParams = RevisionParams()) {
 
@@ -34,13 +42,27 @@ internal class Reviser(private var params: RevisionParams = RevisionParams()) {
      * [u], [v]: ids of the two tokens before the word (-1 if absent), [n1], [n2]: ids of the
      * following tokens ([n2] -1 if absent). Returns the replacement (lower case) or null.
      */
-    fun revise(dict: Dictionary, word: String, u: Int, v: Int, n1: Int, n2: Int, blocked: (String) -> Boolean): Result? {
+    fun revise(
+        dict: Dictionary,
+        word: String,
+        u: Int,
+        v: Int,
+        n1: Int,
+        n2: Int,
+        blocked: (String) -> Boolean,
+        previousTokens: List<String> = emptyList(),
+        nextWords: List<String> = emptyList(),
+    ): Result? {
         if (n1 < 0) return null
         val lower = CharFolding.lower(word)
         val lm = dict.lm
         val vocab = dict.vocab
         val own = vocab.resolveToken(word, lm.uniCode)
         if (own < 0) return null
+        val leftWord = v >= 0 && v != lm.bos
+        // A capitalised word after another word is most likely a name ("Marie", not "marié").
+        val name = leftWord && word[0].isUpperCase()
+        if (!name) reviseNeural(dict, lower, previousTokens, nextWords, blocked)?.let { return it.result }
         lm.setContext(left, u, v)
         val ownScore = score(dict, own, v, n1, n2)
 
@@ -54,12 +76,76 @@ internal class Reviser(private var params: RevisionParams = RevisionParams()) {
             if (gain > bestGain) { bestGain = gain; best = candidate }
         }
         for (c in accentVariants(dict, lower)) consider(c, params.accentPenalty)
-        val leftWord = v >= 0 && v != lm.bos
         if (dict.language == "fr" && leftWord) {
             HOMOPHONES[lower]?.forEach { consider(it, params.homophonePenalty) }
             for (c in endingVariants(lower)) consider(c, params.endingPenalty)
         }
         return best?.let { Result(it, bestGain) }
+    }
+
+    private class NeuralOutcome(val result: Result?)
+
+    private var neuralContext: NeuralContext? = null
+    private var neuralBinding: NeuralBinding? = null
+    private val netCandidates = IntArray(MAX_CANDIDATES)
+    private val candidateText = arrayOfNulls<String>(MAX_CANDIDATES)
+    private val candidatePenalty = FloatArray(MAX_CANDIDATES)
+    private val netScores = FloatArray(MAX_CANDIDATES)
+
+    /**
+     * The grammar classifier's verdict, or null when it does not apply (no classifier, or the
+     * word or the next one outside the network vocabulary): the n-gram scoring then decides.
+     */
+    private fun reviseNeural(
+        dict: Dictionary,
+        lower: String,
+        previousTokens: List<String>,
+        nextWords: List<String>,
+        blocked: (String) -> Boolean,
+    ): NeuralOutcome? {
+        val grammar = dict.grammar ?: return null
+        val binding = dict.neural ?: return null
+        val net = binding.lm
+        val own = net.idOf(lower)
+        if (own < NeuralBinding.FIRST_WORD) return null
+        val n1 = nextWords.getOrNull(0)?.let(binding::tokenId) ?: return null
+        if (n1 < NeuralBinding.FIRST_WORD) return null
+        val n2 = nextWords.getOrNull(1)?.let(binding::tokenId)?.takeIf { it >= NeuralBinding.FIRST_WORD } ?: -1
+
+        var count = 0
+        fun add(text: String, penalty: Float) {
+            if (count >= MAX_CANDIDATES || text == lower) return
+            val id = net.idOf(text)
+            if (id < NeuralBinding.FIRST_WORD || blocked(text) || dict.vocab.resolveToken(text, dict.lm.uniCode) < 0) return
+            for (k in 0 until count) if (netCandidates[k] == id) return
+            netCandidates[count] = id; candidateText[count] = text; candidatePenalty[count] = penalty
+            count++
+        }
+        // Slot 0: the word itself.
+        netCandidates[0] = own; candidateText[0] = lower; candidatePenalty[0] = 0f
+        count = 1
+        // Same confusion sets as tools/lm/grammar.py (trained on them, sentence starts included).
+        for (c in accentVariants(dict, lower)) add(c, params.neuralAccentPenalty)
+        if (dict.language == "fr") {
+            HOMOPHONES[lower]?.forEach { add(it, params.neuralHomophonePenalty) }
+            for (c in endingFamily(lower)) add(c, params.neuralEndingPenalty)
+        }
+        if (count == 1) return NeuralOutcome(null)
+
+        if (neuralBinding !== binding) {
+            neuralContext = NeuralContext(binding, predictions = false)
+            neuralBinding = binding
+        }
+        val ctx = neuralContext!!
+        ctx.set(previousTokens)
+        grammar.score(net, ctx.features, n1, n2, netCandidates, count, netScores)
+        var best = -1
+        var bestGain = params.neuralMargin
+        for (k in 1 until count) {
+            val gain = netScores[k] - candidatePenalty[k] - netScores[0]
+            if (gain > bestGain) { bestGain = gain; best = k }
+        }
+        return NeuralOutcome(if (best < 0) null else Result(candidateText[best]!!, bestGain))
     }
 
     private fun score(dict: Dictionary, id: Int, v: Int, n1: Int, n2: Int): Float {
@@ -111,10 +197,24 @@ internal class Reviser(private var params: RevisionParams = RevisionParams()) {
         return emptyList()
     }
 
+    /** The same stem with the other endings of [ENDING_FAMILY] ("mangé" -> "manger", "mangée"...). */
+    private fun endingFamily(lower: String): List<String> {
+        for (ending in ENDING_FAMILY) {
+            if (lower.endsWith(ending) && lower.length - ending.length >= MIN_STEM) {
+                val stem = lower.substring(0, lower.length - ending.length)
+                return ENDING_FAMILY.filter { it != ending }.map { stem + it }
+            }
+        }
+        return emptyList()
+    }
+
     companion object {
+        /** Verb endings confused with each other, longest first (the classifier's sets). */
+        private val ENDING_FAMILY = listOf("ées", "és", "ée", "er", "ez", "é", "e")
         private const val MAX_ACCENT_LENGTH = 20
         private const val MAX_VARIANTS = 8
         private const val MIN_STEM = 3
+        private const val MAX_CANDIDATES = 16
 
         /** Ending -> endings it is revised to (longest endings first). */
         private val ENDING_TARGETS: List<Pair<String, List<String>>> = listOf(
@@ -153,4 +253,9 @@ data class RevisionParams(
     val endingPenalty: Float = 2.0f,
     /** Weight of the second following word when it is known. */
     val secondWordWeight: Float = 1.0f,
+    /** Margin and penalties when the grammar classifier scores the candidates. */
+    val neuralMargin: Float = 3.0f,
+    val neuralAccentPenalty: Float = 0f,
+    val neuralHomophonePenalty: Float = 0f,
+    val neuralEndingPenalty: Float = 0f,
 )

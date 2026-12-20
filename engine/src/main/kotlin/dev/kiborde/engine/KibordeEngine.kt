@@ -398,9 +398,12 @@ class KibordeEngine private constructor(
         val next = request.nextTokens.filter { !Tokenizer.isBoundary(it) }
         val n1 = dict.tokenId(next.getOrNull(0))
         val n2 = if (n1 >= 0) dict.tokenId(next.getOrNull(1)) else -1
-        val r = reviser.revise(dict, word, u, v, n1, n2) { c ->
-            c in userData.blacklist || userData.history.isRevertedPair(word, c)
-        } ?: return null
+        val r = reviser.revise(
+            dict, word, u, v, n1, n2,
+            blocked = { c -> c in userData.blacklist || userData.history.isRevertedPair(word, c) },
+            previousTokens = prev.takeLast(Tokenizer.MAX_CONTEXT),
+            nextWords = next,
+        ) ?: return null
         val text = when {
             word.length > 1 && word.all { !it.isLetter() || it.isUpperCase() } -> r.text.uppercase()
             word[0].isUpperCase() -> CharFolding.capitalizeFirst(r.text)

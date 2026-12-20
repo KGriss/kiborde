@@ -6,6 +6,7 @@ import dev.kiborde.engine.KibordeEngine
 import dev.kiborde.engine.LanguageConfig
 import dev.kiborde.engine.correction.CorrectionParams
 import dev.kiborde.engine.dict.Dictionary
+import dev.kiborde.engine.neural.GrammarModel
 import dev.kiborde.engine.neural.NeuralLanguageModel
 import dev.kiborde.engine.spatial.StandardLayouts
 import java.io.File
@@ -48,6 +49,12 @@ fun main(args: Array<String>) {
         val t = System.nanoTime()
         fr.attachNeuralModel(NeuralLanguageModel.load(nlmFile))
         System.err.println("neural model ${nlmFile.name} attached in ${(System.nanoTime() - t) / 1_000_000} ms")
+        // Grammar classifier: --grammar <file> ("off" for none), default the app asset when present.
+        val grcFile = (opts["grammar"] ?: "$root/app/src/main/assets/dict/fr.kgrc").takeIf { it != "off" }?.let(::File)?.takeIf { it.isFile }
+        if (grcFile != null) {
+            fr.attachGrammarModel(GrammarModel.load(grcFile))
+            System.err.println("grammar model ${grcFile.name} attached")
+        }
     }
     val en = enLoad?.dict
 

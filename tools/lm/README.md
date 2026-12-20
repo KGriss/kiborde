@@ -41,3 +41,22 @@ The binary format (`KNLM` v1) is documented in `export.py` and read by
 
 `./gradlew :engine:benchmark -Pargs="--modes fr --nlm <file> --set neuralWeight=0.5"` measures the
 mixture weight λ (`CorrectionParams.neuralWeight`); `--nlm off` gives the n-gram-only baseline.
+
+## Grammar classifier (`grammar.py`)
+
+The keyboard takes a second look at the previous word once the next one is typed ("il et parti"
+-> "est", "je vais mange une" -> "manger"). With `fr.kgrc` this look-alike choice is made by a
+small classifier on top of the language model: the LM gives the left context (its features and
+logits, frozen), a one-hidden-layer head reads the next word(s), and each look-alike c of the
+typed word is scored `z·E[c] + b[c] + q·E[c] + cb[c]` (see the module docstring). The confusion
+sets mirror `Reviser.kt`: keep the two in sync.
+
+```bash
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True .venv/bin/python grammar.py train   # ~15 min on a GTX 1060
+.venv/bin/python grammar.py export --out ../../app/src/main/assets/dict/fr.kgrc
+```
+
+The file (~0.4 MB) is checked against the network's vocabulary when attached; retrain it after
+retraining the LM. The validation log reports, per margin, the share of synthetic mistakes fixed
+and of correct words broken, for the classifier and for the LM alone; the margin the keyboard
+uses is `RevisionParams.neuralMargin`, tuned with the benchmark's grammar mode.

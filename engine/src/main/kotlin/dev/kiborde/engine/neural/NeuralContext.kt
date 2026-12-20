@@ -102,7 +102,7 @@ internal class NeuralBinding(val dict: Dictionary, val model: NeuralLanguageMode
  * as a log-probability, so a new context costs one LSTM step and no scan of the whole vocabulary
  * (which would dominate on a mid-range phone).
  */
-internal class NeuralContext(private val binding: NeuralBinding) {
+internal class NeuralContext(private val binding: NeuralBinding, private val predictions: Boolean = true) {
     private val lm = binding.lm
     private val zero = lm.newState()
     private val states = Array(MAX_IDS) { lm.newState() }
@@ -139,9 +139,13 @@ internal class NeuralContext(private val binding: NeuralBinding) {
         computeOutputs(states[n - 1])
     }
 
+    /** The network's output features after the context (owned by the context; do not modify). */
+    val features: FloatArray get() = z
+
     private fun computeOutputs(state: NeuralLm.State) {
         z = lm.features(state)
         logUnk = lm.logit(z, NeuralBinding.UNK)
+        if (!predictions) return
         // Best next words among the most frequent ones (ids are by decreasing frequency), by
         // insertion into a small sorted array.
         topCount = 0
