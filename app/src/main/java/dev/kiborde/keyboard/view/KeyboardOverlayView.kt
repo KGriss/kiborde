@@ -86,31 +86,50 @@ class KeyboardOverlayView(context: Context) : View(context) {
     }
 
     /**
-     * Opens the long-press popup above [key] (overlay coordinates). The [defaultIndex] item is placed
-     * right above the key. Returns the popup rect (overlay coordinates).
+     * Opens the long-press popup above [key] (overlay coordinates). [items] starts with the key's
+     * own character: it sits right above the key and is pre-selected, so a press held too long
+     * still types the key. The alternatives are laid out around it, the most useful ones (first
+     * in [items]) closest; when one row is not enough, the next row goes above in the same order.
+     * Returns the popup rect (overlay coordinates).
      */
-    fun showPopup(key: RectF, items: List<String>, defaultIndex: Int): RectF {
+    fun showPopup(key: RectF, items: List<String>): RectF {
         popupItems = items
-        val maxCols = ((width / maxOf(key.width(), 36f * density)).toInt()).coerceIn(1, 8)
+        val maxCols = ((width / maxOf(key.width(), 36f * density)).toInt()).coerceIn(1, 10)
         popupCols = minOf(items.size, maxCols).coerceAtLeast(1)
         popupRows = (items.size + popupCols - 1) / popupCols
         cellW = maxOf(key.width(), 36f * density).coerceAtMost(width / popupCols.toFloat())
         cellH = key.height() * 1.05f
         val w = cellW * popupCols
         val h = cellH * popupRows
-        val defCol = defaultIndex % popupCols
-        var left = key.centerX() - cellW * (defCol + 0.5f)
+        // Centre the popup on the key, then keep it on screen; the key's character goes in the
+        // column right above the key.
+        // The middle cell's centre on the key's centre (not a cell boundary, with an even count).
+        var left = key.centerX() - cellW * (popupCols / 2 + 0.5f)
         left = left.coerceIn(0f, (width - w).coerceAtLeast(0f))
+        val centerCol = ((key.centerX() - left) / cellW).toInt().coerceIn(0, popupCols - 1)
         var top = key.top - 4f * density - h
         if (top < 0f) top = 0f
         popupRect.set(left, top, left + w, top + h)
-        popupSelected = defaultIndex.coerceIn(0, items.size - 1)
+        // Columns by distance from the centre column (right first on ties), row after row.
+        val order = (0 until popupCols).sortedWith(compareBy({ kotlin.math.abs(it - centerCol) }, { if (it >= centerCol) 0 else 1 }))
+        cellOfItem = IntArray(items.size)
+        itemOfCell = IntArray(popupCols * popupRows) { -1 }
+        for (i in items.indices) {
+            val cell = (i / popupCols) * popupCols + order[i % popupCols]
+            cellOfItem[i] = cell
+            itemOfCell[cell] = i
+        }
+        popupSelected = 0
         popupTextSize = minOf(cellH * 0.46f, cellW * 0.5f)
         popupVisible = true
         previewVisible = false
         invalidate()
         return popupRect
     }
+
+    /** Popup cell (row from the bottom × cols + column) of each item, and the reverse. */
+    private var cellOfItem = IntArray(0)
+    private var itemOfCell = IntArray(0)
 
     /**
      * Updates the selection for a finger at ([x], [y]) (overlay coordinates).
@@ -123,10 +142,11 @@ class KeyboardOverlayView(context: Context) : View(context) {
             -1
         } else {
             val col = ((x - popupRect.left) / cellW).toInt().coerceIn(0, popupCols - 1)
-            // Rows are stacked upward from the bottom row (row 0 = items 0..cols-1).
-            val rowFromBottom = ((popupRect.bottom - y) / cellH).toInt().coerceIn(0, popupRows - 1)
-            val idx = rowFromBottom * popupCols + col
-            if (idx < popupItems.size) idx else popupItems.size - 1
+            // Rows are stacked upward from the bottom row.
+            var row = ((popupRect.bottom - y) / cellH).toInt().coerceIn(0, popupRows - 1)
+            // An empty cell (incomplete top row): take the one below it.
+            while (row > 0 && itemOfCell[row * popupCols + col] < 0) row--
+            itemOfCell[row * popupCols + col]
         }
         if (sel != popupSelected) {
             popupSelected = sel
@@ -166,8 +186,8 @@ class KeyboardOverlayView(context: Context) : View(context) {
             textPaint.textSize = popupTextSize
             val textOffset = -(textPaint.descent() + textPaint.ascent()) / 2
             for (i in popupItems.indices) {
-                val col = i % popupCols
-                val rowFromBottom = i / popupCols
+                val col = cellOfItem[i] % popupCols
+                val rowFromBottom = cellOfItem[i] / popupCols
                 val l = popupRect.left + col * cellW
                 val b = popupRect.bottom - rowFromBottom * cellH
                 tmpRect.set(l, b - cellH, l + cellW, b)

@@ -34,7 +34,7 @@ object KeyboardLayouts {
     )
 
     private val apostropheKey = Key(
-        KeyType.CHARACTER, "'", popup = Popups.APOSTROPHE, popupDefault = 0, hint = "-",
+        KeyType.CHARACTER, "'", popup = Popups.APOSTROPHE, hint = "-",
     )
 
     private val LETTER_LAYOUTS: List<LetterLayout> = listOf(
@@ -121,7 +121,7 @@ object KeyboardLayouts {
     private fun letterKey(c: Char, popups: Map<Char, List<String>>, digit: String?): Key {
         val accents = popups[c].orEmpty()
         val popup = if (digit != null) listOf(digit) + accents else accents
-        return Key(KeyType.CHARACTER, c.toString(), popup = popup, popupDefault = 0, hint = digit)
+        return Key(KeyType.CHARACTER, c.toString(), popup = popup, hint = digit)
     }
 
     private fun numberRow(): KeyRow = KeyRow(
@@ -149,7 +149,7 @@ object KeyboardLayouts {
         trailing += when (req.mode) {
             KeyboardMode.EMAIL -> Key(KeyType.CHARACTER, ".", popup = listOf(".com") + Popups.DOMAINS)
             KeyboardMode.URL -> Key(KeyType.CHARACTER, ".", popup = listOf(":", "-", "_"))
-            else -> Key(KeyType.CHARACTER, ".", popup = Popups.PERIOD)
+            else -> Key(KeyType.CHARACTER, ".", popup = Popups.PERIOD, hint = "?", swipeRight = "?")
         }
         trailing += Key(KeyType.ENTER, "", icon = KeyIcon.ENTER, width = 1.5f)
         val used = (keys + trailing).sumOf { it.width.toDouble() }.toFloat()
