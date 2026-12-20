@@ -38,6 +38,8 @@ class Benchmark(
     private val learn: Boolean = false,
     /** Re-examine each word once the next one is committed, as the IME does. */
     private val revise: Boolean = true,
+    /** False to measure next-word predictions only (and keystroke savings): nothing is typed. */
+    private val typing: Boolean = true,
 ) {
     class Result(
         val label: String,
@@ -207,6 +209,11 @@ class Benchmark(
                     }
 
                     val tok = tokens[i]
+                    if (!typing) {
+                        message += tok
+                        i++
+                        continue
+                    }
                     val isElision = tok.endsWith('\'') && i + 1 < tokens.size
                     val unit: Unit
                     if (isElision && random.nextDouble() < 0.5) {

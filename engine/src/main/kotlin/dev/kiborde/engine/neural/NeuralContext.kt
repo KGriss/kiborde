@@ -135,7 +135,8 @@ internal class NeuralContext(private val binding: NeuralBinding, private val pre
             // A track that starts before the window is still right if the text only grew.
             val inside = at >= (if (synthetic) 0 else 1)
             if (!inside && shift + common != previousCount) return 0
-            if (!synthetic && at - 1 >= common) return 0
+            // The tokens the track stands for (and, synthetic, the ones before) must be common.
+            if (if (synthetic) at > common else at - 1 >= common) return 0
             return (1 + common - at).coerceIn(1, length)
         }
 
@@ -240,20 +241,31 @@ internal class NeuralContext(private val binding: NeuralBinding, private val pre
         }
     }
 
-    /** Main track over as much of the context as fits, from a segment start when possible. */
+    /**
+     * Main track over as much of the context as fits, from a segment start when that keeps at
+     * least half a window of context.
+     */
     private fun startFresh() {
-        if (count + 1 <= MAX_IDS && (count == 0 || !boundary[0])) return main.start(0, fromMarker = false)
+        if (count + 1 <= MAX_IDS) return if (count > 0 && boundary[0]) main.start(1, fromMarker = true) else main.start(0, fromMarker = false)
         for (b in 0 until count) {
-            if (boundary[b] && count - b <= MAX_IDS) return main.start(b + 1, fromMarker = true)
+            if (boundary[b] && count - b <= MAX_IDS) {
+                if (count - b >= SHADOW_AT) return main.start(b + 1, fromMarker = true)
+                break
+            }
         }
         main.start(count - (MAX_IDS - 1), fromMarker = false)
     }
 
-    /** Second track from the last segment start if it is near the end, else at the end. */
+    /**
+     * Second track, [SHADOW_AT] ids behind the main one: at the end of the context when the main
+     * track just reached that length, further back after a fresh start over a long context. It
+     * starts at a segment start a few tokens before that point if there is one.
+     */
     private fun startShadow() {
-        var a = count
+        val target = (count - (main.length - SHADOW_AT)).coerceIn(0, count)
+        var a = target
         var fromMarker = false
-        for (b in count - 1 downTo maxOf(0, count - SHADOW_LOOKBACK)) {
+        for (b in target - 1 downTo maxOf(0, target - SHADOW_LOOKBACK)) {
             if (boundary[b]) { a = b + 1; fromMarker = true; break }
         }
         spare.start(a, fromMarker)

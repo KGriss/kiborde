@@ -80,19 +80,30 @@ class NeuralIntegrationTest {
         val text = StringBuilder()
         var previous: List<String>? = null
         val pick = Random(8)
-        repeat(150) { k ->
+        repeat(220) { k ->
+            // A new message from time to time (the field is cleared), sometimes without a marker.
+            if (k == 150) text.setLength(0)
+            if (k == 190) text.setLength(0).also { text.append("12 ") }
             // Sentences and clauses, then a long run without any break.
             val separator = if (k in 60..110) " " else if (k % 7 == 6) ". " else if (k % 5 == 4) ", " else " "
             text.append(words[pick.nextInt(words.size)]).append(separator)
             val tokens = Tokenizer.previousTokens(text.toString())
             val before = ctx.steps
             ctx.set(tokens)
-            if (previous != null) assertTrue(ctx.steps - before <= 2 * 3, "word $k: ${ctx.steps - before} steps")
+            if (previous != null && k != 150 && k != 190) assertTrue(ctx.steps - before <= 2 * 3 + NeuralContext.SHADOW_LOOKBACK + 1, "word $k: ${ctx.steps - before} steps")
+            if (k % 37 == 36) {
+                // An unrelated short context in between (another field), then back.
+                val other = Tokenizer.previousTokens("il est ")
+                ctx.set(other)
+                val fresh = NeuralContext(binding).also { it.set(other) }
+                assertEquals(fresh.logProb(dict.tokenId("plage")), ctx.logProb(dict.tokenId("plage")), 1e-5f, "word $k, other field")
+                ctx.set(tokens)
+            }
             previous = tokens
             // Same values as a fresh run over the window the context uses.
             val (start, marker) = ctx.window
             val covered = tokens.size - start
-            assertTrue(covered >= minOf(tokens.size, 12) && covered <= NeuralContext.MAX_IDS, "word $k: window of $covered")
+            assertTrue(covered >= minOf(tokens.size, 12) && covered <= NeuralContext.MAX_IDS, "word $k: window of $covered at $start $marker in $tokens")
             val s = lm.newState()
             if (!marker) lm.step(s, NeuralBinding.CLAUSE)
             for (t in tokens.subList(start, tokens.size)) lm.step(s, binding.tokenId(t))
