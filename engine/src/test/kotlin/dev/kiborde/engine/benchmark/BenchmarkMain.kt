@@ -202,16 +202,39 @@ fun main(args: Array<String>) {
         md.line()
     }
     if ("grammar" in modes) {
-        val g = GrammarNoise(frEngine()).run(variantSentences)
+        val lexiconFile = File(opts["lexique"] ?: File(data.parentFile, "raw/fr/lexique/Lexique383.tsv").path)
+        val lexicon = if (lexiconFile.isFile) GrammarNoise.Lexicon(lexiconFile) else null
+        if (lexicon == null) System.err.println("Lexique not found ($lexiconFile): agreement / conjugation rows skipped")
+        val runs = listOfNotNull(
+            Triple("common confusions (as in v0.3)", GrammarNoise.common, false),
+            Triple("common confusions, + look at the last word of a sentence / clause", GrammarNoise.common, true),
+            Triple("homophones both ways (ou / où, leur / leurs, ce / se, on / ont, quelque(s)…)", GrammarNoise.homophones, true),
+            lexicon?.let { Triple("agreement: number / gender (choses, petits, mangées, parties…)", it.agreement, true) },
+            lexicon?.let { Triple("conjugation: person / tense (mangent, allais, mangerais, fait…)", it.conjugation, true) },
+        )
+        val results = runs.map { (label, mistakes, end) -> label to GrammarNoise(frEngine(), mistakes, endLook = end).run(variantSentences) }
+        // Correct text only: what the second look changes in sentences without any mistake.
+        val clean = GrammarNoise(frEngine(), GrammarNoise.common, rate = 0.0, endLook = true).run(variantSentences)
         md.line("## Second look on grammar mistakes")
         md.line()
-        md.line("$variantLimit sentences in which half of the words people commonly get wrong are replaced by the usual mistake " +
-            "(à → a, est → et, sont → son, manger → mangé / mange…), committed as is; each word is re-examined once the next one is written.")
+        md.line("$variantLimit sentences in which half of the words people commonly get wrong are replaced by the usual mistake, " +
+            "committed as is; each word is re-examined once the next one is written (and, from the second row on, the last word of " +
+            "each sentence or clause once its punctuation is typed). Rows: the original set (à → a, est → et, sont → son, " +
+            "manger → mangé / mange…); homophones written for one another both ways; agreement and conjugation mistakes that sound " +
+            "the same, from the Lexique 3 lexicon (`GrammarNoise.Lexicon`). The last row has no mistakes at all.")
         md.line()
-        md.table(listOf("words", "mistakes", "fixed", "correct words", "broken"), listOf(listOf(
-            "%,d".format(g.words), "%,d".format(g.mistakes), "%.1f%%".format(g.fixRate), "%,d".format(g.correct), "%.2f%%".format(g.breakRate))))
+        md.table(listOf("mistakes", "words", "mistakes", "fixed", "correct words", "broken", "look latency mean / p95"),
+            (results + ("no mistakes (correct text)" to clean)).map { (label, g) ->
+                listOf(label, "%,d".format(g.words), "%,d".format(g.mistakes), if (g.mistakes == 0) "-" else "%.1f%%".format(g.fixRate),
+                    "%,d".format(g.correct), "%.2f%%".format(g.breakRate), g.latency)
+            })
         md.line()
-        g.examples.take(opts["examples"]?.toInt() ?: 0).forEach { md.line("    $it") }
+        val n = opts["examples"]?.toInt() ?: 0
+        for ((label, g) in results + ("no mistakes" to clean)) {
+            if (n == 0) break
+            md.line("    -- $label")
+            g.examples.take(n).forEach { md.line("    $it") }
+        }
         md.line()
     }
     if ("touch" in modes) {
