@@ -3,14 +3,17 @@ second look at the previous word once the next one is typed ("je vais mange une"
 "il et parti" -> "est", "a la maison" -> "à").
 
 The typed word m defines a confusion set S(m) = {m} + its look-alikes, generated exactly as the
-keyboard's Reviser does (accents, French homophone groups, verb endings on the same stem; see
-`candidates`). For each candidate c in S(m) the classifier scores
+keyboard's Reviser does (accents, French homophone groups, ending families on the same stem:
+verb endings, number and gender agreement, person and tense; see `candidates`). For each
+candidate c in S(m) the classifier scores
 
     score(c) = z . E[c] + out_bias[c]          (the frozen neural LM's logit of c given the left context)
              + q . E[c] + cand_bias[c]         (the head: what the right context adds)
 
 where z is the LM's output feature after the words before m, E the LM's (tied) embedding, and
 q = W2 relu(W1 [z, E[n1], E[n2] * has_n2, has_n2] + b1) + b2 reads the next word(s) n1 (n2).
+n1 may be a segment start (<s>, <c>): m then ends its sentence or clause, and the keyboard takes
+the look when the punctuation is typed.
 The head never sees m itself; the keyboard replaces m by c only when score(c) - score(m) exceeds
 a margin, which encodes the prior that the typed word is usually right.
 
@@ -22,7 +25,7 @@ word is t itself (half the time) or a look-alike m with t in S(m), the label bei
     .venv/bin/python grammar.py export --out ../../app/src/main/assets/dict/fr.kgrc
 
 --dir <name> reads the LM (nlm.pt), its vocabulary and id streams from build-data/lm/<name>
-(default fr) and writes grammar.pt there. With --messages, examples whose context reaches into a
+(default fr) and writes grammar.pt there (--name <name>: <name>.pt / .log). With --messages, examples whose context reaches into a
 previous, unrelated message are skipped, as in train.py --messages.
 """
 
@@ -41,7 +44,7 @@ import torch
 from torch import nn
 
 from export import _np, _q8_bytes, dequantized_copy, load_checkpoint
-from model import BOS, CLAUSE
+from model import BOS, CLAUSE, UNK
 from train import batch_rows, load_messages, segment_starts
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -49,9 +52,10 @@ LM_ROOT = Path(os.environ.get("KIBORDE_BUILD_DATA", ROOT / "build-data")) / "lm"
 DATA = LM_ROOT / "fr"
 MAGIC = b"KGRC"
 VERSION = 1
-K = 10  # max confusion-set size (the typed word included)
+K = 12  # max confusion-set size (the typed word included)
 
-# --- Confusion sets: mirror of engine/.../correction/Reviser.kt (keep in sync) -------------------
+# --- Confusion sets: mirror of engine/.../correction/Reviser.kt (keep in sync; ConfusionSetsSyncTest
+# parses the lists below, so keep them as plain lists of string literals) -------------------------
 ACCENTS = {b: alts for b, alts in {
     "a": "aàâä", "c": "cç", "e": "eéèêë", "i": "iîï", "o": "oôö", "u": "uùûü", "y": "yÿ",
 }.items()}
@@ -59,17 +63,61 @@ BASE = {ch: b for b, alts in ACCENTS.items() for ch in alts}
 HOMOPHONE_GROUPS = [
     ["et", "est"], ["son", "sont"], ["on", "ont"], ["ce", "se"], ["ces", "ses"], ["mais", "mes"],
     ["peu", "peut", "peux"], ["sa", "ça"], ["leur", "leurs"], ["cet", "cette"],
-    ["tout", "tous", "toute", "toutes"], ["quel", "quelle", "quels", "quelles"], ["près", "prêt"],
-    ["voir", "voire"], ["quand", "quant"],
+    ["tout", "tous", "toute", "toutes"], ["quel", "quelle", "quels", "quelles"],
+    ["davantage", "d'avantage"], ["près", "prêt"],
+    ["voir", "voire"], ["quand", "quant"], ["sans", "s'en"], ["si", "s'y"],
+    ["ni", "n'y"], ["dans", "d'en"],
 ]
-# Verb-ending family: a word ending in one of these is confused with the same stem + any other
-# (infinitive, past participle and its agreements, "-ez", present "-e"); longest endings first.
-ENDING_FAMILY = ["ées", "és", "ée", "er", "ez", "é", "e"]
+# (Elided forms such as "d'avantage" are two tokens for the network, which therefore skips them.)
+# Classifier-only groups (Reviser.NEURAL_HOMOPHONES): person of irregular verbs, agreement of
+# irregular adjectives, a few frequent homophones.
+NEURAL_HOMOPHONE_GROUPS = [
+    ["dis", "dit"], ["veux", "veut"], ["met", "mets"], ["vaux", "vaut"],
+    ["beau", "bel", "belle", "beaux", "belles"], ["nouveau", "nouvel", "nouvelle", "nouveaux", "nouvelles"],
+    ["vieux", "vieil", "vieille", "vieilles"], ["fou", "fous", "folle", "folles"],
+    ["foi", "fois", "foie"],
+]
+# Ending families: a word ending in one of a family's endings (the longest that fits, leaving a
+# stem of MIN_STEM letters or more) is confused with the same stem + each other ending of the
+# family; the families are tried in this order and their forms pooled.
+# Only forms that sound alike (or nearly), which are the ones people confuse: "petit" / "petits",
+# not "petit" / "petite".
+ENDING_FAMILIES = [
+    ["ées", "és", "ée", "er", "ez", "é", "e"],  # infinitive / past participle and its agreements
+    ["es", "s", "e", ""],                       # number, and gender after GENDER_STEM_ENDS: chose(s), parti(e)(s)
+    ["ent", "es", "e"],                         # present: il mange, tu manges, ils mangent
+    ["aient", "ais", "ait", "ai"],              # imperfect / conditional / future: allais, allait, irai(s)
+    ["s", "t"],                                 # sais / sait, fais / fait, crois / croit
+    ["eaux", "eau"],                            # bureau(x)
+    ["eux", "eu"],                              # cheveu(x)
+    ["elles", "els", "elle", "el"],             # naturel / naturelle(s)
+]
+# In the number-and-gender family, a feminine "e" is added or dropped only after these letters
+# ("parti" / "partie", "seul" / "seule"; not "client" / "cliente").
+AGREEMENT_FAMILY = 1
+GENDER_STEM_ENDS = "aàâäeéèêëiîïoôöuùûüyÿlr"
 MIN_STEM, MAX_ACCENT_LENGTH, MAX_VARIANTS = 3, 20, 8
 
 
 def accent_key(w: str) -> str:
     return "".join(BASE.get(c, c) for c in w)
+
+
+def ending_forms(w: str) -> list[str]:
+    """Same-stem forms of w from ENDING_FAMILIES (Reviser.endingFamily), w excluded, in order."""
+    out = []
+    for k, fam in enumerate(ENDING_FAMILIES):
+        for end in sorted(fam, key=len, reverse=True):
+            if w.endswith(end) and len(w) - len(end) >= MIN_STEM:
+                stem = w[: len(w) - len(end)]
+                for t in fam:
+                    if k == AGREEMENT_FAMILY and t.startswith("e") != end.startswith("e") and stem[-1] not in GENDER_STEM_ENDS:
+                        continue
+                    f = stem + t
+                    if t != end and f != w and f not in out:
+                        out.append(f)
+                break
+    return out
 
 
 def candidates(vocab: list[str]):
@@ -80,24 +128,17 @@ def candidates(vocab: list[str]):
         if i > CLAUSE and w == w.lower() and len(w) <= MAX_ACCENT_LENGTH:
             by_key.setdefault(accent_key(w), []).append(i)
     homo = {}
-    for g in HOMOPHONE_GROUPS:
+    for g in HOMOPHONE_GROUPS + NEURAL_HOMOPHONE_GROUPS:
         for a in g:
             homo.setdefault(a, [])
             homo[a] += [b for b in g if b != a and b not in homo[a]]
-
-    def endings(w):
-        for end in ENDING_FAMILY:
-            if w.endswith(end) and len(w) - len(end) >= MIN_STEM:
-                stem = w[: len(w) - len(end)]
-                return [stem + t for t in ENDING_FAMILY if t != end]
-        return []
 
     sets = []
     for i, w in enumerate(vocab):
         if i <= CLAUSE or w != w.lower() or not any(ch.isalpha() for ch in w):
             sets.append([i]); continue
         s = [i] + [j for j in by_key.get(accent_key(w), []) if j != i][:MAX_VARIANTS]
-        for c in homo.get(w, []) + endings(w):
+        for c in homo.get(w, []) + ending_forms(w):
             j = ids.get(c)
             if j is not None and j not in s:
                 s.append(j)
@@ -159,7 +200,9 @@ def examples(lm, x, tabs, rng_t, p_keep=0.5, p_n2=0.5, mask=None):
     # A capitalised word at a segment start stands for its lower-case form (the keyboard
     # lower-cases the word it revises and restores the case).
     t = torch.where(prev <= CLAUSE, lower[t], t)
-    ok = (t > CLAUSE) & (n1 > CLAUSE) & useful[t]
+    # The next token may be a segment start: the word ends its sentence or clause (the keyboard
+    # takes its second look when the punctuation is typed).
+    ok = (t > CLAUSE) & (n1 > UNK) & useful[t]
     if mask is not None:
         ok &= mask[:, i - 1] & mask[:, i]  # the word and the next one in the first message
     b, k = ok.nonzero(as_tuple=True)
@@ -169,7 +212,7 @@ def examples(lm, x, tabs, rng_t, p_keep=0.5, p_n2=0.5, mask=None):
     n2 = torch.where(pos + 2 < T, x[b, (pos + 2).clamp(max=T - 1)], torch.zeros_like(n1))
     if mask is not None:  # the second next word only within the message
         n2 = torch.where(mask[b, (pos + 1).clamp(max=T - 2)], n2, torch.zeros_like(n1))
-    has2 = ((n2 > CLAUSE) & (torch.rand(n1.shape, device=x.device, generator=rng_t) < p_n2)).float()
+    has2 = ((n2 > CLAUSE) & (n1 > CLAUSE) & (torch.rand(n1.shape, device=x.device, generator=rng_t) < p_n2)).float()
     # Typed form: t itself, or a look-alike whose confusion set contains t.
     cnt = n_inv[t]
     pick = (torch.rand(t.shape, device=x.device, generator=rng_t) * cnt.clamp(min=1)).long()
@@ -232,7 +275,7 @@ def train(args):
     va_msg = load_messages(DATA / "valid.msg.i64", valid_ids.size) if args.messages else None
     rng = np.random.default_rng(args.seed)
     g = torch.Generator(device=device); g.manual_seed(args.seed)
-    log = open(DATA / "grammar.log", "a")
+    log = open(DATA / f"{args.name}.log", "a")
 
     def lr_at(s):
         w = min(1.0, (s + 1) / 500)
@@ -247,12 +290,15 @@ def train(args):
             x, mask = batch_rows(valid_ids, va_starts, vr, args.batch, window, device, va_msg)
             zl, n1, n2, has2, S, valid, label, kept = examples(lm, x, tabs, vg, p_n2=0.0, mask=mask)
             s, base = scores(lm, head, zl, n1, n2, has2, S, valid)
-            parts.append((s, base, label, kept))
+            parts.append((s, base, label, kept, n1 <= CLAUSE))
         head.train()
         s = torch.cat([p[0] for p in parts]); base = torch.cat([p[1] for p in parts])
         label = torch.cat([p[2] for p in parts]); kept = torch.cat([p[3] for p in parts])
+        end = torch.cat([p[4] for p in parts])
         ce = nn.functional.cross_entropy(s, label).item()
-        return ce, margins_report(s, label, kept), margins_report(base, label, kept), s.size(0)
+        # Words followed by another word, and words ending their segment (second look on punctuation).
+        split = {"word": margins_report(s[~end], label[~end], kept[~end]), "end": margins_report(s[end], label[end], kept[end])}
+        return ce, margins_report(s, label, kept), margins_report(base, label, kept), s.size(0), split
 
     t0 = time.time()
     for step in range(args.steps):
@@ -268,13 +314,13 @@ def train(args):
         if step % 200 == 0:
             print(f"step {step} loss {loss.item():.4f} n {s.size(0)} {time.time() - t0:.0f}s", flush=True)
         if (step + 1) % args.eval_every == 0 or step + 1 == args.steps:
-            ce, rep, base_rep, n = evaluate()
-            rec = {"step": step + 1, "valid_ce": round(ce, 4), "n": n,
-                   "fix_break": {str(k): [round(a, 2), round(b, 3)] for k, (a, b) in rep.items()},
-                   "lm_only": {str(k): [round(a, 2), round(b, 3)] for k, (a, b) in base_rep.items()}}
+            ce, rep, base_rep, n, split = evaluate()
+            fb = lambda r: {str(k): [round(a, 2), round(b, 3)] for k, (a, b) in r.items()}
+            rec = {"step": step + 1, "valid_ce": round(ce, 4), "n": n, "fix_break": fb(rep), "lm_only": fb(base_rep),
+                   "next_word": fb(split["word"]), "segment_end": fb(split["end"])}
             print(json.dumps(rec), flush=True)
             log.write(json.dumps(rec) + "\n"); log.flush()
-            torch.save({"hidden": args.hidden, "state_dict": head.state_dict()}, DATA / "grammar.pt")
+            torch.save({"hidden": args.hidden, "state_dict": head.state_dict()}, DATA / f"{args.name}.pt")
 
 
 def vocab_crc(vocab: list[str]) -> int:
@@ -288,7 +334,7 @@ def export(args):
     if vocab[-1] == "":
         vocab.pop()
     lm = load_checkpoint(DATA / "nlm.pt")
-    ckpt = torch.load(DATA / "grammar.pt", map_location="cpu")
+    ckpt = torch.load(DATA / f"{args.name}.pt", map_location="cpu")
     head = Head(lm.emb_dim, ckpt["hidden"], lm.vocab)
     head.load_state_dict(ckpt["state_dict"])
     out = bytearray(MAGIC)
@@ -306,15 +352,17 @@ def main():
     t = sub.add_parser("train")
     t.add_argument("--dir", default="fr", help="folder under build-data/lm")
     t.add_argument("--messages", action="store_true", help="skip examples across message boundaries (as train.py --messages)")
-    t.add_argument("--steps", type=int, default=20000)
+    t.add_argument("--steps", type=int, default=40000)
     t.add_argument("--batch", type=int, default=256)
     t.add_argument("--window", type=int, default=33)
     t.add_argument("--hidden", type=int, default=384)
     t.add_argument("--lr", type=float, default=1e-3)
     t.add_argument("--eval-every", type=int, default=2000)
     t.add_argument("--seed", type=int, default=7)
+    t.add_argument("--name", default="grammar", help="checkpoint / log name in the folder (<name>.pt, <name>.log)")
     e = sub.add_parser("export")
     e.add_argument("--dir", default="fr", help="folder under build-data/lm")
+    e.add_argument("--name", default="grammar", help="checkpoint name in the folder (<name>.pt)")
     e.add_argument("--out", required=True)
     args = ap.parse_args()
     train(args) if args.cmd == "train" else export(args)

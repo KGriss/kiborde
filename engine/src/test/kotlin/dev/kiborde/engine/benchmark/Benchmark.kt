@@ -167,8 +167,9 @@ class Benchmark(
                 }
             }
         }
-        fun revisePending(p: Pending, next: String) {
-            val nextTokens = Tokenizer.segments(next).flatten().filter { !Tokenizer.isBoundary(it) }
+        /** Second look at [p] once [next] is written, or ([boundary]) the punctuation ending its segment. */
+        fun revisePending(p: Pending, next: String, boundary: String? = null) {
+            val nextTokens = boundary?.let(::listOf) ?: Tokenizer.segments(next).flatten().filter { !Tokenizer.isBoundary(it) }
             if (nextTokens.isEmpty() || p.output.contains('\'')) return
             val rev = engine.reviseWord(RevisionRequest(p.unit.context, p.output, nextTokens)) ?: return
             val wasOk = CharFolding.lower(p.output) == CharFolding.lower(p.unit.target)
@@ -188,7 +189,8 @@ class Benchmark(
         for ((si, sentence) in sentences.withIndex()) {
             // The line is one message: the tokens written so far, each segment with its marker.
             val message = ArrayList<String>()
-            for ((segIndex, segment) in clauseSegments(sentence).withIndex()) {
+            val segments = clauseSegments(sentence)
+            for ((segIndex, segment) in segments.withIndex()) {
                 val tokens = segment
                 var i = if (Tokenizer.isBoundary(tokens[0])) 1 else 0
                 message += if (i == 1) tokens[0] else Tokenizer.CLAUSE_START
@@ -275,6 +277,11 @@ class Benchmark(
                     pending?.let(::finalize)
                     pending = Pending(unit, typed, r, output, r.autoCorrection != null)
                 }
+                // The punctuation after the segment (if the line has one at its end) commits the
+                // last word: the IME takes its second look then.
+                val boundary = segments.getOrNull(segIndex + 1)?.firstOrNull()?.takeIf(Tokenizer::isBoundary)
+                    ?: Tokenizer.SENTENCE_START.takeIf { sentence.trimEnd().lastOrNull()?.let { it in ".!?…" } == true }
+                if (revise && typing && boundary != null) pending?.let { revisePending(it, "", boundary) }
                 pending?.let(::finalize)
                 pending = null
             }

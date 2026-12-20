@@ -31,6 +31,8 @@ object ParamOverrides {
                 "nrevAccent" -> p.copy(revision = p.revision.copy(neuralAccentPenalty = f!!))
                 "nrevHomophone" -> p.copy(revision = p.revision.copy(neuralHomophonePenalty = f!!))
                 "nrevEnding" -> p.copy(revision = p.revision.copy(neuralEndingPenalty = f!!))
+                "nrevAgreement" -> p.copy(revision = p.revision.copy(neuralAgreementPenalty = f!!))
+                "nrevEndMargin" -> p.copy(revision = p.revision.copy(neuralEndMargin = f!!))
                 "sigmaX" -> p.copy(errors = e.copy(sigmaX = f!!))
                 "sigmaY" -> p.copy(errors = e.copy(sigmaY = f!!))
                 "maxSub" -> p.copy(errors = e.copy(maxSubstitution = f!!))

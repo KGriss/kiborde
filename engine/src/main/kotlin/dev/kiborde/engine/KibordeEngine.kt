@@ -447,8 +447,11 @@ class KibordeEngine private constructor(
         val prev = request.previousTokens
         val v = dict.tokenId(prev.lastOrNull())
         val u = if (v >= 0 && !Tokenizer.isBoundary(prev.lastOrNull())) dict.tokenId(prev.getOrNull(prev.size - 2)) else -1
-        // Following words only: a boundary marker is not a word to score.
-        val next = request.nextTokens.filter { !Tokenizer.isBoundary(it) }
+        // Following words only: a boundary marker is not a word to score. Without any word, the
+        // word ends its sentence or clause: the grammar classifier alone takes that look.
+        val words = request.nextTokens.filter { !Tokenizer.isBoundary(it) }
+        val first = request.nextTokens.firstOrNull()
+        val next = if (words.isEmpty() && first != null && Tokenizer.isBoundary(first)) listOf(first) else words
         val n1 = dict.tokenId(next.getOrNull(0))
         val n2 = if (n1 >= 0) dict.tokenId(next.getOrNull(1)) else -1
         val r = reviser.revise(
