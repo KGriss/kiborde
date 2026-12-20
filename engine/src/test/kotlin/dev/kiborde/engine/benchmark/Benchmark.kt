@@ -64,6 +64,8 @@ class Benchmark(
         val revised: Int = 0,
         val revisedGood: Int = 0,
         val revisedBad: Int = 0,
+        /** Next-word predictions by position of the word: count, top-1 and top-3 hits ([Position]). */
+        val predByPosition: Array<IntArray> = Array(3) { IntArray(Position.entries.size) },
     ) {
         val accuracyBefore get() = pct(typedCorrect, units)
         val accuracyAfter get() = pct(correctAfter, units)
@@ -86,6 +88,14 @@ class Benchmark(
         )
     }
 
+    /** Where a predicted word stands in its line (the line is one message). */
+    enum class Position(val label: String) {
+        MESSAGE_START("first word of the message"),
+        SENTENCE_START("first word of a later sentence"),
+        CLAUSE_START("first word after , ; :"),
+        OTHER("other words"),
+    }
+
     /** One unit typed by the user: a word, or an elision + word typed without its apostrophe. */
     private class Unit(val target: String, val context: List<String>, val sentenceStart: Boolean, val elisionLength: Int = 0)
 
@@ -101,6 +111,7 @@ class Benchmark(
         var units = 0; var typedCorrect = 0; var correctAfter = 0; var perfect = 0; var falseCorr = 0
         var corrupted = 0; var corruptedTop3 = 0; var corruptedFixed = 0
         var predictions = 0; var predTop1 = 0; var predTop3 = 0
+        val byPos = Array(3) { IntArray(Position.entries.size) }
         var kssTyped = 0L; var kssTotal = 0L
         val latencies = ArrayList<Long>(sentences.size * 12)
         var slowestMicros = -1L
@@ -164,11 +175,20 @@ class Benchmark(
             p.output = rev.replacement
         }
         for ((si, sentence) in sentences.withIndex()) {
-            for (segment in clauseSegments(sentence)) {
+            // The line is one message: the tokens written so far, each segment with its marker.
+            val message = ArrayList<String>()
+            for ((segIndex, segment) in clauseSegments(sentence).withIndex()) {
                 val tokens = segment
                 var i = if (Tokenizer.isBoundary(tokens[0])) 1 else 0
+                message += if (i == 1) tokens[0] else Tokenizer.CLAUSE_START
+                val position = when {
+                    tokens[0] == Tokenizer.SENTENCE_START && segIndex == 0 -> Position.MESSAGE_START
+                    tokens[0] == Tokenizer.SENTENCE_START -> Position.SENTENCE_START
+                    else -> Position.CLAUSE_START
+                }
+                val firstWord = i
                 while (i < tokens.size) {
-                    val context = tokens.subList(maxOf(0, i - Tokenizer.MAX_CONTEXT), i)
+                    val context = Tokenizer.contextOf(ArrayList(message))
                     // Next-word prediction for every token.
                     val pred = engine.suggest(SuggestionRequest(context, TypedWord.EMPTY, capsFor(tokens, i), 3, learningAllowed = false))
                     val p = pred.suggestions.filter { it.kind == SuggestionKind.PREDICTION }.map { CharFolding.lower(it.text) }
@@ -177,8 +197,10 @@ class Benchmark(
                     // A predicted elision may come merged with its successor ("l'heure").
                     val merged = if (lowerTok.endsWith('\'') && i + 1 < tokens.size) lowerTok + CharFolding.lower(tokens[i + 1]) else null
                     val hit = { s: String -> s == lowerTok || s == merged }
-                    if (p.firstOrNull()?.let(hit) == true) predTop1++
-                    if (p.take(3).any(hit)) predTop3++
+                    val pos = (if (i == firstWord) position else Position.OTHER).ordinal
+                    byPos[0][pos]++
+                    if (p.firstOrNull()?.let(hit) == true) { predTop1++; byPos[1][pos]++ }
+                    if (p.take(3).any(hit)) { predTop3++; byPos[2][pos]++ }
                     if (kssEvery > 0 && si % kssEvery == 0) {
                         val (typedKeys, total) = keystrokes(sim, tokens, i, context)
                         kssTyped += typedKeys; kssTotal += total
@@ -189,6 +211,8 @@ class Benchmark(
                     val unit: Unit
                     if (isElision && random.nextDouble() < 0.5) {
                         unit = Unit(tok + tokens[i + 1], context, i == 1 && tokens[0] == Tokenizer.SENTENCE_START, tok.length)
+                        message += tok
+                        message += tokens[i + 1]
                         i += 2
                     } else if (isElision) {
                         // Typed with its apostrophe: committed as-is by the IME.
@@ -196,10 +220,12 @@ class Benchmark(
                         if (revise) pending?.let { revisePending(it, tok + (tokens.getOrNull(i + 1) ?: "")) }
                         pending?.let(::finalize)
                         pending = null
+                        message += tok
                         i += 1
                         continue
                     } else {
                         unit = Unit(tok, context, i == 1 && tokens[0] == Tokenizer.SENTENCE_START)
+                        message += tok
                         i += 1
                     }
                     val target = unit.target
@@ -228,7 +254,7 @@ class Benchmark(
         }
         return Result(label, units, typedCorrect, correctAfter, perfect, falseCorr, corrupted, corruptedTop3, corruptedFixed,
             predictions, predTop1, predTop3, kssTyped, kssTotal, latencies.toLongArray(), examples, causes, slowest,
-            revised, revisedGood, revisedBad)
+            revised, revisedGood, revisedBad, byPos)
     }
 
     /**

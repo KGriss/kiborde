@@ -20,10 +20,13 @@ import java.util.Locale
  *
  * Options: `--limit N` French sentences of the main run (default 5000), `--variant-limit N`
  * sentences of the variant runs (1500), `--sigma S` typing noise (0.30), `--set k=v,...`
- * parameter overrides (see [ParamOverrides]), `--modes fr,sigma,variants,touch,fren` (all), `--kss N`
+ * parameter overrides (see [ParamOverrides]), `--modes fr,conv,sigma,variants,grammar,touch,fren` (all), `--kss N`
  * keystroke savings measured on every N-th sentence (4), `--label` of the main run, `--data`
  * directory with `fr/` and `en/` test sentences (default: `build-data/out` in the nearest
- * parent), `--out FILE` (default `BENCHMARK.md`, `-` for stdout only), `--examples N`.
+ * parent), `--out FILE` (default `BENCHMARK.md`, `-` for stdout only), `--examples N`,
+ * `--strength MILD|NORMAL|AGGRESSIVE` autocorrection strength of the French and conversation runs,
+ * `--conv FILE` / `--messages FILE` / `--conv-limit N` conversational sets (default
+ * `build-data/bench/fr/{conversation,messages}.txt`, see `tools/corpus/conversation_bench.py`).
  */
 fun main(args: Array<String>) {
     Locale.setDefault(Locale.ROOT)
@@ -37,7 +40,8 @@ fun main(args: Array<String>) {
     val variantLimit = opts["variant-limit"]?.toInt() ?: 1500
     val sigma = opts["sigma"]?.toFloat() ?: 0.30f
     val params = ParamOverrides.apply(CorrectionParams(), opts["set"])
-    val modes = (opts["modes"] ?: "fr,sigma,variants,grammar,touch,fren").split(',').toSet()
+    val modes = (opts["modes"] ?: "fr,conv,sigma,variants,grammar,touch,fren").split(',').toSet()
+    val strength = AutocorrectStrength.valueOf(opts["strength"] ?: "NORMAL")
     val md = Markdown()
 
     val frLoad = measureLoad(frDictFile)
@@ -82,8 +86,10 @@ fun main(args: Array<String>) {
     Benchmark(frEngine(), azerty, sigma, seed = 7).run("warm-up", frSentences.takeLast(200), kssEvery = 1000)
 
     val main = ArrayList<Benchmark.Result>()
+    val mainConfig = EngineConfig(learningEnabled = false, autocorrectStrength = strength)
+    val strengthLabel = if (strength == AutocorrectStrength.NORMAL) "" else ", $strength"
     if ("fr" in modes) {
-        main += Benchmark(frEngine(), azerty, sigma, revise = opts["revise"] != "off").run(opts["label"] ?: "French, ${limit.coerceAtMost(frSentences.size)} sentences", frSentences.take(limit),
+        main += Benchmark(frEngine(mainConfig), azerty, sigma, revise = opts["revise"] != "off").run(opts["label"] ?: "French, ${limit.coerceAtMost(frSentences.size)} sentences$strengthLabel", frSentences.take(limit),
             kssEvery = opts["kss"]?.toInt() ?: 4)
         md.line("## French")
         md.line()
@@ -96,6 +102,38 @@ fun main(args: Array<String>) {
             "${main[0].revisedBad} right -> wrong.")
         md.line()
         md.line("Slowest request: `${main[0].slowest}`.")
+        md.line()
+    }
+    val convRuns = ArrayList<Benchmark.Result>()
+    if ("conv" in modes) {
+        val convFile = opts["conv"]?.let(::File) ?: File(data.parentFile, "bench/fr/conversation.txt")
+        val msgFile = opts["messages"]?.let(::File) ?: File(data.parentFile, "bench/fr/messages.txt")
+        val kss = opts["kss"]?.toInt() ?: 4
+        if (convFile.isFile) {
+            val lines = convFile.readLines().filter { it.isNotBlank() }.take(opts["conv-limit"]?.toInt() ?: 3000)
+            convRuns += Benchmark(frEngine(mainConfig), azerty, sigma).run("conversation, ${lines.size} lines$strengthLabel", lines, kssEvery = kss)
+        }
+        if (msgFile.isFile) {
+            val lines = msgFile.readLines().filter { it.isNotBlank() }
+            convRuns += Benchmark(frEngine(mainConfig), azerty, sigma).run("messages, ${lines.size} × 2-3 sentences$strengthLabel", lines, kssEvery = kss)
+        }
+        if (convRuns.isNotEmpty()) {
+            md.line("## Conversation")
+            md.line()
+            md.line("Held-out subtitle lines, never seen by the dictionary builder nor the neural model (`conversation`), and short " +
+                "messages of 2-3 consecutive subtitle sentences from the neural model's validation files (`messages`; see " +
+                "`tools/corpus/conversation_bench.py`). Each line is typed as one message.")
+            md.line()
+            md.results(convRuns)
+            md.line()
+        }
+    }
+    if (main.isNotEmpty() || convRuns.isNotEmpty()) {
+        md.line("### Next-word prediction by position")
+        md.line()
+        md.line("pred @1 / @3 before each word, by where the word stands in its line (one line = one message).")
+        md.line()
+        md.positions(main + convRuns)
         md.line()
     }
     val variantSentences = frSentences.take(variantLimit)
@@ -269,6 +307,16 @@ private class Markdown {
         }
         resultTable(results)
     }
+
+    fun positions(results: List<Benchmark.Result>) = table(
+        listOf("run") + Benchmark.Position.entries.map { it.label },
+        results.map { r ->
+            listOf(r.label) + Benchmark.Position.entries.map { p ->
+                val (n, t1, t3) = Triple(r.predByPosition[0][p.ordinal], r.predByPosition[1][p.ordinal], r.predByPosition[2][p.ordinal])
+                if (n == 0) "-" else "${pct(Benchmark.pct(t1, n))} / ${pct(Benchmark.pct(t3, n))} (${"%,d".format(n)})"
+            }
+        },
+    )
 
     private fun resultTable(results: List<Benchmark.Result>) = table(
         listOf("run", "words", "typed OK", "after AC", "false corr.", "typos fixed", "typo in top 3", "pred @1", "pred @3", "KSS", "latency mean / p95 / max"),

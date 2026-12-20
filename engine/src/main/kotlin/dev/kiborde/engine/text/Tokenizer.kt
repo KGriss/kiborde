@@ -147,6 +147,16 @@ object Tokenizer {
         return last.takeLast(max)
     }
 
+    /**
+     * The engine's context for a word preceded by [tokens]: the tokens of the text so far, oldest
+     * first, each segment introduced by its marker ([SENTENCE_START] or [CLAUSE_START]). This is
+     * what [previousTokens] returns for the same text; benchmarks that work on tokens use it.
+     */
+    fun contextOf(tokens: List<String>, max: Int = MAX_CONTEXT): List<String> {
+        val start = tokens.indexOfLast { isBoundary(it) }.coerceAtLeast(0)
+        return tokens.subList(maxOf(start, tokens.size - max), tokens.size)
+    }
+
     private fun endsWithSentenceTerminator(s: String): Boolean {
         val t = s.trimEnd()
         return t.isNotEmpty() && t.last() in SENTENCE_TERMINATORS
