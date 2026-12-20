@@ -13,6 +13,7 @@ import dev.kiborde.engine.GestureRequest
 import dev.kiborde.engine.KeyboardGeometry
 import dev.kiborde.engine.AutocorrectStrength
 import dev.kiborde.engine.dict.Dictionary
+import dev.kiborde.engine.neural.NeuralLanguageModel
 import dev.kiborde.engine.KibordeEngine
 import dev.kiborde.engine.LanguageConfig
 import dev.kiborde.engine.StubEngine
@@ -217,12 +218,25 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
                 runCatching { context.assets.open("dict/$lang.kdict").use { Dictionary.load(it) } }
                     .onFailure { Log.w(TAG, "No dictionary for '$lang'", it) }
                     .getOrNull()
+                    ?.also { dict -> attachNeuralModel(context, lang, dict) }
             }
             if (dictionaries.isEmpty()) return StubEngine()
             val emoji = runCatching { context.assets.open("emoji/emoji.tsv").use { EmojiData.parse(it) } }
                 .onFailure { Log.w(TAG, "Emoji keywords unavailable", it) }
                 .getOrNull()
             return KibordeEngine.create(dictionaries, userDataDir(context), emoji, config.toEngineConfig())
+        }
+
+        /** Attaches `dict/<lang>.knlm` (neural language model) when the language has one. */
+        private fun attachNeuralModel(context: Context, lang: String, dict: Dictionary) {
+            val asset = "dict/$lang.knlm"
+            if (context.assets.list("dict")?.contains("$lang.knlm") != true) return
+            runCatching {
+                // Stored uncompressed (noCompress), so its exact length is known.
+                val length = runCatching { context.assets.openFd(asset).use { it.length } }.getOrDefault(-1L)
+                context.assets.open(asset).use { dict.attachNeuralModel(NeuralLanguageModel.load(it, length)) }
+            }
+                .onFailure { Log.w(TAG, "Neural model $asset unusable", it) }
         }
 
         /** Maps the IME settings to the engine configuration (primary language first). */

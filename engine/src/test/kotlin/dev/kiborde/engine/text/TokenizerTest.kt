@@ -49,7 +49,11 @@ class TokenizerTest {
         assertEquals(listOf("<s>"), Tokenizer.previousTokens(""))
         assertEquals(listOf("<s>"), Tokenizer.previousTokens("Bonjour. "))
         assertEquals(listOf("<s>", "il", "fait"), Tokenizer.previousTokens("il fait "))
-        assertEquals(listOf("je", "pense", "qu'"), Tokenizer.previousTokens("Alors je pense qu'"))
+        // The whole segment by default (the neural model uses it), capped by max.
+        assertEquals(listOf("<s>", "Alors", "je", "pense", "qu'"), Tokenizer.previousTokens("Alors je pense qu'"))
+        assertEquals(listOf("je", "pense", "qu'"), Tokenizer.previousTokens("Alors je pense qu'", max = 3))
+        val long = (1..40).joinToString(" ") { "mot" } + " "
+        assertEquals(Tokenizer.MAX_CONTEXT, Tokenizer.previousTokens(long).size)
         assertEquals(listOf("<c>"), Tokenizer.previousTokens("Bonjour, "))
         assertEquals(listOf("<c>"), Tokenizer.previousTokens("Attention ; "))
         assertEquals(listOf("<c>"), Tokenizer.previousTokens("Voici la liste :"))

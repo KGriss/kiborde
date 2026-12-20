@@ -13,6 +13,7 @@ object ParamOverrides {
             val f = v.toFloatOrNull()
             val e = p.errors
             p = when (k) {
+                "neuralWeight" -> p.copy(neuralWeight = f!!)
                 "revMargin" -> p.copy(revision = p.revision.copy(margin = f!!))
                 "revAccent" -> p.copy(revision = p.revision.copy(accentPenalty = f!!))
                 "revHomophone" -> p.copy(revision = p.revision.copy(homophonePenalty = f!!))

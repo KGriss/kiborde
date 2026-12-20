@@ -29,7 +29,16 @@ internal class Predictor(private var params: CorrectionParams) {
             val vocab = slot.vocab
             slot.lm.forEachStoredSuccessor(slot.ctx, 0, vocab.size, Int.MAX_VALUE) { w, lp ->
                 if (!slot.isBlacklisted(w) && !(blockOffensive && vocab.hasFlag(w, WordFlags.VULGAR))) {
-                    val lm = (if (slot.inHistory(w)) slot.logProb(w, -1, hw) else lp) + slot.logPrior
+                    val lm = (if (slot.inHistory(w)) slot.logProb(w, -1, hw) else slot.mixed(w, lp)) + slot.logPrior
+                    candidates.add(slot.source, w, -1, -1, CandidateList.KIND_PREDICTION, 0f, lm, lm)
+                }
+            }
+            // The neural model's own best next words (it sees the whole segment).
+            slot.neuralContext?.let { nc ->
+                for (k in 0 until nc.topCount) {
+                    val w = nc.topWords[k]
+                    if (slot.isBlacklisted(w) || (blockOffensive && vocab.hasFlag(w, WordFlags.VULGAR))) continue
+                    val lm = slot.logProb(w, -1, hw) + slot.logPrior
                     candidates.add(slot.source, w, -1, -1, CandidateList.KIND_PREDICTION, 0f, lm, lm)
                 }
             }

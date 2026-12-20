@@ -2,6 +2,8 @@ package dev.kiborde.engine.dict
 
 import dev.kiborde.engine.lm.LmContext
 import dev.kiborde.engine.lm.NgramModel
+import dev.kiborde.engine.neural.NeuralBinding
+import dev.kiborde.engine.neural.NeuralLanguageModel
 import dev.kiborde.engine.text.Tokenizer
 import java.io.File
 import java.io.InputStream
@@ -61,6 +63,19 @@ class Dictionary internal constructor(
         null -> -1
         Tokenizer.SENTENCE_START, Tokenizer.CLAUSE_START -> lm.bos
         else -> vocab.resolveToken(token, lm.uniCode)
+    }
+
+    /** Neural language model of this language, if one was attached. */
+    @Volatile
+    internal var neural: NeuralBinding? = null
+        private set
+
+    /**
+     * Attaches the neural language model of this language: the engine then mixes it with the
+     * n-gram model (see `CorrectionParams.neuralWeight`). Builds the word mappings (~50 ms).
+     */
+    fun attachNeuralModel(model: NeuralLanguageModel) {
+        neural = NeuralBinding(this, model)
     }
 
     /** Writes this dictionary in `.kdict` format. */

@@ -154,12 +154,12 @@ internal class Corrector(private var params: CorrectionParams) {
             val penalty = hits.rootCost[r] + params.completionPenalty
             val from = trie.firstWord(node)
             val to = trie.subtreeWordEnd(node)
-            val elisionPart = if (e < 0) 0f else slot.lm.logProb(slot.ctx, slot.dict.elisionIds[e])
+            val elisionPart = if (e < 0) 0f else slot.dict.elisionIds[e].let { eid -> slot.mixed(eid, slot.lm.logProb(slot.ctx, eid)) }
             val ctx = if (e < 0) slot.ctx else slot.elisionContext(e)
             // Context successors with this prefix: the most relevant completions.
             slot.lm.forEachStoredSuccessor(ctx, from, to, MAX_SUCCESSORS_PER_ROW) { w, lp ->
                 if (!slot.isBlacklisted(w) && !(blockOffensive && vocab.hasFlag(w, WordFlags.VULGAR))) {
-                    var lm = elisionPart + lp
+                    var lm = if (e < 0) slot.mixed(w, lp) else elisionPart + lp
                     if (slot.inHistory(w)) lm = slot.logProb(w, e, hw)
                     lm += slot.logPrior
                     candidates.add(slot.source, w, e, -1, CandidateList.KIND_COMPLETION, penalty, lm, params.lmWeight * lm - penalty)

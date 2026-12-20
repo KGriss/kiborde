@@ -2,6 +2,7 @@ package dev.kiborde.engine.correction
 
 import dev.kiborde.engine.dict.Dictionary
 import dev.kiborde.engine.lm.LmContext
+import dev.kiborde.engine.neural.NeuralContext
 import dev.kiborde.engine.text.CharFolding
 import dev.kiborde.engine.user.LearnedHistory
 import dev.kiborde.engine.util.LongFloatMap
@@ -22,6 +23,16 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
 
     /** ln of the language prior (multilingual typing); 0 for a single language. */
     var logPrior = 0f
+
+    /** Weight λ of the neural model in the mixture (0: n-gram only). */
+    var neuralWeight = 0f
+    private val neural: NeuralContext? = dict.neural?.let { NeuralContext(it) }
+    private var neuralActive = false
+    private var logLambda = 0f
+    private var logOneMinusLambda = 0f
+
+    /** The neural model's view of the context, when active. */
+    val neuralContext: NeuralContext? get() = if (neuralActive) neural else null
 
     val ctx = LmContext()
     private val elisionCtx = Array(Dictionary.ELISIONS.size) { LmContext() }
@@ -46,6 +57,24 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
         val before = if (lastToken >= 0) dict.tokenId(previousTokens.getOrNull(n - 2)) else -1
         lm.setContext(ctx, before, lastToken)
         elisionCtxReady = 0
+        neuralActive = neural != null && neuralWeight > 0f
+        if (neuralActive) {
+            neural!!.set(previousTokens)
+            val l = neuralWeight.coerceIn(1e-4f, 1f - 1e-4f)
+            logLambda = ln(l)
+            logOneMinusLambda = ln(1f - l)
+        }
+    }
+
+    /**
+     * ln P(word | context) of the n-gram/neural mixture, from the n-gram value [ngram] (returned
+     * as is when the neural model is inactive). Only for a word directly after the context.
+     */
+    fun mixed(word: Int, ngram: Float): Float {
+        if (!neuralActive) return ngram
+        val a = logLambda + neural!!.logProb(word)
+        val b = logOneMinusLambda + ngram
+        return if (a > b) a + ln(1f + exp(b - a)) else b + ln(1f + exp(a - b))
     }
 
     /** Context "last token, elision e" for the word following an elision candidate. */
@@ -66,11 +95,11 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
         val base: Float
         val prev: Int
         if (e < 0) {
-            base = lm.logProb(ctx, word)
+            base = mixed(word, lm.logProb(ctx, word))
             prev = lastToken
         } else {
             val eid = dict.elisionIds[e]
-            base = lm.logProb(ctx, eid) + lm.logProb(elisionContext(e), word)
+            base = mixed(eid, lm.logProb(ctx, eid)) + lm.logProb(elisionContext(e), word)
             prev = eid
         }
         if (historyUni.size == 0) return base

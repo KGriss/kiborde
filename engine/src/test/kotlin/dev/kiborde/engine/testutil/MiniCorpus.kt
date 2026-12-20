@@ -41,6 +41,11 @@ object MiniCorpus {
         BuildOptions(language = "fr", minWordCount = 1, minUnflaggedWordCount = 1, minBigramCount = 1, minTrigramCount = 1),
     ).build(TextNgramSource(FRENCH, mapOf("Paris" to "LP", "Pierre" to "LP"))).also { cached = it }
 
+    /** A new, unshared dictionary built from [FRENCH] (for tests that attach things to it). */
+    fun freshFrench(): Dictionary = DictionaryBuilder(
+        BuildOptions(language = "fr", minWordCount = 1, minUnflaggedWordCount = 1, minBigramCount = 1, minTrigramCount = 1),
+    ).build(TextNgramSource(FRENCH, mapOf("Paris" to "LP", "Pierre" to "LP")))
+
     /** The real French dictionary if it has been generated, else null (tests are skipped). */
     fun realFrench(): Dictionary? = realDictionary("fr")
 
