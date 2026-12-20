@@ -99,6 +99,13 @@ class NeuralIntegrationTest {
                 assertEquals(fresh.logProb(dict.tokenId("plage")), ctx.logProb(dict.tokenId("plage")), 1e-5f, "word $k, other field")
                 ctx.set(tokens)
             }
+            if (k % 3 == 1 && tokens.size < Tokenizer.MAX_CONTEXT) {
+                // A look one word ahead (the engine's elision merge), then back: no re-run.
+                val s0 = ctx.steps
+                ctx.set(tokens + "la")
+                ctx.set(tokens)
+                assertTrue(ctx.steps - s0 <= 2 * (NeuralContext.SHADOW_LOOKBACK + 2), "word $k: look-ahead took ${ctx.steps - s0} steps")
+            }
             previous = tokens
             // Same values as a fresh run over the window the context uses.
             val (start, marker) = ctx.window

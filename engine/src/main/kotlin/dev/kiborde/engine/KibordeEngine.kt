@@ -313,7 +313,8 @@ class KibordeEngine private constructor(
             context.clear()
             previous.lastOrNull()?.let { context += it }
             context += CharFolding.lower(s.text)
-            // N-grams only here: re-pointing the neural model would cost a full softmax, twice.
+            // N-grams only here: with the neural model too, the merges and keystroke savings
+            // measured the same (conversation benchmark) for one more LSTM step.
             for (slot in slots) { slot.neuralWeight = 0f; slot.setContext(context) }
             predictor.run(slots, userLexicon, userData.history, context.last(), config.blockOffensiveWords)
             activeCandidates = predictor.candidates

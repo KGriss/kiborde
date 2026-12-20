@@ -47,6 +47,8 @@ fun main(args: Array<String>) {
     val strength = AutocorrectStrength.valueOf(opts["strength"] ?: "NORMAL")
     // --typing off: next-word predictions (and keystroke savings) only, much faster.
     val typing = opts["typing"] != "off"
+    // --credit-merges on: keystroke savings count a merged elision ("l'heure") as writing both words.
+    val creditMerges = opts["credit-merges"] == "on"
     val md = Markdown()
 
     val frLoad = measureLoad(frDictFile)
@@ -116,7 +118,7 @@ fun main(args: Array<String>) {
     val mainConfig = EngineConfig(learningEnabled = false, autocorrectStrength = strength)
     val strengthLabel = if (strength == AutocorrectStrength.NORMAL) "" else ", $strength"
     if ("fr" in modes) {
-        main += Benchmark(frEngine(mainConfig), azerty, sigma, revise = opts["revise"] != "off", typing = typing, probe = probe).run(opts["label"] ?: "French, ${limit.coerceAtMost(frSentences.size)} sentences$strengthLabel", frSentences.take(limit),
+        main += Benchmark(frEngine(mainConfig), azerty, sigma, revise = opts["revise"] != "off", typing = typing, probe = probe, creditMerges = creditMerges).run(opts["label"] ?: "French, ${limit.coerceAtMost(frSentences.size)} sentences$strengthLabel", frSentences.take(limit),
             kssEvery = opts["kss"]?.toInt() ?: 4)
         md.line("## French")
         md.line()
@@ -138,11 +140,11 @@ fun main(args: Array<String>) {
         val kss = opts["kss"]?.toInt() ?: 4
         if (convFile.isFile) {
             val lines = convFile.readLines().filter { it.isNotBlank() }.take(opts["conv-limit"]?.toInt() ?: 3000)
-            convRuns += Benchmark(frEngine(mainConfig), azerty, sigma, typing = typing, probe = probe).run("conversation, ${lines.size} lines$strengthLabel", lines, kssEvery = kss)
+            convRuns += Benchmark(frEngine(mainConfig), azerty, sigma, typing = typing, probe = probe, creditMerges = creditMerges).run("conversation, ${lines.size} lines$strengthLabel", lines, kssEvery = kss)
         }
         if (msgFile.isFile) {
             val lines = msgFile.readLines().filter { it.isNotBlank() }
-            convRuns += Benchmark(frEngine(mainConfig), azerty, sigma, typing = typing, probe = probe).run("messages, ${lines.size} × 2-3 sentences$strengthLabel", lines, kssEvery = kss)
+            convRuns += Benchmark(frEngine(mainConfig), azerty, sigma, typing = typing, probe = probe, creditMerges = creditMerges).run("messages, ${lines.size} × 2-3 sentences$strengthLabel", lines, kssEvery = kss)
         }
         if (convRuns.isNotEmpty()) {
             md.line("## Conversation")

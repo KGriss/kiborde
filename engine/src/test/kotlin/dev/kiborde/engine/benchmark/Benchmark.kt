@@ -42,6 +42,11 @@ class Benchmark(
     private val typing: Boolean = true,
     /** Diagnostic: another predictor's top-3 for the same contexts (lower case), see [Result.probeTop3]. */
     private val probe: ((List<String>) -> List<String>)? = null,
+    /**
+     * Keystroke savings: picking an elision merged with the right successor ("l'heure") writes
+     * both words. Off by default, so that savings stay comparable with earlier measures.
+     */
+    private val creditMerges: Boolean = false,
 ) {
     class Result(
         val label: String,
@@ -290,13 +295,16 @@ class Benchmark(
         val caps = capsFor(tokens, i)
         val total = target.length + 1
         val phrases = phraseTargets(tokens, i)
+        val merged = if (creditMerges && lower.endsWith('\'') && i + 1 < tokens.size) lower + CharFolding.lower(tokens[i + 1]) else null
         for (k in 0 until target.length) {
             val prefix = target.substring(0, k)
             val r = engine.suggest(SuggestionRequest(context, if (k == 0) TypedWord.EMPTY else sim.perfect(prefix), caps, 3, learningAllowed = false))
             val top3 = r.suggestions.filter { it.kind != SuggestionKind.EMOJI && it.kind != SuggestionKind.TYPED }.take(3)
                 .map { CharFolding.lower(it.text) }
-            // The longest phrase on offer first: it writes the following words too.
+            // The longest phrase on offer first: it writes the following words too, as an elision
+            // merged with its successor does.
             for (p in phrases.indices.reversed()) if (phrases[p] in top3) return Triple(k + 1, total, p + 1)
+            if (merged != null && merged in top3) return Triple(k + 1, total, 1)
             if (lower in top3) return Triple(k + 1, total, 0)
         }
         return Triple(total, total, 0)

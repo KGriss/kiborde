@@ -132,9 +132,10 @@ internal class NeuralContext(private val binding: NeuralBinding, private val pre
             if (length == 0 || common == 0) return 0
             at -= shift
             // ids[k] (k >= 1) stands for token at + k - 1; ids[0] for token at - 1 unless synthetic.
-            // A track that starts before the window is still right if the text only grew.
+            // A track that starts before the window is still right if the text only grew, or
+            // only changed at the end (the window did not move: a look ahead, a deletion).
             val inside = at >= (if (synthetic) 0 else 1)
-            if (!inside && shift + common != previousCount) return 0
+            if (!inside && shift != 0 && shift + common != previousCount) return 0
             // The tokens the track stands for (and, synthetic, the ones before) must be common.
             if (if (synthetic) at > common else at - 1 >= common) return 0
             return (1 + common - at).coerceIn(1, length)
