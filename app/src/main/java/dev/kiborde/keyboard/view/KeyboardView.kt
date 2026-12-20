@@ -131,6 +131,8 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         var consumed = false
         var anchorX = 0f
         var swipeWords = 0
+        /** Slid right from a key with [Key.swipeRight]: release types that instead. */
+        var flicked = false
         var repeatCount = 0
         var repeatStart = 0L
         var visited = BooleanArray(0)
@@ -146,6 +148,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             keyIndex = -1
             downKeyIndex = -1
             consumed = false
+            flicked = false
             swipeWords = 0
             repeatCount = 0
             visitedCount = 0
@@ -611,7 +614,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                     KeyType.SHIFT, KeyType.DELETE -> return // shift chording / held backspace
                     else -> {
                         handler.removeCallbacks(p.longPress)
-                        fireKey(p, key)
+                        fireKeyOrFlick(p, key)
                         p.consumed = true
                         setPressed(p.keyIndex, false)
                         overlay.hidePreview()
@@ -653,6 +656,22 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                     handler.removeCallbacks(p.repeat)
                     p.state = PState.DELETE_SWIPE
                     updateDeleteSwipe(p, x)
+                    return
+                }
+                // Slide right from "." -> "?" (no long press needed). Such keys never slide to
+                // their neighbours: sliding back cancels the flick.
+                val flickText = downKey.swipeRight
+                if (flickText != null && p.keyIndex == p.downKeyIndex) {
+                    val flick = dx > maxOf(touchSlop * 2f, commonKeyWidth * 0.35f) && abs(y - p.downY) < dx
+                    if (flick != p.flicked) {
+                        p.flicked = flick
+                        if (flick) {
+                            handler.removeCallbacks(p.longPress)
+                            showPreviewFor(p.keyIndex, flickText)
+                        } else {
+                            showPreviewFor(p.keyIndex)
+                        }
+                    }
                     return
                 }
                 if (gestureTracking) addGesturePoint(x, y, time)
@@ -739,7 +758,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                 if (key != null && !p.consumed) {
                     when (key.type) {
                         KeyType.SHIFT -> Unit
-                        else -> fireKey(p, key)
+                        else -> fireKeyOrFlick(p, key)
                     }
                 }
                 if (key?.type == KeyType.SHIFT) listener?.onShiftUp()
@@ -762,6 +781,11 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         gestureTracking = false
         p.state = PState.IDLE
         p.id = -1
+    }
+
+    private fun fireKeyOrFlick(p: Pointer, key: Key) {
+        val flickText = key.swipeRight
+        if (p.flicked && flickText != null) listener?.onCharacter(key, flickText, Float.NaN, Float.NaN) else fireKey(p, key)
     }
 
     private fun fireKey(p: Pointer, key: Key) {
@@ -792,7 +816,9 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                 val r = rects[p.keyIndex]
                 tmpRect.set(r)
                 tmpRect.offset((locKeyboard[0] - locOverlay[0]).toFloat(), (locKeyboard[1] - locOverlay[1]).toFloat())
-                overlay.showPopup(tmpRect, items, key.popupDefault)
+                // The key's own character first: centred and pre-selected (see showPopup).
+                val own = if (upper) key.outputUpper else key.output
+                overlay.showPopup(tmpRect, listOf(own) + items.filter { it != own })
                 p.state = PState.POPUP
                 gestureTracking = false
                 listener?.onKeyDown(key)
@@ -890,7 +916,8 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         invalidate()
     }
 
-    private fun showPreviewFor(ki: Int) {
+    /** Key preview balloon for key [ki], showing [label] (default: the key's label). */
+    private fun showPreviewFor(ki: Int, label: String? = null) {
         if (!config.popupPreview) return
         val key = keys[ki]
         if (key.type != KeyType.CHARACTER) return
@@ -898,7 +925,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         tmpRect.set(rects[ki])
         tmpRect.offset((locKeyboard[0] - locOverlay[0]).toFloat(), (locKeyboard[1] - locOverlay[1]).toFloat())
         val upper = shiftState.isUpper && keyboard?.isAlphabetic == true
-        overlay.showPreview(tmpRect, if (upper) key.labelUpper else key.label)
+        overlay.showPreview(tmpRect, label ?: if (upper) key.labelUpper else key.label)
     }
 
     private fun getLocations() {

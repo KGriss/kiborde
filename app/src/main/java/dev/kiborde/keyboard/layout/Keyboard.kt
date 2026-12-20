@@ -37,9 +37,11 @@ enum class KeyIcon { SHIFT, DELETE, ENTER, EMOJI, LANGUAGE, SPACE }
  *
  * @param label lower-case display label (the view upper-cases it when shifted, see [labelUpper]).
  * @param output text produced by a tap (CHARACTER keys).
- * @param popup long-press alternatives, in display order (lower-case).
- * @param popupDefault index of the item pre-selected when the popup opens.
+ * @param popup long-press alternatives, most useful first (lower-case); the popup shows the key's
+ *   own character in the middle, pre-selected, and these around it.
  * @param hint small text drawn in the key corner (e.g. the digit of the top row).
+ * @param swipeRight text produced by sliding right from the key, without waiting for the long
+ *   press ("." -> "?").
  * @param width relative width; a regular letter key is 1.
  */
 data class Key(
@@ -47,8 +49,8 @@ data class Key(
     val label: String,
     val output: String = label,
     val popup: List<String> = emptyList(),
-    val popupDefault: Int = 0,
     val hint: String? = null,
+    val swipeRight: String? = null,
     val width: Float = 1f,
     val icon: KeyIcon? = null,
 ) {

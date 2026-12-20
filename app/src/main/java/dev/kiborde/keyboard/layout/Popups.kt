@@ -67,10 +67,11 @@ internal object Popups {
         "£" to listOf("€", "$", "¥"),
     )
 
-    val PERIOD = listOf("…", "?", "!", ":", ";", "-", "«", "»", "\"", "(", ")", "/", "@", "#", "%", "&", "+")
+    /** "?" first: right of the period, where sliding right (see Key.swipeRight) also gives it. */
+    val PERIOD = listOf("?", "!", "…", ":", ";", "-", "«", "»", "\"", "(", ")", "/", "@", "#", "%", "&", "+")
     val COMMA = listOf(";", ":", "!", "?")
 
-    /** Apostrophe key: the hyphen comes first (peut-être, est-ce...) and is the long-press default. */
+    /** Apostrophe key: the hyphen comes first (peut-être, est-ce...), right next to the apostrophe. */
     val APOSTROPHE = listOf("-", "’", "‘", "«", "»", "\"")
 
     val DOMAINS = listOf(".fr", ".org", ".net", ".eu", ".io", ".be")
