@@ -46,6 +46,8 @@ class KeyFeedback(context: Context, private val prefs: Prefs) {
     }
 
     private fun haptic(view: View) {
+        // Silent mode (not "vibrate only") mutes the key vibrations as well as the key sounds.
+        if (audio.ringerMode == AudioManager.RINGER_MODE_SILENT) return
         if (vibrationMs < 0) {
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             return

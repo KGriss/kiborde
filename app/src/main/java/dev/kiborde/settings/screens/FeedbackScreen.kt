@@ -38,8 +38,10 @@ fun FeedbackScreen(prefs: Prefs, onBack: () -> Unit) {
 
         SectionHeader("Appui long")
         IntSliderPrefRow(
-            prefs, prefs::longPressDelayMs, "Délai de l'appui long", 150..600, { "$it ms" },
-            summary = "Temps avant d'afficher les accents et caractères alternatifs.", step = 25,
+            prefs, prefs::longPressDelayMs, "Délai de l'appui long", 0..600, { "$it ms" },
+            summary = "Temps avant d'afficher les accents et caractères alternatifs. À 0 ms, le menu s'ouvre dès l'appui, " +
+                "centré sur la lettre : relâcher tape la lettre. Les touches à action (espace, virgule…) gardent 300 ms minimum.",
+            step = 25,
         )
     }
 }

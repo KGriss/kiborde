@@ -13,6 +13,7 @@ import dev.kiborde.engine.SuggestionResult
 import dev.kiborde.engine.TouchPoint
 import dev.kiborde.engine.TypedWord
 import dev.kiborde.engine.text.Tokenizer
+import dev.kiborde.keyboard.layout.KeyboardMode
 
 /** Snapshot of the typing-related preferences (rebuilt by the service when a preference changes). */
 data class TypingSettings(
@@ -23,6 +24,8 @@ data class TypingSettings(
     val nextWordPrediction: Boolean = true,
     val autoSpaceAfterSuggestion: Boolean = true,
     val frenchPunctuationSpacing: Boolean = false,
+    /** Adds a space after . , ! ? ; : … (a following punctuation mark absorbs it: "?!? "). */
+    val autoSpaceAfterPunctuation: Boolean = false,
     val typographicApostrophe: Boolean = false,
     /** learnWords && !incognito. */
     val learning: Boolean = true,
@@ -274,6 +277,7 @@ class InputLogic(
             return
         }
         val c = text[0]
+        if (c.isDigit()) dropAutoSpaceInNumber()
         when {
             c.isLetter() -> typeLetter(text, touch)
             c.isDigit() && composing.isNotEmpty() -> typeLetter(text, touch, digit = true)
@@ -583,10 +587,27 @@ class InputLogic(
         if (hadPhantom && absorbs && c in SPACE_AFTER) {
             sb.append(' ')
             phantomSpace = true
+        } else if (settings.autoSpaceAfterPunctuation && field.keyboardMode == KeyboardMode.TEXT && c in AUTO_SPACE_AFTER) {
+            sb.append(' ')
+            phantomSpace = true
         }
         val text = sb.toString()
         commitAndTrack(text)
         return text
+    }
+
+    /**
+     * "3." + auto space + "5" -> "3.5": a digit right after the space added behind a mark that
+     * follows a digit (decimals, times, thousands) removes that space.
+     */
+    private fun dropAutoSpaceInNumber() {
+        if (!settings.autoSpaceAfterPunctuation || !phantomSpace || composing.isNotEmpty()) return
+        if (lastCharBefore() != ' ' || lastCharBefore(1)?.let { it in ".,:" } != true) return
+        if (lastCharBefore(2)?.isDigit() != true) return
+        connector.deleteSurroundingText(1, 0)
+        mirrorDelete(1)
+        if (selStart >= 0) { selStart--; selEnd = selStart }
+        phantomSpace = false
     }
 
     private fun insertSpace(): String {
@@ -1271,6 +1292,9 @@ class InputLogic(
 
         /** Of those, the ones followed by a space. */
         private const val SPACE_AFTER = ".,!?:;)]}»…"
+
+        /** Marks followed by an automatic space when [TypingSettings.autoSpaceAfterPunctuation] is on. */
+        private const val AUTO_SPACE_AFTER = ".,!?:;…"
 
         /** French typography: narrow no-break space before these. */
         private const val FRENCH_SPACED = "?!;:"

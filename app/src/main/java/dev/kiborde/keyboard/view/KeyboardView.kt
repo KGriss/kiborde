@@ -337,10 +337,10 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             val k = keys[i]
             val r = rects[i]
             labelSizes[i] = when {
-                k.type == KeyType.CHARACTER && k.label.length == 1 -> keyH * 0.46f * config.labelScale
-                k.type == KeyType.CHARACTER -> keyH * 0.34f * config.labelScale
-                else -> keyH * 0.30f * config.labelScale
-            }.coerceAtMost(r.width() * 0.62f)
+                k.type == KeyType.CHARACTER && k.label.length == 1 -> keyH * 0.51f * config.labelScale
+                k.type == KeyType.CHARACTER -> keyH * 0.37f * config.labelScale
+                else -> keyH * 0.33f * config.labelScale
+            }.coerceAtMost(r.width() * 0.66f)
         }
     }
 
@@ -493,7 +493,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             canvas.drawText(hint, r.centerX(), r.bottom - r.height() * 0.12f, hintPaint)
             hintPaint.textAlign = Paint.Align.RIGHT
         } else {
-            hintPaint.textSize = r.height() * (if (hint.length > 1) 0.2f else 0.24f) * config.labelScale
+            hintPaint.textSize = r.height() * (if (hint.length > 1) 0.21f else 0.26f) * config.labelScale
             hintPaint.color = theme.keyHintText
             val right = if (hint.length > 1) r.right - r.width() * 0.04f else r.right - r.width() * 0.12f
             canvas.drawText(hint, right, r.top + r.height() * 0.3f, hintPaint)
@@ -525,7 +525,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             else -> return
         }
         // Flat style: slightly larger icons, as they have no key shape around them.
-        val factor = if (config.keyBorders) 0.5f else 0.56f
+        val factor = if (config.keyBorders) 0.54f else 0.6f
         val size = minOf(r.height() * factor, r.width() * factor) * config.labelScale.coerceIn(0.8f, 1.3f)
         val scale = size / 24f
         canvas.save()
@@ -619,7 +619,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             KeyType.DELETE -> handler.postDelayed(p.repeat, REPEAT_START_MS)
             else -> Unit
         }
-        if (key.type != KeyType.DELETE) handler.postDelayed(p.longPress, config.longPressDelayMs)
+        if (key.type != KeyType.DELETE) handler.postDelayed(p.longPress, longPressDelayFor(key))
         if (key.type == KeyType.CHARACTER) showPreviewFor(ki)
         gestureTracking = false
         if (gestureEligible(key)) {
@@ -725,7 +725,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                         p.tapX = x; p.tapY = y
                         setPressed(ki, true)
                         showPreviewFor(ki)
-                        handler.postDelayed(p.longPress, config.longPressDelayMs)
+                        handler.postDelayed(p.longPress, longPressDelayFor(keys[ki]))
                     } else if (keys[p.downKeyIndex].type != KeyType.SHIFT && keys[p.downKeyIndex].type != KeyType.DELETE &&
                         keys[p.downKeyIndex].type != KeyType.SPACE
                     ) {
@@ -830,6 +830,16 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         }
     }
 
+    /**
+     * The configured delay applies to the keys whose long press opens a popup of characters (it
+     * is centred on the key's own character, so even 0 ms types that character on release).
+     * Keys whose long press triggers an action (space, comma → voice, shift…) keep a floor.
+     */
+    private fun longPressDelayFor(key: Key): Long {
+        val popupKey = key.type == KeyType.CHARACTER && key.hintIcon == null && (key.popup.isNotEmpty() || key.popupUpper.isNotEmpty())
+        return if (popupKey) config.longPressDelayMs else maxOf(config.longPressDelayMs, ACTION_LONG_PRESS_MIN_MS)
+    }
+
     private fun onLongPressTimeout(p: Pointer) {
         if (p.state != PState.NORMAL || p.consumed) return
         val key = keys.getOrNull(p.keyIndex) ?: return
@@ -850,7 +860,8 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                 overlay.showPopup(tmpRect, listOf(own) + items.filter { it != own }, pinRight = key.swipeRight)
                 p.state = PState.POPUP
                 gestureTracking = false
-                listener?.onKeyDown(key)
+                // A second tick when the popup opens, unless it opens almost with the key press.
+                if (config.longPressDelayMs >= 100) listener?.onKeyDown(key)
             }
             else -> {
                 if (listener?.onLongPress(key) == true) {
@@ -867,7 +878,12 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         val idx = overlay.popupSelection
         val text = overlay.popupItem(idx)
         overlay.hidePopup()
-        if (text != null) listener?.onCharacter(key, text, Float.NaN, Float.NaN)
+        if (text == null) return
+        // The key's own character (a plain tap with a short long-press delay): keep the touch
+        // point so that autocorrection still knows where the finger landed.
+        val upper = shiftState.isUpper && keyboard?.isAlphabetic == true
+        val own = if (upper) key.outputUpper else key.output
+        if (text == own) listener?.onCharacter(key, text, p.tapX, p.tapY) else listener?.onCharacter(key, text, Float.NaN, Float.NaN)
     }
 
     private fun onRepeat(p: Pointer) {
@@ -975,6 +991,8 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
     }
 
     companion object {
+        /** Minimum long-press delay for keys whose long press is an action, not a popup. */
+        private const val ACTION_LONG_PRESS_MIN_MS = 300L
         private const val MAX_POINTERS = 10
         private const val MAX_GESTURE_POINTS = 512
         private const val TRAIL_MS = 280L
