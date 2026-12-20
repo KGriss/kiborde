@@ -38,8 +38,8 @@ android {
         applicationId = "dev.kiborde.keyboard"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.1.1"
+        versionCode = 3
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -66,6 +66,17 @@ android {
             // The stable release key keeps updates installable over each other. Without it (a
             // contributor's machine) fall back to the debug key; the release workflow refuses that.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
+        }
+    }
+
+    // One APK per architecture plus a universal one. The only native code is a tiny AndroidX
+    // library (~10 KB per ABI), so they differ little in size; all share the same versionCode.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+            isUniversalApk = true
         }
     }
 
