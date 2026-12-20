@@ -77,8 +77,13 @@ class KibordeEngine private constructor(
     // Gesture typing: see dev.kiborde.engine.gesture.GestureDecoder.
     private val gestureDecoder = GestureDecoder().also { it.prepareAsync(dictionaries, DEFAULT_GEOMETRY) }
 
-    override fun decodeGesture(request: GestureRequest): SuggestionResult =
-        gestureDecoder.decode(request, if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, slots, userLexicon)
+    override fun decodeGesture(request: GestureRequest): SuggestionResult {
+        for (slot in slots) slot.neuralWeight = neuralWeight()
+        return gestureDecoder.decode(request, if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, slots, userLexicon)
+    }
+
+    /** Weight of the neural model in this request's scores (0 when disabled). */
+    private fun neuralWeight(): Float = if (config.neuralModel) params.neuralWeight else 0f
 
     /** Applies new user settings (cheap: no dictionary reload). */
     fun updateConfig(config: EngineConfig) {
@@ -172,7 +177,7 @@ class KibordeEngine private constructor(
         val context = if (clauseStart && request.composing.text.isNotEmpty()) emptyList() else request.previousTokens
         for (slot in slots) {
             slot.logPrior = mixer.logPrior(slot.source)
-            slot.neuralWeight = if (config.neuralModel) params.neuralWeight else 0f
+            slot.neuralWeight = neuralWeight()
             slot.setContext(context)
         }
         val typed = request.composing.text
