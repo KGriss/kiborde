@@ -23,21 +23,27 @@ VIRTUAL_ENV=tools/lm/.venv uv pip install -r tools/lm/requirements.txt \
     --index-url https://download.pytorch.org/whl/cu124 --extra-index-url https://pypi.org/simple
 
 cd tools/lm
-.venv/bin/python prepare.py --lang fr --out fr-msg    # ~30 s: id streams from build-data/work/fr/*/tok
+.venv/bin/python prepare.py --lang fr                 # ~30 s: id streams from build-data/work/fr/*/tok
 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
-  .venv/bin/python train.py --lang fr --dir fr-msg --steps 80000   # ~2.5 h on a GTX 1060 3 GB; resumable
-.venv/bin/python export.py --checkpoint ../../build-data/lm/fr-msg/nlm.pt \
-    --vocab ../../build-data/lm/fr-msg/vocab.txt --out ../../app/src/main/assets/dict/fr.knlm
+  .venv/bin/python train.py --lang fr --steps 80000   # ~2.5 h on a GTX 1060 3 GB; resumable
+.venv/bin/python export.py --checkpoint ../../build-data/lm/fr/nlm.pt \
+    --vocab ../../build-data/lm/fr/vocab.txt --out ../../app/src/main/assets/dict/fr.knlm
 ```
 
-`--out` / `--dir` name the folder under `build-data/lm` (default `fr`). Training uses the tokenised
-corpora of `tools/corpus` (benchmark sentences are held out there). Every row of training starts at
-a segment start (`<s>` or `<c>`) from a zero LSTM state, as the keyboard runs it, and runs on across
-the next segments of the same **message**: a whole subtitle file is one conversation, while each
-sentence of the other corpora (Wikipedia, news, Tatoeba...) is a message of its own. `prepare.py`
-writes the message starts (`train.msg.i64`); targets past the row's message are masked out of the
-loss, so the model never learns from an unrelated sentence. `train.log` reports the validation
-perplexity and the spread of `log Z`.
+`prepare.py --out <name>` and `train.py --dir <name>` (`grammar.py --dir` too) use another folder
+under `build-data/lm` (default `fr`). Training uses the tokenised corpora of `tools/corpus`
+(benchmark sentences are held out there). Every row of training starts at a segment start (`<s>` or
+`<c>`) from a zero LSTM state, as the keyboard runs it, and runs on across the following segments.
+
+Message boundaries: `prepare.py` now also writes where each message starts (`train.msg.i64`): a
+whole subtitle file is one conversation, while each sentence of the other corpora (Wikipedia, news,
+Tatoeba...) is a message of its own. `train.py --messages` (and `grammar.py train --messages`)
+masks the targets past the row's message out of the loss, so that the model never learns across two
+unrelated sentences. The shipped model was trained without it (its rows run on into the next,
+unrelated sentence); a retrain with it (`build-data/lm/fr-msg`, same size and steps, December 2026)
+measured the same or slightly worse (next-word top-3 -0.3 to +0.1 point, grammar fixes 71.9% ->
+71.5%), so it was not shipped.
+`train.log` reports the validation perplexity and the spread of `log Z`.
 
 The keyboard feeds the network from a segment start, at most 33 ids, as in training; in a long
 text a second LSTM state started half a window back takes over when the window is full
@@ -61,8 +67,8 @@ typed word is scored `z·E[c] + b[c] + q·E[c] + cb[c]` (see the module docstrin
 sets mirror `Reviser.kt`: keep the two in sync.
 
 ```bash
-PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True .venv/bin/python grammar.py train --dir fr-msg   # ~15 min on a GTX 1060
-.venv/bin/python grammar.py export --dir fr-msg --out ../../app/src/main/assets/dict/fr.kgrc
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True .venv/bin/python grammar.py train   # ~15 min on a GTX 1060
+.venv/bin/python grammar.py export --out ../../app/src/main/assets/dict/fr.kgrc
 ```
 
 The file (~0.4 MB) is checked against the network's vocabulary when attached; retrain it after

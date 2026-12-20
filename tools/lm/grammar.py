@@ -22,8 +22,8 @@ word is t itself (half the time) or a look-alike m with t in S(m), the label bei
     .venv/bin/python grammar.py export --out ../../app/src/main/assets/dict/fr.kgrc
 
 --dir <name> reads the LM (nlm.pt), its vocabulary and id streams from build-data/lm/<name>
-(default fr) and writes grammar.pt there. When prepare.py wrote message boundaries, examples whose
-context reaches into a previous, unrelated message are skipped, as in the LM's training.
+(default fr) and writes grammar.pt there. With --messages, examples whose context reaches into a
+previous, unrelated message are skipped, as in train.py --messages.
 """
 
 import argparse
@@ -228,8 +228,8 @@ def train(args):
     valid_ids = np.fromfile(DATA / "valid.u16", dtype=np.uint16)
     window = args.window
     tr_starts, va_starts = segment_starts(train_ids, window), segment_starts(valid_ids, window)
-    tr_msg = load_messages(DATA / "train.msg.i64", train_ids.size)
-    va_msg = load_messages(DATA / "valid.msg.i64", valid_ids.size)
+    tr_msg = load_messages(DATA / "train.msg.i64", train_ids.size) if args.messages else None
+    va_msg = load_messages(DATA / "valid.msg.i64", valid_ids.size) if args.messages else None
     rng = np.random.default_rng(args.seed)
     g = torch.Generator(device=device); g.manual_seed(args.seed)
     log = open(DATA / "grammar.log", "a")
@@ -305,6 +305,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     t = sub.add_parser("train")
     t.add_argument("--dir", default="fr", help="folder under build-data/lm")
+    t.add_argument("--messages", action="store_true", help="skip examples across message boundaries (as train.py --messages)")
     t.add_argument("--steps", type=int, default=20000)
     t.add_argument("--batch", type=int, default=256)
     t.add_argument("--window", type=int, default=33)

@@ -43,7 +43,7 @@ fun main(args: Array<String>) {
     val variantLimit = opts["variant-limit"]?.toInt() ?: 1500
     val sigma = opts["sigma"]?.toFloat() ?: 0.30f
     val params = ParamOverrides.apply(CorrectionParams(), opts["set"])
-    val modes = (opts["modes"] ?: "fr,conv,sigma,variants,grammar,touch,fren").split(',').toSet()
+    val modes = (opts["modes"] ?: "fr,conv,sigma,variants,grammar,touch,fren,user").split(',').toSet()
     val strength = AutocorrectStrength.valueOf(opts["strength"] ?: "NORMAL")
     // --typing off: next-word predictions (and keystroke savings) only, much faster.
     val typing = opts["typing"] != "off"

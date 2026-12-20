@@ -7,12 +7,11 @@ vocabulary for every word (the costly part on a phone). The log reports the mean
 Each training row is a window of T+1 ids that starts at a segment start (<s> or <c>) with a zero
 LSTM state, as the keyboard runs the model: it feeds the text being written from a zero state,
 starting at the oldest segment start that fits in the window, and keeps the context across commas
-and sentences (<c> and <s> in the middle of a row). When prepare.py wrote message boundaries
-(<name>.msg.i64), targets whose context reaches back into a previous, unrelated message are left
-out of the loss.
+and sentences (<c> and <s> in the middle of a row). With --messages, targets whose context reaches
+back into a previous, unrelated message (prepare.py's <name>.msg.i64) are left out of the loss.
 
 Usage:
-  tools/lm/.venv/bin/python tools/lm/train.py --lang fr --steps 70000 [--dir fr-msg] [--emb 192 --hidden 512 --layers 1]
+  tools/lm/.venv/bin/python tools/lm/train.py --lang fr --steps 70000 [--dir fr-msg --messages] [--emb 192 --hidden 512 --layers 1]
 Reads build-data/lm/<dir>/ (default <lang>). Resumes from <dir>/<name>.pt when it exists. Writes <name>.pt (checkpoint) and
 <name>.log (validation perplexity).
 """
@@ -96,6 +95,8 @@ def main():
     ap.add_argument("--lang", default="fr")
     ap.add_argument("--name", default="nlm")
     ap.add_argument("--dir", default=None, help="data folder under build-data/lm (default: the language)")
+    ap.add_argument("--messages", action="store_true",
+                    help="mask the targets past the row's message (prepare.py's .msg.i64 files)")
     ap.add_argument("--emb", type=int, default=192)
     ap.add_argument("--hidden", type=int, default=512)
     ap.add_argument("--layers", type=int, default=1)
@@ -114,8 +115,8 @@ def main():
     vocab = (d / "vocab.txt").read_text(encoding="utf-8").splitlines()
     train_ids = np.memmap(d / "train.u16", dtype=np.uint16, mode="r")
     valid_ids = np.fromfile(d / "valid.u16", dtype=np.uint16)
-    train_msg = load_messages(d / "train.msg.i64", train_ids.size)
-    valid_msg = load_messages(d / "valid.msg.i64", valid_ids.size)
+    train_msg = load_messages(d / "train.msg.i64", train_ids.size) if args.messages else None
+    valid_msg = load_messages(d / "valid.msg.i64", valid_ids.size) if args.messages else None
     train_starts = segment_starts(train_ids, args.window)
     valid_starts = segment_starts(valid_ids, args.window)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
