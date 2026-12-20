@@ -153,8 +153,25 @@ internal class NeuralLm private constructor(
         for (id in 0 until vocabSize) out[id] = rowDot(z, id) + outBias[id]
     }
 
+    /** Writes the (dequantised) embedding row of [id] into [out] at [offset]. */
+    fun embedding(id: Int, out: FloatArray, offset: Int = 0) {
+        val base = id * embDim
+        val s = embScale[id]
+        for (j in 0 until embDim) out[offset + j] = embQ[base + j] * s
+    }
+
+    /** CRC32 of the vocabulary joined by '\n' (as `tools/lm/grammar.py` writes it). */
+    val vocabCrc: Int by lazy {
+        val crc = java.util.zip.CRC32()
+        for (i in words.indices) {
+            if (i > 0) crc.update('\n'.code)
+            crc.update(words[i].toByteArray(Charsets.UTF_8))
+        }
+        crc.value.toInt()
+    }
+
     /** z · emb[id], with the int8 row scaled on the fly (scale applied once per row). */
-    private fun rowDot(z: FloatArray, id: Int): Float {
+    fun rowDot(z: FloatArray, id: Int): Float {
         val q = embQ
         val e = embDim
         val base = id * e

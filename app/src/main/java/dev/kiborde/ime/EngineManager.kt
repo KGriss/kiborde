@@ -13,6 +13,7 @@ import dev.kiborde.engine.GestureRequest
 import dev.kiborde.engine.KeyboardGeometry
 import dev.kiborde.engine.AutocorrectStrength
 import dev.kiborde.engine.dict.Dictionary
+import dev.kiborde.engine.neural.GrammarModel
 import dev.kiborde.engine.neural.NeuralLanguageModel
 import dev.kiborde.engine.KibordeEngine
 import dev.kiborde.engine.LanguageConfig
@@ -237,6 +238,14 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
                 context.assets.open(asset).use { dict.attachNeuralModel(NeuralLanguageModel.load(it, length)) }
             }
                 .onFailure { Log.w(TAG, "Neural model $asset unusable", it) }
+                .onSuccess { attachGrammarModel(context, lang, dict) }
+        }
+
+        /** Attaches `dict/<lang>.kgrc` (grammar classifier, needs the neural model) when present. */
+        private fun attachGrammarModel(context: Context, lang: String, dict: Dictionary) {
+            if (context.assets.list("dict")?.contains("$lang.kgrc") != true) return
+            runCatching { context.assets.open("dict/$lang.kgrc").use { dict.attachGrammarModel(GrammarModel.load(it)) } }
+                .onFailure { Log.w(TAG, "Grammar model dict/$lang.kgrc unusable", it) }
         }
 
         /** Maps the IME settings to the engine configuration (primary language first). */

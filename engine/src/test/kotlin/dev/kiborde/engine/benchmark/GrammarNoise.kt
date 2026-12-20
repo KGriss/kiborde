@@ -36,6 +36,7 @@ class GrammarNoise(private val engine: KibordeEngine, private val rate: Double =
     fun run(sentences: List<String>): Result {
         var words = 0; var mistakes = 0; var fixed = 0; var correct = 0; var broken = 0
         val examples = ArrayList<String>()
+        val misses = ArrayList<String>()
         for (sentence in sentences) for (segment in Tokenizer.segments(sentence)) {
             val start = if (Tokenizer.isBoundary(segment[0])) 1 else 0
             val head = segment.take(start)
@@ -51,7 +52,7 @@ class GrammarNoise(private val engine: KibordeEngine, private val rate: Double =
             for (i in written.indices) {
                 // Second look at word i once word i + 1 is written (never at the end of a run).
                 if (i + 1 < written.size && !written[i].endsWith('\'')) {
-                    val context = (head + written.take(i)).takeLast(3)
+                    val context = (head + written.take(i)).takeLast(Tokenizer.MAX_CONTEXT)
                     engine.reviseWord(RevisionRequest(context, written[i], listOf(written[i + 1])))?.let { written[i] = it.replacement }
                 }
                 words++
@@ -59,6 +60,7 @@ class GrammarNoise(private val engine: KibordeEngine, private val rate: Double =
                 if (noised[i]) {
                     mistakes++
                     if (ok) fixed++
+                    else if (misses.size < 40) misses += "MISSED ${(target.take(i) + "[" + written[i] + "]" + target.drop(i + 1).take(1)).joinToString(" ")} (want ${target[i]})"
                 } else {
                     correct++
                     if (!ok) {
@@ -68,7 +70,7 @@ class GrammarNoise(private val engine: KibordeEngine, private val rate: Double =
                 }
             }
         }
-        return Result(words, mistakes, fixed, correct, broken, examples)
+        return Result(words, mistakes, fixed, correct, broken, examples + misses)
     }
 
     companion object {

@@ -2,6 +2,7 @@ package dev.kiborde.engine.dict
 
 import dev.kiborde.engine.lm.LmContext
 import dev.kiborde.engine.lm.NgramModel
+import dev.kiborde.engine.neural.GrammarModel
 import dev.kiborde.engine.neural.NeuralBinding
 import dev.kiborde.engine.neural.NeuralLanguageModel
 import dev.kiborde.engine.text.Tokenizer
@@ -76,6 +77,25 @@ class Dictionary internal constructor(
      */
     fun attachNeuralModel(model: NeuralLanguageModel) {
         neural = NeuralBinding(this, model)
+        grammar = null
+    }
+
+    /** Grammar classifier of this language (needs the neural model it was trained on). */
+    @Volatile
+    internal var grammar: GrammarModel? = null
+        private set
+
+    /**
+     * Attaches the retroactive grammar classifier (`<lang>.kgrc`): the second look at the
+     * previous word then uses it. Must come after [attachNeuralModel] with the network it was
+     * trained on (checked: same vocabulary).
+     */
+    fun attachGrammarModel(model: GrammarModel) {
+        val lm = requireNotNull(neural) { "Attach the neural model first" }.lm
+        require(model.vocabSize == lm.vocabSize && model.embDim == lm.embDim && model.vocabCrc == lm.vocabCrc) {
+            "Grammar model does not match the neural model"
+        }
+        grammar = model
     }
 
     /** Writes this dictionary in `.kdict` format. */
