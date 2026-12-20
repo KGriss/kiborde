@@ -59,22 +59,27 @@ fun PanelButton(
     val theme = host.theme.value
     val bg = when {
         primary -> theme.accentColor()
-        selected -> theme.accentColor().copy(alpha = 0.25f)
+        selected -> Color(theme.keyBackgroundPressed)
         else -> theme.keyColor()
     }
-    val fg = if (primary) theme.onAccentColor() else theme.textColor()
+    val fg = when {
+        primary -> theme.onAccentColor()
+        selected -> theme.accentColor()
+        else -> theme.textColor()
+    }
+    // Material 3 Expressive: fully rounded buttons.
     Row(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.4f)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(50))
             .background(bg)
             .combinedClickable(
                 enabled = enabled,
                 onLongClick = onLongClick?.let { lc -> { host.keyFeedback(); lc() } },
                 onClick = { host.keyFeedback(); onClick() },
             )
-            .defaultMinSize(minWidth = 36.dp, minHeight = 34.dp)
-            .padding(horizontal = if (label != null) 10.dp else 6.dp),
+            .defaultMinSize(minWidth = 38.dp, minHeight = 38.dp)
+            .padding(horizontal = if (label != null) 14.dp else 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -92,17 +97,22 @@ fun PanelChip(
     label: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    icon: ImageVector? = null,
     onClick: () -> Unit,
 ) {
     val theme = host.theme.value
-    Box(
+    Row(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(if (selected) theme.accentColor() else theme.keyColor())
             .clickable { host.keyFeedback(); onClick() }
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 12.dp, vertical = 7.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(icon, null, tint = if (selected) theme.onAccentColor() else theme.accentColor(), modifier = Modifier.size(16.dp))
+        }
         Text(
             label,
             color = if (selected) theme.onAccentColor() else theme.textColor(),
@@ -131,16 +141,18 @@ fun FakeTextField(
     onClick: () -> Unit,
 ) {
     val theme = host.theme.value
+    // Single line: a pill (search bars); multi-line: large rounded corners.
+    val shape = if (maxLines == 1) RoundedCornerShape(50) else RoundedCornerShape(18.dp)
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(shape)
             .background(theme.keyColor())
             .border(
-                BorderStroke(if (active) 2.dp else 1.dp, if (active) theme.accentColor() else Color(theme.keyBorder)),
-                RoundedCornerShape(10.dp),
+                BorderStroke(if (active) 2.dp else 1.dp, if (active) theme.accentColor() else Color.Transparent),
+                shape,
             )
             .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
