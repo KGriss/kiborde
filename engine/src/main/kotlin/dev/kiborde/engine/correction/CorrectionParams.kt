@@ -62,6 +62,13 @@ data class CorrectionParams(
     val languageEvidenceWeight: Float = 0.2f,
     /** Multilingual priors: per-word decay of the recent-language evidence. */
     val languageEvidenceDecay: Float = 0.6f,
+    /**
+     * Multilingual priors, for one request: weight of how well each language explains the previous
+     * word (its unigram log-probability, relative to the best language). "Salut " must not predict
+     * the English "the": "salut" is a rare English word, after which the English model falls back
+     * to its most frequent words. 0: off.
+     */
+    val contextLanguageWeight: Float = 0.5f,
     /** Completions expanded per request: roots, and best words per root. */
     val completionRoots: Int = 6,
     val completionsPerRoot: Int = 6,

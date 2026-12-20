@@ -19,6 +19,7 @@ object ParamOverrides {
                 "predHistoryWeight" -> p.copy(predictionHistoryWeight = f!!, predictionPhraseWeight = f)
                 "predBiHistoryWeight" -> p.copy(predictionHistoryWeight = f!!)
                 "predPhraseWeight" -> p.copy(predictionPhraseWeight = f!!)
+                "contextLanguage" -> p.copy(contextLanguageWeight = f!!)
                 "phraseShare" -> p.copy(historyPhraseShare = f!!)
                 "phraseMinCount" -> p.copy(phraseMinCount = f!!)
                 "phraseMinShare" -> p.copy(phraseMinShare = f!!)

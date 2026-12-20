@@ -187,6 +187,7 @@ class KibordeEngine private constructor(
             slot.phraseShare = params.historyPhraseShare
             slot.setContext(context, ngramContext)
         }
+        weighLanguagesByContext(ngramContext.lastOrNull())
         val typed = request.composing.text
         if (typed.isEmpty()) return predict(request)
         lastTyped = request.composing
@@ -516,6 +517,23 @@ class KibordeEngine private constructor(
         userLexicon = UserLexicon.build(entries)
     }
 
+    /**
+     * Multilingual: the languages that explain the previous word badly (rare or unknown there)
+     * lose prior for this request, so that their model's fallback to its most frequent words does
+     * not outrank the language being written. The mixer does the same over the committed words.
+     */
+    private fun weighLanguagesByContext(previous: String?) {
+        if (slots.size < 2 || params.contextLanguageWeight == 0f || previous == null || Tokenizer.isBoundary(previous)) return
+        var best = Float.NEGATIVE_INFINITY
+        val ll = FloatArray(slots.size) { k ->
+            val slot = slots[k]
+            val v = if (slot.lastToken >= 0) slot.lm.unigramLogProb(slot.lastToken) else AutocorrectPolicy.unknownLogProb(params, previous.length)
+            if (v > best) best = v
+            v
+        }
+        for (k in slots.indices) slots[k].logPrior += params.contextLanguageWeight * (ll[k] - best).coerceAtLeast(-MAX_CONTEXT_LANGUAGE_EVIDENCE)
+    }
+
     /** Feeds the multilingual priors with the committed word's likelihood in each language. */
     private fun observeLanguage(previous: List<String>, word: String) {
         if (slots.size < 2) return
@@ -578,6 +596,8 @@ class KibordeEngine private constructor(
         private val DEFAULT_GEOMETRY = StandardLayouts.azertyPhone()
         private const val MAX_RANKED = 40
         private const val MAX_EMOJI = 2
+        /** Cap of [weighLanguagesByContext]'s evidence (ln units, before its weight). */
+        private const val MAX_CONTEXT_LANGUAGE_EVIDENCE = 8f
         /** Words of a phrase suggestion (the predicted word included). */
         private const val MAX_PHRASE_WORDS = 3
         private const val MAX_LEARNED_LENGTH = 40
