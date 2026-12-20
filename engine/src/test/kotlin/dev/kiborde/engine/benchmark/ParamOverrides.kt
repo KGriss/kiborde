@@ -15,8 +15,10 @@ object ParamOverrides {
             p = when (k) {
                 "neuralWeight" -> p.copy(neuralWeight = f!!, predictionNeuralWeight = f)
                 "predNeuralWeight" -> p.copy(predictionNeuralWeight = f!!)
-                "historyWeight" -> p.copy(historyWeight = f!!, predictionHistoryWeight = f)
-                "predHistoryWeight" -> p.copy(predictionHistoryWeight = f!!)
+                "historyWeight" -> p.copy(historyWeight = f!!, predictionHistoryWeight = f, predictionPhraseWeight = f)
+                "predHistoryWeight" -> p.copy(predictionHistoryWeight = f!!, predictionPhraseWeight = f)
+                "predBiHistoryWeight" -> p.copy(predictionHistoryWeight = f!!)
+                "predPhraseWeight" -> p.copy(predictionPhraseWeight = f!!)
                 "phraseShare" -> p.copy(historyPhraseShare = f!!)
                 "phraseMinCount" -> p.copy(phraseMinCount = f!!)
                 "phraseMinShare" -> p.copy(phraseMinShare = f!!)

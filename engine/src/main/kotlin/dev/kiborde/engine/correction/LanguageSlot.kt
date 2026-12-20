@@ -106,9 +106,10 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
 
     /**
      * ln P(word | context), for a word optionally preceded by elision [e] (P(e | ctx) ×
-     * P(word | last, e)), boosted by the user history.
+     * P(word | last, e)), boosted by the user history: [historyWeight] for the words the user
+     * writes and after which word, [phraseWeight] for the user's phrases (after the last two).
      */
-    fun logProb(word: Int, e: Int, historyWeight: Float): Float {
+    fun logProb(word: Int, e: Int, historyWeight: Float, phraseWeight: Float = historyWeight): Float {
         val base: Float
         val prev: Int
         val prev2: Int
@@ -125,23 +126,19 @@ internal class LanguageSlot(val dict: Dictionary, val source: Int) {
         if (historyUni.size == 0) return base
         val cu = historyUni[word.toLong()]
         if (cu <= 0f) return base
-        return ln(exp(base) + historyWeight * historyProb(prev2, prev, word, cu))
-    }
-
-    /**
-     * P(word | prev2 prev) from the user's history ([cu] = word count > 0): the user's phrases
-     * (trigrams) first, then bigrams, then unigrams, interpolated.
-     */
-    private fun historyProb(prev2: Int, prev: Int, word: Int, cu: Float): Float {
+        // The history estimate interpolates the user's phrases (trigrams), bigrams and unigrams:
+        // ps·pTri + (1 - ps)·(0.6·pBi + 0.4·pUni), or 0.6·pBi + 0.4·pUni, or pUni. The phrase
+        // part, specific to the last two words, gets its own weight.
         val pUni = cu / (historyTotal + 50f)
-        if (prev < 0) return pUni
+        if (prev < 0) return ln(exp(base) + historyWeight * pUni)
         val pBi = historyBi[(prev.toLong() shl 32) or word.toLong()] / (historyPrevTotal[prev.toLong()] + 5f)
-        if (pBi <= 0f) return pUni
+        if (pBi <= 0f) return ln(exp(base) + historyWeight * pUni)
+        val pRest = 0.6f * pBi + 0.4f * pUni
         if (prev2 >= 0 && historyTri.size > 0 && phraseShare > 0f) {
             val pTri = historyTri[triKey(prev2, prev, word)] / (historyPairTotal[pairKey(prev2, prev)] + 2f)
-            if (pTri > 0f) return phraseShare * pTri + (1f - phraseShare) * (0.6f * pBi + 0.4f * pUni)
+            if (pTri > 0f) return ln(exp(base) + historyWeight * (1f - phraseShare) * pRest + phraseWeight * phraseShare * pTri)
         }
-        return 0.6f * pBi + 0.4f * pUni
+        return ln(exp(base) + historyWeight * pRest)
     }
 
     /** True if the user has used this word (it carries a history boost). */

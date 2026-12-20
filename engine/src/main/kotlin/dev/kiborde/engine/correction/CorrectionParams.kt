@@ -36,8 +36,10 @@ data class CorrectionParams(
     /** ln P floor of user dictionary words, and history interpolation weight. */
     val userWordLogProb: Float = -10.0f,
     val historyWeight: Float = 0.15f,
-    /** History interpolation weight of next-word predictions. */
+    /** History interpolation weight of next-word predictions (the user's words and bigrams)... */
     val predictionHistoryWeight: Float = 0.15f,
+    /** ...and of the user's phrases: what they write after the last two words. */
+    val predictionPhraseWeight: Float = 0.6f,
     /** Share of the user's phrases (trigrams) in the history estimate when the pair was seen (0: off). */
     val historyPhraseShare: Float = 0.6f,
     /**
