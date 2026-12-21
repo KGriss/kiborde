@@ -262,6 +262,20 @@ class InputLogic(
         expectCursor(selStart)
     }
 
+    /**
+     * Deletes the [n] characters before the cursor, ahead of another edit of the same batch. The
+     * position in between is expected too: some apps report it, and it is not a user's move.
+     */
+    private fun deleteBeforeCursorTracked(n: Int) {
+        connector.deleteSurroundingText(n, 0)
+        mirrorDelete(n)
+        if (selStart >= 0) {
+            selStart -= n
+            selEnd = selStart
+            expectCursor(selStart)
+        }
+    }
+
     // ============================================================================== key input
 
     /** Text produced by a CHARACTER key (already cased by the keyboard view). */
@@ -358,9 +372,7 @@ class InputLogic(
             if (phantomSpace && lastCharBefore() == ' ') {
                 // "qu " (picked) + ' -> "qu'"
                 connector.beginBatchEdit()
-                connector.deleteSurroundingText(1, 0)
-                mirrorDelete(1)
-                if (selStart >= 0) { selStart--; selEnd = selStart }
+                deleteBeforeCursorTracked(1)
                 phantomSpace = false
                 commitAndTrack(apostrophe)
                 connector.endBatchEdit()
@@ -583,17 +595,13 @@ class InputLogic(
         phantomSpace = false
         val sb = StringBuilder()
         if (hadPhantom && absorbs) {
-            connector.deleteSurroundingText(1, 0)
-            mirrorDelete(1)
-            if (selStart >= 0) { selStart--; selEnd = selStart }
+            deleteBeforeCursorTracked(1)
         }
         if (c in NO_SPACE_BEFORE) dropSpacesBeforeMark()
         val prev = lastCharBefore()
         if (french && c in FRENCH_SPACED) {
             if (prev == ' ') {
-                connector.deleteSurroundingText(1, 0)
-                mirrorDelete(1)
-                if (selStart >= 0) { selStart--; selEnd = selStart }
+                deleteBeforeCursorTracked(1)
                 sb.append(TextHelpers.NNBSP)
             } else if (prev != null && (prev.isLetter() || prev == '»' || prev == ')' || prev == '"')) {
                 sb.append(TextHelpers.NNBSP)
@@ -601,9 +609,7 @@ class InputLogic(
             sb.append(c)
         } else if (french && c == '»') {
             if (prev == ' ') {
-                connector.deleteSurroundingText(1, 0)
-                mirrorDelete(1)
-                if (selStart >= 0) { selStart--; selEnd = selStart }
+                deleteBeforeCursorTracked(1)
                 sb.append(TextHelpers.NBSP)
             } else if (prev != null && !TextHelpers.isSpace(prev) && prev != '\n') {
                 sb.append(TextHelpers.NBSP)
@@ -632,9 +638,7 @@ class InputLogic(
         val n = before.length - before.trimEnd { it == ' ' }.length
         val previous = lastCharBefore(n)
         if (n == 0 || previous == null || previous == '\n') return
-        connector.deleteSurroundingText(n, 0)
-        mirrorDelete(n)
-        if (selStart >= 0) { selStart -= n; selEnd = selStart }
+        deleteBeforeCursorTracked(n)
     }
 
     /**
@@ -645,9 +649,7 @@ class InputLogic(
         if (!settings.autoSpaceAfterPunctuation || !phantomSpace || composing.isNotEmpty()) return
         if (lastCharBefore() != ' ' || lastCharBefore(1)?.let { it in ".,:" } != true) return
         if (lastCharBefore(2)?.isDigit() != true) return
-        connector.deleteSurroundingText(1, 0)
-        mirrorDelete(1)
-        if (selStart >= 0) { selStart--; selEnd = selStart }
+        deleteBeforeCursorTracked(1)
         phantomSpace = false
     }
 
@@ -657,9 +659,7 @@ class InputLogic(
         if (settings.doubleSpacePeriod && prev == ' ' && (phantomSpace || now - lastSpaceTime < DOUBLE_SPACE_MS)) {
             val beforeSpace = lastCharBefore(1)
             if (beforeSpace != null && (beforeSpace.isLetterOrDigit() || beforeSpace in "»)\"'’")) {
-                connector.deleteSurroundingText(1, 0)
-                mirrorDelete(1)
-                if (selStart >= 0) { selStart--; selEnd = selStart }
+                deleteBeforeCursorTracked(1)
                 phantomSpace = false
                 lastSpaceTime = Long.MIN_VALUE / 2
                 commitAndTrack(". ")
@@ -686,9 +686,7 @@ class InputLogic(
         connector.beginBatchEdit()
         val record = if (composing.isNotEmpty()) commitComposingForSeparator() else null
         if (phantomSpace && lastCharBefore() == ' ') {
-            connector.deleteSurroundingText(1, 0)
-            mirrorDelete(1)
-            if (selStart >= 0) { selStart--; selEnd = selStart }
+            deleteBeforeCursorTracked(1)
         }
         phantomSpace = false
         lastAutocorrect = null

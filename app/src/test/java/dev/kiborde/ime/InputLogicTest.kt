@@ -563,6 +563,8 @@ class InputLogicTest {
         start(textField, TypingSettings(autoSpaceAfterPunctuation = true, doubleSpacePeriod = false))
         type("non  ,bon ...ah")
         assertEquals("salut, oui.non, bon... ah", editor.toString())
+        type(" , oui")
+        assertEquals("salut, oui.non, bon... ah, oui", editor.toString())
     }
 
     @Test
@@ -571,5 +573,13 @@ class InputLogicTest {
         assertEquals("quoi ?", editor.toString())
         type("\n .")
         assertEquals("quoi ?\n .", editor.toString())
+    }
+
+    @Test
+    fun autoSpaceIsNotDoubledWhenTheAppReportsEveryStep() {
+        editor.ignoresBatches = true
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = true))
+        type("salut , oui . non!? ok")
+        assertEquals("salut, oui. non!? ok", editor.toString())
     }
 }
