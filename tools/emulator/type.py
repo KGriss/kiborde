@@ -11,7 +11,7 @@ import sys
 ROWS = {1680: "azertyuiop", 1827: "qsdfghjklm"}
 POS = {k: (59 + i * 107, y) for y, keys in ROWS.items() for i, k in enumerate(keys)}
 POS.update({k: (219 + i * 107, 1975) for i, k in enumerate("wxcvbn'")})
-POS.update({" ": (593, 2122), ",": (326, 2122), ".": (860, 2122)})
+POS.update({" ": (593, 2122), ",": (281, 2122), ".": (860, 2122)})
 
 random.seed(int(sys.argv[2]) if len(sys.argv) > 2 else 1)
 taps = []

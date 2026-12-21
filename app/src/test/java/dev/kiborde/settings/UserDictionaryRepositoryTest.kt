@@ -87,4 +87,21 @@ class UserDictionaryRepositoryTest {
         repo.addWord("x")
         assertEquals(listOf("user_words.txt"), dir.list()!!.toList())
     }
+
+    @Test fun lastChoiceWinsBetweenWordsAndBlacklist() {
+        repo.addBlacklisted("ça")
+        assertFalse(repo.addBlacklisted("Ça"))
+        assertTrue(repo.addWord("Ça"))
+        assertTrue(repo.blacklist().isEmpty())
+        assertTrue(repo.addBlacklisted("ça"))
+        assertTrue(repo.words().isEmpty())
+    }
+
+    @Test fun shortcutsIgnoreCaseAndMustBeTypeable() {
+        assertTrue(repo.putShortcut("Ca", "cela"))
+        assertTrue(repo.putShortcut("ca", "ça"))
+        assertEquals(listOf(Shortcut("ca", "ça")), repo.shortcuts())
+        assertFalse(repo.putShortcut("2m", "deux mètres"))
+        assertFalse(repo.putShortcut("a+", "à plus"))
+    }
 }

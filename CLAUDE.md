@@ -60,7 +60,7 @@ tools/emulator/pref.sh long_press_delay_ms i 300
 
 - Les vues Compose de l'IME sont **invisibles pour uiautomator** : toucher par coordonnées lues sur une
   capture. Écran 1080×2340 : chiffres y≈1540, `azerty` 1680, `qsdf` 1827, `wxcv` 1975, bas 2122
-  (`123` 85, emoji 219, virgule 326, espace 593, point 860, entrée 990). Flèche de la barre d'outils :
+  (`123` 65, emoji 177, virgule 281, espace 593, point 860, entrée 990). Flèche de la barre d'outils :
   (55, 1404). Barre ouverte, champ vide, y≈1405 : emoji 60, presse-papiers 180, traducteur 300,
   mèmes 420, navigateur 540, édition 660, micro 780, une main 900, réglages 1020.
 - `am start -S` sur l'application de debug tue l'IME et Android repasse à LatinIME : relancer
@@ -82,6 +82,9 @@ tools/emulator/pref.sh long_press_delay_ms i 300
 | Touches, appui long, dispositions | `app/…/keyboard/view/KeyboardView.kt`, `keyboard/layout/` |
 | Barre de suggestions et d'outils | `app/…/suggestions/TopBar.kt` |
 | Panneaux | `app/…/panel/PanelHost.kt`, `app/…/feature/*` |
+| Champs internes des panneaux (curseur) | `app/…/panel/TextFieldEditor.kt`, `feature/net/CaretText.kt` |
+| Saisie dans une page web (JavaScript) | `app/…/feature/browser/PageEditor.kt` |
+| Sources de mèmes | `app/…/feature/memes/MemeApis.kt` (Imgflip, Memegen, Reddit, Lemmy) |
 | Tous les réglages | `app/…/prefs/Prefs.kt` (sauvegarde : `settings/data/BackupManager.kt`) |
 
 `README.md` (tableau de résultats, homophones « jamais imposés ») et `docs/ARCHITECTURE.md` (sans le
@@ -129,6 +132,8 @@ d'un texte correct sont changés, souvent à raison ; vraies erreurs relevées �
 Fait (PR n° 1 à 28) : v0.1 clavier complet ; v0.1.1 clé de signature ; relecture du mot précédent ;
 v0.2 réseau de neurones et classifieur grammatical ; v0.3 interface Material 3 et mèmes ; v0.3.1 retours
 d'usage ; v0.4 contexte long, expressions apprises, bilingue, accords et conjugaison.
+Depuis la v0.4.0, non publié : touches plus lisibles ; liste noire et raccourcis ; curseur dans les
+panneaux ; saisie dans les pages web ; plus de sources de mèmes.
 Aucun travail en cours ni PR ouverte.
 
 **Pas décidé** : zones de touches dynamiques à la Apple, à ne pas commencer sans l'accord du mainteneur. Utile surtout là où l'autocorrection n'agit pas (noms propres, mots
@@ -147,6 +152,8 @@ pas pareil (eux/euse, al/aux, client/cliente). Détails dans `engine/BENCHMARK.m
 - Fausse correction observée au benchmark : « est ouverte » → « et ouverte ».
 - Une espace tapée à la main avant une virgule n'est pas retirée (« Salut , ») ; seule une espace
   automatique l'est.
+- Navigateur intégré : la saisie n'atteint pas les champs d'un cadre (iframe) venant d'un autre site. Pas
+  d'autocorrection dans les champs internes ni dans les pages.
 - Pas de dictionnaire allemand pour QWERTZ.
 - La recherche de mèmes passe par Lemmy (`rance@jlai.lu` avec la requête telle quelle, communautés
   anglophones avec sa traduction) et Reddit, qui répond 403 à certaines connexions.

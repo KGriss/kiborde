@@ -34,8 +34,18 @@ interface InternalEditor {
     /** Current text of the internal field (observable). */
     val text: State<String>
     val hint: String
+    /** Caret position in [text]. */
+    val cursor: Int get() = text.value.length
+    /** False when the panel keeps its size and layout while this field is typed into. */
+    val compactPanel: Boolean get() = true
+    /** Inserts [text] at the caret. */
     fun insert(text: String)
+    /** Deletes the character before the caret. */
     fun deleteBackward()
+    fun deleteWordBackward() = deleteBackward()
+    fun moveCursorTo(position: Int) = Unit
+    /** Moves the caret by [delta] characters (space bar swipe). */
+    fun moveCursor(delta: Int)
     /** Enter / action key pressed. */
     fun onAction()
 }

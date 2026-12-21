@@ -9,6 +9,8 @@ import android.net.http.SslError
 import android.os.Handler
 import android.os.Looper
 import android.view.ContextThemeWrapper
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
@@ -27,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONTokener
+import kotlin.math.abs
 
 /** What a long press on the page found. */
 data class PageTarget(val url: String, val isImage: Boolean)
@@ -39,9 +42,9 @@ data class PageTarget(val url: String, val isImage: Boolean)
  * hidden for [DESTROY_DELAY_MS], or when the system is low on memory, it is destroyed (and the
  * last URL remembered so the page reloads on demand). All calls are on the main thread.
  *
- * Known limitation: text fields of web pages cannot be typed into — the keyboard is the IME
- * itself and a page cannot receive its own keyboard's input. The address bar is the only
- * text field (see [BrowserPanel]).
+ * A page inside the keyboard's own window never gets the system keyboard: after each tap the
+ * session looks whether a text field took the focus ([onFieldFocus]) and [PageEditor] then types
+ * into it with [PageScript].
  */
 class BrowserSession private constructor(private val appContext: Context) {
 
@@ -66,12 +69,18 @@ class BrowserSession private constructor(private val appContext: Context) {
     /** Receives short messages for the user (set by the panel while it is visible). */
     var onMessage: (String) -> Unit = {}
 
+    /** Told whether the page's focused element accepts text, after a tap or a page change. */
+    var onFieldFocus: (Boolean) -> Unit = {}
+
     private var webView: WebView? = null
     private var createdDark = false
     private var lastUrl: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private val destroyRunnable = Runnable { destroy() }
     private var attached = false
+    private val checkField = Runnable {
+        webView?.evaluateJavascript(PageScript.call("check")) { if (attached) onFieldFocus(it == "true") }
+    }
 
     private val memoryCallbacks = object : ComponentCallbacks2 {
         override fun onTrimMemory(level: Int) {
@@ -114,6 +123,7 @@ class BrowserSession private constructor(private val appContext: Context) {
     /** The panel left the screen: park the WebView, destroy it later if nobody comes back. */
     fun detach() {
         attached = false
+        handler.removeCallbacks(checkField)
         webView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.onPause()
@@ -130,6 +140,7 @@ class BrowserSession private constructor(private val appContext: Context) {
         lastUrl = url.ifBlank { lastUrl }
         webView = null
         attached = false
+        onFieldFocus(false)
         (wv.parent as? ViewGroup)?.removeView(wv)
         wv.stopLoading()
         wv.webChromeClient = null
@@ -165,6 +176,37 @@ class BrowserSession private constructor(private val appContext: Context) {
         }
     }
 
+    // ------------------------------------------------------------------ typing in the page
+
+    /** Runs a [PageScript] operation on the focused field. */
+    fun editField(operation: String, argument: Any? = null) {
+        webView?.evaluateJavascript(PageScript.call(operation, argument), null)
+    }
+
+    /** Takes the focus away from the page's field and gives the keys back to the app. */
+    fun leaveField() {
+        editField("blur")
+        onFieldFocus(false)
+    }
+
+    /** After a tap (not a scroll), once the page had time to move its focus. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun watchTaps(wv: WebView) {
+        val slop = ViewConfiguration.get(appContext).scaledTouchSlop
+        var downX = 0f
+        var downY = 0f
+        wv.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y }
+                MotionEvent.ACTION_UP -> if (abs(e.x - downX) <= slop && abs(e.y - downY) <= slop) {
+                    handler.removeCallbacks(checkField)
+                    for (delay in FIELD_CHECK_DELAYS_MS) handler.postDelayed(checkField, delay)
+                }
+            }
+            false
+        }
+    }
+
     // ------------------------------------------------------------------ creation
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -181,6 +223,7 @@ class BrowserSession private constructor(private val appContext: Context) {
         }
         wv.webViewClient = client
         wv.webChromeClient = chrome
+        watchTaps(wv)
         wv.setDownloadListener { _, _, _, _, _ -> onMessage("Les téléchargements ne sont pas pris en charge ici.") }
         wv.setOnLongClickListener {
             val hit = wv.hitTestResult
@@ -244,6 +287,7 @@ class BrowserSession private constructor(private val appContext: Context) {
             loading = true
             error = null
             target = null
+            onFieldFocus(false)
             sync(view)
         }
 
@@ -302,6 +346,8 @@ class BrowserSession private constructor(private val appContext: Context) {
     }
 
     companion object {
+        /** A field focused by a script (search button that opens a box) can take a moment. */
+        private val FIELD_CHECK_DELAYS_MS = longArrayOf(120, 500)
         const val DESTROY_DELAY_MS = 3L * 60 * 1000
 
         @Volatile

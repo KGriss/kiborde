@@ -43,8 +43,8 @@ import java.text.Normalizer
 
 private enum class DictTab(val label: String, val hint: String, val emptyText: String) {
     Words("Mots", "Mots que le clavier doit connaître : noms propres, jargon, argot…", "Aucun mot personnel. Les mots que vous tapez souvent sont aussi appris automatiquement."),
-    Blacklist("Liste noire", "Mots qui ne seront jamais proposés ni utilisés pour corriger.", "Aucun mot bloqué."),
-    Shortcuts("Raccourcis", "Tapez l'abréviation, le clavier propose le texte complet.", "Aucun raccourci. Exemple : « stp » → « s'il te plaît »."),
+    Blacklist("Liste noire", "Mots jamais proposés ni utilisés pour corriger. Si vous en tapez un, seuls ses accents peuvent être corrigés (« ca » → « ça »).", "Aucun mot bloqué."),
+    Shortcuts("Raccourcis", "Tapez l'abréviation puis une espace : le texte complet la remplace. Retour arrière pour annuler.", "Aucun raccourci. Exemple : « stp » → « s'il te plaît »."),
 }
 
 /** Edited entry: the existing value (for editing) or null (for adding). */
@@ -184,7 +184,9 @@ private fun EntryDialog(
                 if (secondLabel != null) {
                     OutlinedTextField(second, { second = it; error = false }, label = { Text(secondLabel) }, isError = error)
                 }
-                if (error) Text("Entrée invalide ou déjà présente.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                if (error) Text(
+                    if (secondLabel != null) "Il faut un texte, et une abréviation en un mot qui commence par une lettre."
+                    else "Entrée invalide ou déjà présente.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         },
         confirmButton = { TextButton(onClick = { error = !onConfirm(first, second) }) { Text("Enregistrer") } },

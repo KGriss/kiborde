@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,10 +24,12 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.kiborde.panel.InternalEditor
 import dev.kiborde.panel.PanelHost
 import dev.kiborde.theme.KeyboardTheme
 
@@ -125,7 +129,8 @@ fun PanelChip(
 
 /**
  * Read-only box that looks like a text field and mirrors an [dev.kiborde.panel.InternalEditor]:
- * tapping it activates the editor (the IME then shows the letter keys below the panel).
+ * tapping it activates the editor (the IME then shows the letter keys below the panel) and puts
+ * the caret under the finger.
  */
 @Composable
 fun FakeTextField(
@@ -135,7 +140,8 @@ fun FakeTextField(
     active: Boolean,
     modifier: Modifier = Modifier,
     maxLines: Int = 4,
-    tailChars: Int = 140,
+    /** The field's editor: gives the caret, and moves it where the text is tapped. */
+    editor: InternalEditor? = null,
     leading: @Composable (RowScope.() -> Unit)? = null,
     trailing: @Composable (RowScope.() -> Unit)? = null,
     onClick: () -> Unit,
@@ -160,16 +166,21 @@ fun FakeTextField(
         Box(Modifier.weight(1f)) {
             if (text.isEmpty()) {
                 Text(hint, color = theme.hintColor(), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            } else {
-                // While typing, keep the end of long texts visible (that's where the caret is).
-                val shown = if (active && text.length > tailChars) "…" + text.takeLast(tailChars) else text
-                Text(
-                    if (active) "$shown▏" else shown,
+            }
+            if (active || text.isNotEmpty()) {
+                CaretText(
+                    text,
+                    cursor = if (active) editor?.cursor ?: text.length else null,
                     color = theme.textColor(),
+                    caretColor = theme.accentColor(),
                     fontSize = 15.sp,
-                    maxLines = maxLines,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                    singleLine = maxLines == 1,
+                    modifier = Modifier.fillMaxWidth().heightIn(max = with(LocalDensity.current) { (15.sp * 1.4f * maxLines).toDp() }),
+                ) { offset ->
+                    if (!active) onClick()
+                    // An empty field, or one that shows something else until it is opened, has no offset.
+                    if (editor != null && editor.text.value == text) editor.moveCursorTo(offset)
+                }
             }
         }
         trailing?.invoke(this)

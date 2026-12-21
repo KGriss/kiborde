@@ -530,4 +530,29 @@ class InputLogicTest {
         type("oui, non")
         assertEquals("oui, non", editor.toString())
     }
+
+    private fun shortcut(typed: String, text: String) {
+        val s = Suggestion(text, SuggestionKind.SHORTCUT, 1f)
+        backend.scripted[typed] = SuggestionResult(listOf(s, Suggestion(typed, SuggestionKind.TYPED, 0f)), s, false)
+    }
+
+    @Test
+    fun ownShortcutExpandsOnSpaceAndBackspaceRestoresIt() {
+        shortcut("adr", "12 rue des Lilas")
+        type("adr ")
+        assertEquals("12 rue des Lilas ", editor.toString())
+        type("<")
+        assertEquals("adr", editor.toString())
+        // Kept as typed this time.
+        type(" ")
+        assertEquals("adr ", editor.toString())
+    }
+
+    @Test
+    fun shortcutWithDigitExpandsButDigitsAreNotAutocorrected() {
+        shortcut("a2", "à deux")
+        correction("b2", "bd")
+        type("a2 b2 ")
+        assertEquals("à deux b2 ", editor.toString())
+    }
 }

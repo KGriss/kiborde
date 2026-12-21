@@ -58,8 +58,6 @@ private val SearchEngines = listOf(
 )
 private const val CUSTOM_ENGINE = "custom"
 
-private const val DEFAULT_SUBREDDITS = "rance,FrenchMemes,memes,me_irl"
-
 @Composable
 fun ExtrasScreen(prefs: Prefs, onBack: () -> Unit) {
     val provider = prefs::translatorProvider.observed(prefs)
@@ -79,6 +77,7 @@ fun ExtrasScreen(prefs: Prefs, onBack: () -> Unit) {
         SearchEngineSection(prefs)
 
         SectionHeader("Banque de mèmes")
+        InfoCard("Modèles : Imgflip et Memegen. Fil du jour et recherche : plusieurs communautés Lemmy, et les subreddits ci-dessous.")
         SubredditsSection(prefs)
     }
 }
@@ -141,7 +140,7 @@ private fun SubredditsSection(prefs: Prefs) {
         )
         IconButton(onClick = ::add) { Icon(Icons.Filled.Add, contentDescription = "Ajouter") }
     }
-    TextButton(onClick = { prefs.memeSubreddits = DEFAULT_SUBREDDITS }, Modifier.padding(horizontal = 8.dp)) {
+    TextButton(onClick = { prefs.memeSubreddits = Prefs.DEFAULT_MEME_SUBREDDITS }, Modifier.padding(horizontal = 8.dp)) {
         Text("Rétablir la liste par défaut")
     }
 }

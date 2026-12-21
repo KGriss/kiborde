@@ -126,6 +126,8 @@ class KibordeImeService : InputMethodService(),
     private var mode = KeyboardMode.TEXT
     private var layoutId = KeyboardLayouts.DEFAULT_LAYOUT
     private var settingsVersion = 0L
+    /** Words that the current backspace swipe will delete in the internal editor. */
+    private var editorWordsToDelete = 0
     private val clearMessage = Runnable { ui.message = null }
 
     // ============================================================================== lifecycle
@@ -339,7 +341,7 @@ class KibordeImeService : InputMethodService(),
             setContent {
                 val id = ui.panel
                 Box(Modifier.fillMaxSize().background(Color(ui.theme.background))) {
-                    if (id != PanelId.KEYBOARD) PanelRegistry[id]?.Content(panelHost, compact = ui.internalEditor != null)
+                    if (id != PanelId.KEYBOARD) PanelRegistry[id]?.Content(panelHost, compact = ui.internalEditor?.compactPanel == true)
                 }
             }
         }
@@ -444,7 +446,7 @@ class KibordeImeService : InputMethodService(),
                 kv.visibility = View.VISIBLE
             }
             aboveKeys -> {
-                lp.height = (resources.displayMetrics.heightPixels * if (ui.internalEditor != null) 0.22f else 0.32f).toInt()
+                lp.height = (resources.displayMetrics.heightPixels * if (ui.internalEditor?.compactPanel == true) 0.22f else 0.32f).toInt()
                 panel.visibility = View.VISIBLE
                 kv.visibility = View.VISIBLE
             }
@@ -606,7 +608,7 @@ class KibordeImeService : InputMethodService(),
 
     override fun onDeleteWord() {
         val editor = ui.internalEditor
-        if (editor != null) editor.deleteBackward() else inputLogic.onDeleteWord()
+        if (editor != null) editor.deleteWordBackward() else inputLogic.onDeleteWord()
     }
 
     override fun onCursorGesture(active: Boolean) {
@@ -614,15 +616,18 @@ class KibordeImeService : InputMethodService(),
     }
 
     override fun onCursorMove(delta: Int) {
-        if (ui.internalEditor == null) inputLogic.moveCursor(delta)
+        val editor = ui.internalEditor
+        if (editor != null) editor.moveCursor(delta) else inputLogic.moveCursor(delta)
     }
 
     override fun onBackspaceSwipe(words: Int) {
-        if (ui.internalEditor == null) inputLogic.selectWordsBackward(words)
+        if (ui.internalEditor != null) editorWordsToDelete = words else inputLogic.selectWordsBackward(words)
     }
 
     override fun onBackspaceSwipeEnd() {
-        if (ui.internalEditor == null) inputLogic.endBackspaceSwipe()
+        val editor = ui.internalEditor
+        if (editor != null) repeat(editorWordsToDelete) { editor.deleteWordBackward() } else inputLogic.endBackspaceSwipe()
+        editorWordsToDelete = 0
     }
 
     override fun onGesture(points: List<TouchPoint>, times: List<Long>) {

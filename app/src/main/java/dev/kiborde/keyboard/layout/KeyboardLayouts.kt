@@ -134,10 +134,11 @@ object KeyboardLayouts {
     /** `123 [emoji] , [globe] space . ⏎` and its email / URL variants. */
     private fun bottomRow(req: LayoutRequest, units: Float, switchType: KeyType, switchLabel: String): KeyRow {
         val keys = ArrayList<Key>()
-        keys += Key(switchType, switchLabel, width = 1.5f)
+        // Narrower than Enter: the room goes to the space bar.
+        keys += Key(switchType, switchLabel, width = 1.2f)
         val textLike = req.mode == KeyboardMode.TEXT || req.mode == KeyboardMode.SYMBOLS || req.mode == KeyboardMode.SYMBOLS_MORE
         if (switchType == KeyType.SYMBOLS && req.showEmojiKey && textLike) {
-            keys += Key(KeyType.EMOJI, "", icon = KeyIcon.EMOJI)
+            keys += Key(KeyType.EMOJI, "", icon = KeyIcon.EMOJI, width = 0.9f)
         }
         keys += when (req.mode) {
             KeyboardMode.EMAIL -> Key(KeyType.CHARACTER, "@", popup = Popups.EMAIL_AT, accented = true)
@@ -152,7 +153,6 @@ object KeyboardLayouts {
         if (switchType == KeyType.ALPHA) keys += Key(KeyType.NUMPAD, "1234")
         if (req.showLanguageKey) keys += Key(KeyType.LANGUAGE, "", icon = KeyIcon.LANGUAGE)
         val trailing = ArrayList<Key>()
-        if (req.mode == KeyboardMode.URL) trailing += Key(KeyType.CHARACTER, ".com", popup = Popups.DOMAINS, width = 1.5f, accented = true)
         trailing += when (req.mode) {
             KeyboardMode.EMAIL -> Key(KeyType.CHARACTER, ".", popup = listOf(".com") + Popups.DOMAINS, accented = true)
             KeyboardMode.URL -> Key(KeyType.CHARACTER, ".", popup = listOf(":", "-", "_"), accented = true)

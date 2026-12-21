@@ -15,39 +15,46 @@ import okhttp3.Request
 import java.io.File
 import java.util.concurrent.atomic.AtomicLong
 
-/** Imgflip: international meme templates (`GET /get_memes`, no key). Cached on disk for 6 hours. */
-class ImgflipApi(private val context: Context, private val client: OkHttpClient = Http.client(context)) {
-    private val cacheFile = File(context.cacheDir, "imgflip_memes.json")
+/** A list of meme templates fetched with one request, without key. Cached on disk for 6 hours. */
+abstract class TemplateApi(
+    context: Context,
+    private val url: String,
+    cacheName: String,
+    private val parse: (String) -> List<Meme>,
+) {
+    private val client: OkHttpClient = Http.client(context)
+    private val cacheFile = File(context.cacheDir, cacheName)
 
     suspend fun templates(forceRefresh: Boolean = false): List<Meme> {
-        if (!forceRefresh) {
-            val cached = withContext(Dispatchers.IO) {
-                if (cacheFile.isFile && System.currentTimeMillis() - cacheFile.lastModified() < CACHE_MS) {
-                    runCatching { MemeParsers.parseImgflip(cacheFile.readText()) }.getOrNull()
-                } else {
-                    null
-                }
-            }
-            if (!cached.isNullOrEmpty()) return cached
-        }
+        if (!forceRefresh) readCache(CACHE_MS)?.let { return it }
         return try {
-            val body = client.fetchString(Request.Builder().url("https://api.imgflip.com/get_memes").build())
-            val list = MemeParsers.parseImgflip(body)
+            val body = client.fetchString(Request.Builder().url(url).build())
+            val list = parse(body)
             withContext(Dispatchers.IO) { runCatching { cacheFile.writeText(body) } }
             list
         } catch (e: NetException) {
             // Stale cache is better than an error screen.
-            val stale = withContext(Dispatchers.IO) {
-                if (cacheFile.isFile) runCatching { MemeParsers.parseImgflip(cacheFile.readText()) }.getOrNull() else null
-            }
-            if (!stale.isNullOrEmpty()) stale else throw e
+            readCache(Long.MAX_VALUE) ?: throw e
         }
+    }
+
+    private suspend fun readCache(maxAgeMs: Long): List<Meme>? = withContext(Dispatchers.IO) {
+        if (!cacheFile.isFile || System.currentTimeMillis() - cacheFile.lastModified() >= maxAgeMs) return@withContext null
+        runCatching { parse(cacheFile.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     private companion object {
         const val CACHE_MS = 6L * 60 * 60 * 1000
     }
 }
+
+/** Imgflip: the 100 most used international templates (`GET /get_memes`). */
+class ImgflipApi(context: Context) :
+    TemplateApi(context, "https://api.imgflip.com/get_memes", "imgflip_memes.json", MemeParsers::parseImgflip)
+
+/** Memegen (open source, memegen.link): some 250 templates, partly others than Imgflip's. */
+class MemegenApi(context: Context) :
+    TemplateApi(context, "https://api.memegen.link/templates", "memegen_templates.json", MemeParsers::parseMemegen)
 
 /**
  * Hot image posts from subreddits. Reddit blocks many anonymous clients (HTTP 403 — verified
@@ -148,22 +155,28 @@ class RedditApi(
 }
 
 /**
- * Meme search on Lemmy (federated Reddit alternative, open API without key). Searches a few
- * meme communities: a French humour one with the query as typed, English ones with the query
- * and its translation.
+ * Memes of Lemmy (federated Reddit alternative, open API without key): hot posts and search in a
+ * few communities. The French one is searched with the query as typed, the English ones with its
+ * translation.
  */
 class LemmyApi(private val context: Context, private val client: OkHttpClient = Http.client(context)) {
 
-    /** One community to search, through the instance that hosts it. */
+    /** One community, read through the instance that hosts it. */
     data class Community(val instance: String, val name: String, val french: Boolean)
 
-    suspend fun search(frenchQuery: String, englishQuery: String?): List<Meme> = coroutineScope {
-        val jobs = COMMUNITIES.flatMap { c ->
-            // English communities get the translation when there is one ("chat" must find cats,
-            // not ChatGPT), the French one the query as typed.
-            val q = if (c.french) frenchQuery else englishQuery ?: frenchQuery
-            listOf(async { runCatching { searchOne(c, q) } })
-        }
+    /** Hot image posts of every community. */
+    suspend fun hot(): List<Meme> = fromEach { c -> "post/list?community_name=${c.name}&sort=Hot&limit=40" }
+
+    suspend fun search(frenchQuery: String, englishQuery: String?): List<Meme> = fromEach { c ->
+        // English communities get the translation when there is one ("chat" must find cats,
+        // not ChatGPT), the French one the query as typed.
+        val q = java.net.URLEncoder.encode((if (c.french) frenchQuery else englishQuery ?: frenchQuery).trim(), "UTF-8")
+        "search?q=$q&type_=Posts&community_name=${c.name}&sort=TopAll&listing_type=All&limit=40"
+    }
+
+    /** Requests [path] of every community in parallel; fails only when offline. */
+    private suspend fun fromEach(path: (Community) -> String): List<Meme> = coroutineScope {
+        val jobs = COMMUNITIES.map { c -> async { runCatching { fetch("https://${c.instance}/api/v3/${path(c)}") } } }
         val results = jobs.map { it.await() }
         val lists = results.mapNotNull { it.getOrNull() }
         if (lists.all { it.isEmpty() }) {
@@ -175,11 +188,8 @@ class LemmyApi(private val context: Context, private val client: OkHttpClient = 
         MemeParsers.interleave(lists)
     }
 
-    private suspend fun searchOne(c: Community, query: String): List<Meme> {
-        val q = java.net.URLEncoder.encode(query.trim(), "UTF-8")
-        val url = "https://${c.instance}/api/v3/search?q=$q&type_=Posts&community_name=${c.name}&sort=TopAll&listing_type=All&limit=40"
-        return MemeParsers.parseLemmySearch(client.fetchString(Request.Builder().url(url).header("Accept", "application/json").build()))
-    }
+    private suspend fun fetch(url: String): List<Meme> =
+        MemeParsers.parseLemmyPosts(client.fetchString(Request.Builder().url(url).header("Accept", "application/json").build()))
 
     companion object {
         val COMMUNITIES = listOf(
@@ -187,6 +197,10 @@ class LemmyApi(private val context: Context, private val client: OkHttpClient = 
             Community("lemmy.world", "memes@lemmy.world", french = false),
             Community("lemmy.world", "lemmyshitpost@lemmy.world", french = false),
             Community("lemmy.ml", "memes@lemmy.ml", french = false),
+            Community("sopuli.xyz", "memes@sopuli.xyz", french = false),
+            Community("lemmy.dbzer0.com", "memes@lemmy.dbzer0.com", french = false),
+            Community("lemmy.world", "me_irl@lemmy.world", french = false),
+            Community("lemmy.world", "funny@lemmy.world", french = false),
         )
     }
 }

@@ -196,28 +196,42 @@ class KibordeEngine private constructor(
         val caps = effectiveCaps(typed, request.capsMode)
         val literalOnly = typed.any { !it.isLetter() && it != '\'' && it != '-' && it != '’' }
         if (literalOnly || !corrector.run(slots, userLexicon, request.composing, caps, spatial, config.blockOffensiveWords, config.splitMissingSpace)) {
-            return SuggestionResult(listOf(Suggestion(typed, SuggestionKind.TYPED, 0f)), null, isKnownWord(typed))
+            return literalResult(typed, caps)
         }
         val candidates = corrector.candidates
         activeCandidates = candidates
         textCount = 0
         val ranked = candidates.topIndices(MAX_RANKED, order) { true }
-        val protected = AutocorrectPolicy.isProtected(typed, caps, ::isKnownWord) || userData.history.isReverted(typed) ||
-            shortcuts.isShortcut(typed) || corrector.literalIsUserWord
+        // The user's own shortcuts are explicit orders: applied whatever the word is or was.
+        val ownExpansion = shortcuts.userExpansion(typed)
+        val typedBlocked = isBlocked(typed)
+        val protected = AutocorrectPolicy.isProtected(typed, caps, ::isKnownWord) || (userData.history.isReverted(typed) && !typedBlocked) ||
+            (shortcuts.isShortcut(typed) && !typedBlocked) || corrector.literalIsUserWord
         val sentenceStart = ngramContext.lastOrNull().let { it == null || it == Tokenizer.SENTENCE_START }
         val capitalizedName = !sentenceStart && typed[0].isUpperCase() && caps != CapsMode.ALL
-        val ac = if (config.autocorrectEnabled && !protected) {
-            policy.choose(corrector, order, ranked, ::textOf, config.autocorrectStrength, capitalizedName)
-                .takeIf { it < 0 || !userData.history.isRevertedPair(typed, textOf(it)) } ?: -1
-        } else -1
+        val variant = if (typedBlocked) blockedWordVariant(typed, ranked) else -1
+        val ac = when {
+            !config.autocorrectEnabled || protected || ownExpansion != null -> -1
+            variant >= 0 -> variant
+            // A real word, refused as a suggestion but typed on purpose. (A refused typo is still corrected.)
+            typedBlocked && inDictionaries(typed) -> -1
+            // "ca" with "ça" blacklisted: the right answer was refused, any other one is wrong.
+            !typedBlocked && hasBlockedVariant(typed) -> -1
+            else -> policy.choose(corrector, order, ranked, ::textOf, config.autocorrectStrength, capitalizedName)
+                .takeIf { it < 0 || !(isBlocked(textOf(it)) || (!typedBlocked && userData.history.isRevertedPair(typed, textOf(it)))) } ?: -1
+        }
 
         val max = request.maxSuggestions.coerceAtLeast(1)
         val out = ArrayList<Suggestion>(max + MAX_EMOJI)
         val seen = HashSet<String>()
         val literalScore = if (corrector.literalKnown) corrector.literalScore else AutocorrectPolicy.unknownLogProb(params, typed.length)
         var autoCorrection: Suggestion? = null
-        if (ac >= 0) {
+        if (ownExpansion != null && config.autocorrectEnabled) {
+            autoCorrection = Suggestion(shortcutText(ownExpansion, caps), SuggestionKind.SHORTCUT, literalScore)
+        } else if (ac >= 0) {
             autoCorrection = Suggestion(applyCaps(textOf(ac), caps), SuggestionKind.CORRECTION, candidates.score[ac], fromHistory(ac))
+        }
+        if (autoCorrection != null) {
             out += autoCorrection
             seen += CharFolding.lower(autoCorrection.text)
             out += Suggestion(typed, SuggestionKind.TYPED, literalScore)
@@ -226,14 +240,14 @@ class KibordeEngine private constructor(
             out += Suggestion(typed, SuggestionKind.TYPED, literalScore)
             seen += CharFolding.lower(typed)
         }
-        shortcuts.expansion(typed)?.let { exp ->
-            if (seen.add(CharFolding.lower(exp))) out += Suggestion(applyCaps(exp, caps), SuggestionKind.SHORTCUT, literalScore)
+        offeredExpansion(typed)?.let { exp ->
+            if (seen.add(CharFolding.lower(exp))) out += Suggestion(shortcutText(exp, caps), SuggestionKind.SHORTCUT, literalScore)
         }
         for (k in 0 until ranked) {
             if (out.size >= max) break
             val i = order[k]
             val text = applyCaps(textOf(i), caps)
-            if (!seen.add(CharFolding.lower(text))) continue
+            if (isBlocked(text) || !seen.add(CharFolding.lower(text))) continue
             val kind = if (candidates.kind[i].toInt() == CandidateList.KIND_COMPLETION) SuggestionKind.COMPLETION else SuggestionKind.CORRECTION
             out += Suggestion(text, kind, candidates.score[i], fromHistory(i))
         }
@@ -245,6 +259,45 @@ class KibordeEngine private constructor(
             for (e in emoji.suggest(autoCorrection?.text ?: typed, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
         }
         return SuggestionResult(out, autoCorrection, corrector.literalKnown || corrector.literalKnownAnyCase)
+    }
+
+    /** Result for a word the corrector does not handle (digits, symbols, too long). */
+    private fun literalResult(typed: String, caps: CapsMode): SuggestionResult {
+        val literal = Suggestion(typed, SuggestionKind.TYPED, 0f)
+        val expansion = offeredExpansion(typed)?.let { Suggestion(shortcutText(it, caps), SuggestionKind.SHORTCUT, 0f) }
+            ?: return SuggestionResult(listOf(literal), null, isKnownWord(typed))
+        val applied = expansion.takeIf { config.autocorrectEnabled && shortcuts.userExpansion(typed) != null }
+        return SuggestionResult(listOf(expansion, literal), applied, false)
+    }
+
+    /** Expansion of [typed]: the user's, else a built-in one unless the blacklist refuses it. */
+    private fun offeredExpansion(typed: String): String? = shortcuts.userExpansion(typed)
+        ?: shortcuts.expansion(typed)?.takeUnless { isBlocked(typed) || isBlocked(it) || it.split(' ').any(::isBlocked) }
+
+    /** Addresses keep their case ("moi@exemple.fr" even at a sentence start). */
+    private fun shortcutText(expansion: String, caps: CapsMode): String =
+        if (expansion.any { it == '@' || it == '/' }) expansion else applyCaps(expansion, caps)
+
+    /** The user asked never to see [text] (a word, or a whole suggestion such as "c'est"). */
+    private fun isBlocked(text: String): Boolean = userData.isBlacklisted(text)
+
+    private fun hasBlockedVariant(typed: String): Boolean =
+        userData.blacklist.isNotEmpty() && CharFolding.skeleton(typed) in userData.blacklistSkeletons
+
+    /**
+     * Correction of a blacklisted word typed all the same: the same letters with their accents
+     * ("ca" -> "ça") whatever the scores, or -1.
+     */
+    private fun blockedWordVariant(typed: String, ranked: Int): Int {
+        if (typed.any(CharFolding::isAccented)) return -1
+        val skeleton = CharFolding.skeleton(typed)
+        for (k in 0 until ranked) {
+            val i = order[k]
+            if (corrector.candidates.kind[i].toInt() != CandidateList.KIND_WORD) continue
+            val text = textOf(i)
+            if (CharFolding.skeleton(text) == skeleton && !text.endsWith('\'') && !isBlocked(text)) return i
+        }
+        return -1
     }
 
     /**
@@ -263,7 +316,11 @@ class KibordeEngine private constructor(
             SuggestionKind.TYPED -> s.copy(text = typed)
             else -> s.copy(text = prefix + s.text)
         }
-        return SuggestionResult(sub.suggestions.map(::map), sub.autoCorrection?.let(::map), sub.typedWordIsValid)
+        return SuggestionResult(
+            sub.suggestions.map(::map).filter { it.kind == SuggestionKind.TYPED || !isBlocked(it.text) },
+            sub.autoCorrection?.let(::map)?.takeUnless { isBlocked(it.text) },
+            sub.typedWordIsValid,
+        )
     }
 
     /** Length of a leading elision with its apostrophe ("qu'" in "qu'il"), 0 if none. */
@@ -290,6 +347,7 @@ class KibordeEngine private constructor(
                 if (out.size >= request.maxSuggestions) break
                 val i = order[k]
                 val text = applyCaps(textOf(i), request.capsMode)
+                if (isBlocked(text)) continue
                 if (text.endsWith('\'')) elisions++
                 if (seen.add(CharFolding.lower(text))) out += Suggestion(text, SuggestionKind.PREDICTION, candidates.score[i], fromHistory(i))
             }
@@ -326,6 +384,7 @@ class KibordeEngine private constructor(
                 val next = textOf(order[k])
                 if (next.endsWith('\'') || !CharFolding.canFollowElision(next[0])) continue
                 val merged = s.text + next
+                if (isBlocked(merged)) continue
                 if (out.none { it.text.equals(merged, ignoreCase = true) }) out[j] = s.copy(text = merged)
                 break
             }
@@ -354,14 +413,14 @@ class KibordeEngine private constructor(
             while (words.size < MAX_PHRASE_WORDS) {
                 val row = history.successors(p2, p1)
                 val next = row.maxByOrNull { it.value }?.key ?: break
-                if (next.endsWith('\'') || Tokenizer.isBoundary(next) || !isPhraseStep(row, next)) break
+                if (next.endsWith('\'') || Tokenizer.isBoundary(next) || isBlocked(next) || !isPhraseStep(row, next)) break
                 words += history.formOf(next) ?: next
                 p2 = p1
                 p1 = next
             }
             if (words.size < 2) continue
             val phrase = words.joinToString(" ")
-            if (out.none { it.text.equals(phrase, ignoreCase = true) }) out[j] = s.copy(text = phrase, fromUserHistory = false)
+            if (!isBlocked(phrase) && out.none { it.text.equals(phrase, ignoreCase = true) }) out[j] = s.copy(text = phrase, fromUserHistory = false)
         }
     }
 
@@ -397,6 +456,8 @@ class KibordeEngine private constructor(
 
     override fun onAutocorrectReverted(typed: String, corrected: String) {
         pendingTouches = null
+        // One undo must not cancel an explicit order for good (blacklist, own shortcut).
+        if (isBlocked(typed) || shortcuts.userExpansion(typed) != null) return
         val history = userData.history
         // Only the refusal is recorded here: the restored word is learned when the IME reports
         // its commit, so that one use is not counted twice.
@@ -441,7 +502,7 @@ class KibordeEngine private constructor(
         val word = request.word
         if (word.isEmpty() || !word.all { it.isLetter() || it == '-' }) return null
         val lower = CharFolding.lower(word)
-        if (lower in userData.blacklist || (userLexicon.find(lower) >= 0 && !inDictionaries(lower))) return null
+        if (hasBlockedVariant(lower) || (userLexicon.find(lower) >= 0 && !inDictionaries(lower))) return null
         val slot = slots.firstOrNull() ?: return null
         val dict = slot.dict
         val prev = request.previousTokens
@@ -456,7 +517,7 @@ class KibordeEngine private constructor(
         val n2 = if (n1 >= 0) dict.tokenId(next.getOrNull(1)) else -1
         val r = reviser.revise(
             dict, word, u, v, n1, n2,
-            blocked = { c -> c in userData.blacklist || userData.history.isRevertedPair(word, c) },
+            blocked = { c -> isBlocked(c) || userData.history.isRevertedPair(word, c) },
             previousTokens = prev.takeLast(Tokenizer.MAX_CONTEXT),
             nextWords = next,
         ) ?: return null
@@ -507,14 +568,13 @@ class KibordeEngine private constructor(
 
     /** Personal dictionary + learned words that no enabled dictionary knows. */
     private fun rebuildUserLexicon() {
-        val blacklist = userData.blacklist
         val entries = ArrayList<UserLexicon.Entry>()
         for (w in userData.userWords) {
-            if (CharFolding.lower(w) !in blacklist) entries += UserLexicon.Entry(w, params.userWordLogProb, true)
+            if (!isBlocked(w)) entries += UserLexicon.Entry(w, params.userWordLogProb, true)
         }
         for ((form, count) in userData.history.frequentForms(LEARN_THRESHOLD)) {
             val lower = CharFolding.lower(form)
-            if (lower in blacklist || inDictionaries(lower) || !form.all { it.isLetter() || it == '\'' || it == '-' }) continue
+            if (isBlocked(lower) || inDictionaries(lower) || !form.all { it.isLetter() || it == '\'' || it == '-' }) continue
             entries += UserLexicon.Entry(form, params.userWordLogProb - 1f + min(2f, 0.5f * ln(count)), false)
         }
         userLexicon = UserLexicon.build(entries)

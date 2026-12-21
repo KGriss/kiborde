@@ -152,6 +152,7 @@ object TranslatePanel : KeyboardPanel {
                                 text = model.input,
                                 hint = "Touchez ici puis tapez le texte à traduire",
                                 active = model.editorActive,
+                                editor = editor,
                                 modifier = m,
                                 maxLines = if (compact) 5 else 4,
                                 trailing = {

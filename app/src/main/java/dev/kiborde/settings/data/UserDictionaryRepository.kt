@@ -34,7 +34,11 @@ class UserDictionaryRepository(
     fun words(): List<String> = readWordList(wordsFile)
 
     /** Adds [word] (trimmed). Returns false if it is invalid or already present. */
-    fun addWord(word: String): Boolean = addTo(wordsFile, word)
+    fun addWord(word: String): Boolean {
+        // A word cannot be both known and refused: the last choice wins.
+        readWordList(blacklistFile).filter { sameWord(it, word) }.forEach(::removeBlacklisted)
+        return addTo(wordsFile, word)
+    }
 
     fun removeWord(word: String) = removeFrom(wordsFile, word)
 
@@ -45,7 +49,11 @@ class UserDictionaryRepository(
 
     fun blacklist(): List<String> = readWordList(blacklistFile)
 
-    fun addBlacklisted(word: String): Boolean = addTo(blacklistFile, word)
+    fun addBlacklisted(word: String): Boolean {
+        if (sanitize(word).isEmpty() || readWordList(blacklistFile).any { sameWord(it, word) }) return false
+        words().filter { sameWord(it, word) }.forEach(::removeWord)
+        return addTo(blacklistFile, word)
+    }
 
     fun removeBlacklisted(word: String) = removeFrom(blacklistFile, word)
 
@@ -59,8 +67,9 @@ class UserDictionaryRepository(
     fun putShortcut(abbreviation: String, expansion: String, replacing: String? = null): Boolean {
         val abbr = sanitize(abbreviation)
         val exp = sanitize(expansion)
-        if (abbr.isEmpty() || exp.isEmpty() || abbr.any { it.isWhitespace() }) return false
-        val list = readShortcuts().filterNot { it.abbreviation == abbr || it.abbreviation == replacing }
+        if (abbr.isEmpty() || exp.isEmpty() || !isTypeable(abbr)) return false
+        // The engine ignores the case of abbreviations: so must the list.
+        val list = readShortcuts().filterNot { sameWord(it.abbreviation, abbr) || it.abbreviation == replacing }
         writeShortcuts(list + Shortcut(abbr, exp))
         return true
     }
@@ -70,6 +79,12 @@ class UserDictionaryRepository(
     }
 
     // ------------------------------------------------------------------ internals
+
+    /** The keyboard reads an abbreviation as one word: a letter, then letters, digits, - or '. */
+    private fun isTypeable(abbr: String) = abbr[0].isLetter() && abbr.all { it.isLetterOrDigit() || it in "-'’" }
+
+    private fun sameWord(a: String, b: String): Boolean = wordKey(a) == wordKey(b)
+    private fun wordKey(s: String) = sanitize(s).replace('’', '\'').lowercase()
 
     private fun readWordList(file: File): List<String> =
         AtomicFiles.readLines(file).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
