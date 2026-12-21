@@ -587,6 +587,7 @@ class InputLogic(
             mirrorDelete(1)
             if (selStart >= 0) { selStart--; selEnd = selStart }
         }
+        if (c in NO_SPACE_BEFORE) dropSpacesBeforeMark()
         val prev = lastCharBefore()
         if (french && c in FRENCH_SPACED) {
             if (prev == ' ') {
@@ -623,6 +624,17 @@ class InputLogic(
         val text = sb.toString()
         commitAndTrack(text)
         return text
+    }
+
+    /** "Salut ," -> "Salut,": also removes the spaces typed by hand, except at the start of a line. */
+    private fun dropSpacesBeforeMark() {
+        if (field.keyboardMode != KeyboardMode.TEXT || selStart != selEnd) return
+        val n = before.length - before.trimEnd { it == ' ' }.length
+        val previous = lastCharBefore(n)
+        if (n == 0 || previous == null || previous == '\n') return
+        connector.deleteSurroundingText(n, 0)
+        mirrorDelete(n)
+        if (selStart >= 0) { selStart -= n; selEnd = selStart }
     }
 
     /**
@@ -1326,6 +1338,9 @@ class InputLogic(
 
         /** Marks followed by an automatic space when [TypingSettings.autoSpaceAfterPunctuation] is on. */
         private const val AUTO_SPACE_AFTER = ".,!?:;…"
+
+        /** Marks always stuck to the word before them. */
+        private const val NO_SPACE_BEFORE = ",."
 
         /** French typography: narrow no-break space before these. */
         private const val FRENCH_SPACED = "?!;:"
