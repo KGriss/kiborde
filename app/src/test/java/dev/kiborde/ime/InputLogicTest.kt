@@ -507,7 +507,7 @@ class InputLogicTest {
     fun autoSpaceAfterPunctuation() {
         start(textField, TypingSettings(autoSpaceAfterPunctuation = true))
         type("oui?!?non.")
-        assertEquals("oui?!? non. ", editor.toString())
+        assertEquals("oui ?!? non. ", editor.toString())
     }
 
     @Test
@@ -580,6 +580,23 @@ class InputLogicTest {
         editor.ignoresBatches = true
         start(textField, TypingSettings(autoSpaceAfterPunctuation = true))
         type("salut , oui . non!? ok")
-        assertEquals("salut, oui. non!? ok", editor.toString())
+        assertEquals("salut, oui. non !? ok", editor.toString())
+    }
+
+    @Test
+    fun spaceIsAddedBeforeTheFirstQuestionOrExclamationMarkOnly() {
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = true, doubleSpacePeriod = false))
+        type("quoi?! non ! ? (?) ah...!")
+        assertEquals("quoi ?! non !? (?) ah... ! ", editor.toString())
+    }
+
+    @Test
+    fun noSpaceBeforeQuestionMarkAtStartOrInEnglish() {
+        type("?")
+        assertEquals("?", editor.toString())
+        editor.setTextExternally("")
+        start(textField, TypingSettings(language = "en"))
+        type("what?")
+        assertEquals("what?", editor.toString())
     }
 }
