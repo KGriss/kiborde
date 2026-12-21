@@ -1,12 +1,11 @@
 package dev.kiborde.feature.translate
 
 import android.content.Context
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.kiborde.panel.InternalEditor
+import dev.kiborde.panel.TextFieldEditor
 import dev.kiborde.panel.PanelHost
 import dev.kiborde.prefs.Prefs
 
@@ -91,24 +90,15 @@ class TranslateModel(context: Context, prefs: Prefs) {
 class TranslateEditor(
     private val model: TranslateModel,
     private val host: PanelHost,
-) : InternalEditor {
-    override val text: State<String> = object : State<String> {
-        override val value: String get() = model.input
-    }
+) : TextFieldEditor() {
+    override var value: String
+        get() = model.input
+        set(v) {
+            if (v == model.input) return // Only the caret moved.
+            model.input = v
+            model.undo = null
+        }
     override val hint: String = "Texte à traduire"
-
-    override fun insert(text: String) {
-        model.input += text
-        model.undo = null
-    }
-
-    override fun deleteBackward() {
-        val s = model.input
-        if (s.isEmpty()) return
-        val cut = s.offsetByCodePoints(s.length, -1)
-        model.input = s.substring(0, cut)
-        model.undo = null
-    }
 
     /** Enter: translate immediately and give the keys back to the app. */
     override fun onAction() {

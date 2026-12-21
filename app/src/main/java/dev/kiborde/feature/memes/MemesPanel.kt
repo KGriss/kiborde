@@ -90,7 +90,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * Meme bank: Imgflip templates, hot Reddit memes (French and international), favorites, the
+ * Meme bank: Imgflip and Memegen templates, hot Reddit and Lemmy memes (French and international), favorites, the
  * user's own images and a local meme creator. Tap a tile to send the image to the app
  * (InputConnection#commitContent, with link / clipboard fallbacks), long-press for more.
  *
@@ -122,7 +122,7 @@ object MemesPanel : KeyboardPanel {
         LaunchedEffect(searching) {
             if (searching) {
                 model.ensureLoaded(MemeTab.TRENDING)
-                model.ensureLoaded(MemeTab.REDDIT)
+                model.ensureLoaded(MemeTab.FEED)
             }
         }
         // Web search once the user pauses typing (Enter searches at once).
@@ -147,7 +147,7 @@ object MemesPanel : KeyboardPanel {
 
     private fun MemeTab.icon(): ImageVector = when (this) {
         MemeTab.TRENDING -> Icons.AutoMirrored.Filled.TrendingUp
-        MemeTab.REDDIT -> Icons.Filled.Forum
+        MemeTab.FEED -> Icons.Filled.Forum
         MemeTab.FAVORITES -> Icons.Filled.Favorite
         MemeTab.MINE -> Icons.Filled.PhotoLibrary
         MemeTab.CREATE -> Icons.Filled.Brush
@@ -170,6 +170,7 @@ object MemesPanel : KeyboardPanel {
                         text = model.query,
                         hint = "Rechercher un mème",
                         active = model.editing == EditTarget.SEARCH,
+                        editor = editors.field(EditTarget.SEARCH),
                         maxLines = 1,
                         modifier = Modifier.weight(1f).fillMaxHeight(),
                         leading = { Icon(Icons.Filled.Search, null, tint = theme.accentColor(), modifier = Modifier.size(18.dp)) },
@@ -197,7 +198,7 @@ object MemesPanel : KeyboardPanel {
                             }
                         }
                     }
-                    if (model.tab in setOf(MemeTab.TRENDING, MemeTab.REDDIT, MemeTab.CREATE)) {
+                    if (model.tab in setOf(MemeTab.TRENDING, MemeTab.FEED, MemeTab.CREATE)) {
                         PanelButton(host, icon = Icons.Filled.Refresh, contentDescription = "Actualiser") { model.refresh() }
                     }
                 }
@@ -236,11 +237,11 @@ object MemesPanel : KeyboardPanel {
                         status = model.trending
                         cells = ((model.trending as? Load.Ok)?.value ?: emptyList()).map { Cell(it) }
                     }
-                    MemeTab.REDDIT -> {
-                        status = model.reddit
-                        cells = ((model.reddit as? Load.Ok)?.value ?: emptyList()).map { Cell(it) }
+                    MemeTab.FEED -> {
+                        status = model.feed
+                        cells = ((model.feed as? Load.Ok)?.value ?: emptyList()).map { Cell(it) }
                         emptyIcon = Icons.Filled.Forum
-                        emptyMessage = "Aucun mème image trouvé. Vérifiez les subreddits dans les réglages."
+                        emptyMessage = "Aucun mème image trouvé. Réessayez plus tard."
                     }
                     MemeTab.FAVORITES -> {
                         status = Load.Ok(Unit)
@@ -576,10 +577,12 @@ object MemesPanel : KeyboardPanel {
                 FakeTextField(
                     host, st.top, "Texte du haut", model.editing == EditTarget.TOP,
                     Modifier.fillMaxWidth().weight(1f, fill = false), maxLines = if (compact) 1 else 2,
+                    editor = editors.field(EditTarget.TOP),
                 ) { editors.activate(EditTarget.TOP) }
                 FakeTextField(
                     host, st.bottom, "Texte du bas", model.editing == EditTarget.BOTTOM,
                     Modifier.fillMaxWidth().weight(1f, fill = false), maxLines = if (compact) 1 else 2,
+                    editor = editors.field(EditTarget.BOTTOM),
                 ) { editors.activate(EditTarget.BOTTOM) }
                 Box(Modifier.weight(1f))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

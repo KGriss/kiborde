@@ -119,7 +119,7 @@ class MemeParsersTest {
 
     @Test
     fun interleave_dedupesAndAlternates() {
-        fun m(id: String) = Meme(id, id, "", "", MemeSource.REDDIT)
+        fun m(id: String) = Meme(id, id, id, id, MemeSource.REDDIT)
         val merged = MemeParsers.interleave(listOf(listOf(m("a"), m("b"), m("c")), listOf(m("x"), m("a"))))
         assertEquals(listOf("a", "x", "b", "c"), merged.map { it.id })
     }
@@ -134,7 +134,7 @@ class MemeParsersTest {
               {"post":{"name":"Texte seul","ap_id":"4"}}
             ]}
         """.trimIndent()
-        val list = MemeParsers.parseLemmySearch(body)
+        val list = MemeParsers.parseLemmyPosts(body)
         assertEquals(1, list.size)
         assertEquals("Le chat du lundi", list[0].title)
         assertEquals(MemeSource.LEMMY, list[0].source)
@@ -150,5 +150,22 @@ class MemeParsersTest {
         assertEquals(0, MemeParsers.score("Drake, approuvé", listOf("drake non")))
         assertEquals(6, MemeParsers.score("Drake: non / oui", listOf("drake non")))
         assertEquals(3, MemeParsers.score("Été fatigué", listOf("fatigue")))
+    }
+
+    @Test
+    fun memegenTemplatesAndDuplicates() {
+        val list = MemeParsers.parseMemegen(
+            """[{"id":"aag","name":"Ancient Aliens Guy","lines":2,"blank":"https://api.memegen.link/images/aag.jpg"},{"id":"x"}]""",
+        )
+        assertEquals(1, list.size)
+        assertEquals("https://api.memegen.link/images/aag.jpg", list[0].fullUrl)
+        val twin = list[0].copy(id = "imgflip:1", title = "Ancient aliens guy")
+        assertEquals(listOf("imgflip:1"), MemeParsers.distinctTemplates(listOf(twin, list[0])).map { it.id })
+    }
+
+    @Test
+    fun crossPostedImageIsShownOnce() {
+        val a = Meme("lemmy:a", "A", "https://i.redd.it/1.png", "https://i.redd.it/1.png", MemeSource.LEMMY)
+        assertEquals(1, MemeParsers.interleave(listOf(listOf(a), listOf(a.copy(id = "lemmy:b")))).size)
     }
 }

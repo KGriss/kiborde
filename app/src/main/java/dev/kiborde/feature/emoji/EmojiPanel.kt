@@ -86,6 +86,7 @@ import dev.kiborde.feature.common.dividerColor
 import dev.kiborde.feature.common.hintColor
 import dev.kiborde.feature.common.keyColor
 import dev.kiborde.feature.common.textColor
+import dev.kiborde.feature.net.CaretText
 import dev.kiborde.panel.KeyboardPanel
 import dev.kiborde.panel.PanelHost
 import dev.kiborde.panel.PanelId
@@ -372,7 +373,7 @@ object EmojiPanel : KeyboardPanel {
         onLongPress: (EmojiEntry, Rect) -> Unit,
     ) {
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 42.dp),
+            columns = GridCells.Adaptive(minSize = 34.dp),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
         ) {
@@ -395,7 +396,7 @@ object EmojiPanel : KeyboardPanel {
         val currentLongPress by rememberUpdatedState(onLongPress)
         Box(
             Modifier
-                .height(44.dp)
+                .height(36.dp)
                 .fillMaxWidth()
                 .onGloballyPositioned { coords[0] = it }
                 .pointerInput(entry) {
@@ -408,7 +409,7 @@ object EmojiPanel : KeyboardPanel {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text(display, fontSize = 27.sp, maxLines = 1)
+            Text(display, fontSize = 22.sp, maxLines = 1)
         }
     }
 
@@ -516,19 +517,13 @@ object EmojiPanel : KeyboardPanel {
                 ) {
                     Icon(Icons.Outlined.Search, null, tint = theme.hintColor, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    if (query.isEmpty()) {
-                        Text(searchEditor.hint, color = theme.hintColor, fontSize = 15.sp, maxLines = 1)
-                    } else {
-                        Text(
-                            query, color = theme.textColor, fontSize = 16.sp,
-                            maxLines = 1, overflow = TextOverflow.Clip,
-                        )
-                        Box(
-                            Modifier
-                                .padding(start = 1.dp)
-                                .width(2.dp)
-                                .height(18.dp)
-                                .background(theme.accentColor.copy(alpha = caret)),
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (query.isEmpty()) {
+                            Text(searchEditor.hint, color = theme.hintColor, fontSize = 15.sp, maxLines = 1)
+                        }
+                        CaretText(
+                            query, searchEditor.cursor, theme.textColor, theme.accentColor.copy(alpha = caret), 16.sp,
+                            singleLine = true, modifier = Modifier.fillMaxWidth(), onTap = searchEditor::moveCursorTo,
                         )
                     }
                 }
@@ -550,7 +545,7 @@ object EmojiPanel : KeyboardPanel {
                     }
                 } else {
                     LazyHorizontalGrid(
-                        rows = GridCells.Fixed(2),
+                        rows = GridCells.Fixed(3),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(horizontal = 2.dp),
                     ) {
@@ -558,7 +553,7 @@ object EmojiPanel : KeyboardPanel {
                             val display = toned[entry.emoji] ?: entry.emoji
                             Box(
                                 Modifier
-                                    .width(44.dp)
+                                    .width(38.dp)
                                     .fillMaxHeight()
                                     .clickable {
                                         host.keyFeedback()
@@ -566,7 +561,7 @@ object EmojiPanel : KeyboardPanel {
                                         repo.addRecent(entry.emoji)
                                     },
                                 contentAlignment = Alignment.Center,
-                            ) { Text(display, fontSize = 27.sp, maxLines = 1) }
+                            ) { Text(display, fontSize = 22.sp, maxLines = 1) }
                         }
                     }
                 }

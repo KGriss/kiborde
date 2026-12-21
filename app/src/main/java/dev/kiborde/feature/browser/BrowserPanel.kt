@@ -57,6 +57,7 @@ import dev.kiborde.feature.net.accentColor
 import dev.kiborde.feature.net.hintColor
 import dev.kiborde.feature.net.textColor
 import dev.kiborde.panel.InternalEditor
+import dev.kiborde.panel.TextFieldEditor
 import dev.kiborde.panel.KeyboardPanel
 import dev.kiborde.panel.PanelHost
 import dev.kiborde.panel.PanelId
@@ -69,9 +70,8 @@ import kotlinx.coroutines.withContext
  * Mini browser inside the keyboard: look something up and drop the link, the title or a text
  * selection (or an image, by long-pressing it) into the conversation without leaving the app.
  *
- * The address bar is an [InternalEditor]. **Known limitation**: the text fields of web pages
- * cannot be typed into, since the keyboard that would type is this very panel; use the address
- * bar to search. Selecting text in a page relies on the WebView's own long-press selection.
+ * The address bar is an [InternalEditor], and so is the page ([PageEditor]): tapping one of its
+ * text fields sends the keys there until the user taps elsewhere or "Terminé". Selecting text in a page relies on the WebView's own long-press selection.
  */
 object BrowserPanel : KeyboardPanel {
     override val id = PanelId.BROWSER
@@ -80,33 +80,48 @@ object BrowserPanel : KeyboardPanel {
     private val ErrorColor = Color(0xFFE57373)
 
     /** Address bar text while editing; the first keystroke replaces the whole URL (like "select all"). */
-    private class AddressEditor(private val onSubmit: (String) -> Unit) : InternalEditor {
-        private val value = mutableStateOf("")
-        var fresh = false
-        override val text: State<String> get() = value
+    private class AddressEditor(private val onSubmit: (String) -> Unit) : TextFieldEditor() {
+        override var value by mutableStateOf("")
+        private var fresh = false
         override val hint = "Adresse ou recherche"
 
         fun start(initial: String) {
-            value.value = initial
+            value = initial
             fresh = initial.isNotEmpty()
         }
 
-        override fun insert(text: String) {
-            value.value = if (fresh) text else value.value + text
+        private fun clearIfFresh(): Boolean {
+            if (!fresh) return false
             fresh = false
+            value = ""
+            return true
+        }
+
+        override fun insert(text: String) {
+            clearIfFresh()
+            super.insert(text)
         }
 
         override fun deleteBackward() {
-            if (fresh) {
-                value.value = ""
-                fresh = false
-            } else if (value.value.isNotEmpty()) {
-                val s = value.value
-                value.value = s.substring(0, s.offsetByCodePoints(s.length, -1))
-            }
+            if (!clearIfFresh()) super.deleteBackward()
         }
 
-        override fun onAction() = onSubmit(value.value)
+        override fun deleteWordBackward() {
+            if (!clearIfFresh()) super.deleteWordBackward()
+        }
+
+        // Moving in the address means correcting it: the next key no longer replaces it.
+        override fun moveCursorTo(position: Int) {
+            fresh = false
+            super.moveCursorTo(position)
+        }
+
+        override fun moveCursor(delta: Int) {
+            fresh = false
+            super.moveCursor(delta)
+        }
+
+        override fun onAction() = onSubmit(value)
     }
 
     @Composable
@@ -114,6 +129,7 @@ object BrowserPanel : KeyboardPanel {
         val session = remember { BrowserSession.get(host.context) }
         val scope = rememberCoroutineScope()
         var editing by remember { mutableStateOf(false) }
+        var typingInPage by remember { mutableStateOf(false) }
         val theme = host.theme.value
 
         fun navigate(input: String) {
@@ -136,11 +152,22 @@ object BrowserPanel : KeyboardPanel {
             }
         }
 
+        val pageEditor = remember(session) { PageEditor(session) }
+
         DisposableEffect(session) {
             session.onMessage = host::showMessage
+            session.onFieldFocus = { focused ->
+                if (focused != typingInPage) {
+                    typingInPage = focused
+                    if (focused) editing = false
+                    // Leaving the page for the address bar: the keys already have their new owner.
+                    if (!editing) host.setInternalEditor(if (focused) pageEditor else null)
+                }
+            }
             onDispose {
                 session.onMessage = {}
-                if (editing) host.setInternalEditor(null)
+                session.onFieldFocus = {}
+                if (editing || typingInPage) host.setInternalEditor(null)
                 session.detach()
             }
         }
@@ -166,7 +193,7 @@ object BrowserPanel : KeyboardPanel {
                     hint = if (editing) editor.hint else "Rechercher ou saisir une adresse",
                     active = editing,
                     maxLines = 1,
-                    tailChars = 60,
+                    editor = editor.takeIf { editing },
                     modifier = Modifier.weight(1f),
                     leading = {
                         Icon(
@@ -177,6 +204,7 @@ object BrowserPanel : KeyboardPanel {
                 ) {
                     if (!editing) {
                         editing = true
+                        if (typingInPage) session.leaveField()
                         editor.start(session.url.takeIf { it.startsWith("http") }.orEmpty())
                         host.setInternalEditor(editor)
                     }
@@ -194,7 +222,18 @@ object BrowserPanel : KeyboardPanel {
             }
 
             // ---- row B: actions bringing content into the conversation
-            if (!compact) {
+            if (typingInPage) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Vous écrivez dans la page", color = theme.hintColor(), fontSize = 13.sp, maxLines = 1,
+                        modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    )
+                    PanelButton(host, label = "Terminé", icon = Icons.Filled.Check, primary = true) { session.leaveField() }
+                }
+            } else if (!compact) {
                 val actions = remember { listOf("Accueil", "Lien", "Titre + lien", "Sélection", "Ouvrir") }
                 LazyRow(
                     Modifier.fillMaxWidth().padding(horizontal = 6.dp),

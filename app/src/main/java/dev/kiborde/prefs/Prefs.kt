@@ -116,7 +116,7 @@ class Prefs private constructor(context: Context) {
     var libreTranslateApiKey by StringPref(K.LIBRETRANSLATE_API_KEY, "")
     var browserSearchEngine by StringPref(K.BROWSER_SEARCH_ENGINE, "https://duckduckgo.com/?q=%s")
     /** Comma separated subreddits used by the meme bank. */
-    var memeSubreddits by StringPref(K.MEME_SUBREDDITS, "rance,FrenchMemes,memes,me_irl")
+    var memeSubreddits by StringPref(K.MEME_SUBREDDITS, DEFAULT_MEME_SUBREDDITS)
 
     /** Last meme searches, most recent first, separated by newlines. */
     var memeRecentSearches by StringPref(K.MEME_RECENT_SEARCHES, "")
@@ -214,6 +214,7 @@ class Prefs private constructor(context: Context) {
 
     companion object {
         const val FILE_NAME = "kiborde_prefs"
+        const val DEFAULT_MEME_SUBREDDITS = "rance,FrenchMemes,MemesFR,moi_dlvv,memes,me_irl,dankmemes,wholesomememes"
 
         @Volatile
         private var instance: Prefs? = null

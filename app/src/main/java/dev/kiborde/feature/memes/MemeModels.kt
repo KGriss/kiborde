@@ -6,7 +6,7 @@ import dev.kiborde.feature.translate.parseJsonObject
 import dev.kiborde.feature.translate.str
 import java.text.Normalizer
 
-enum class MemeSource { IMGFLIP, REDDIT, LEMMY, FAVORITE, LOCAL }
+enum class MemeSource { IMGFLIP, MEMEGEN, REDDIT, LEMMY, FAVORITE, LOCAL }
 
 /**
  * One image of the meme bank.
@@ -29,7 +29,7 @@ data class Meme(
     val isGif: Boolean get() = fullUrl.substringBefore('?').endsWith(".gif", ignoreCase = true)
 }
 
-/** Parsers for the three web sources of memes (pure functions, unit tested). */
+/** Parsers for the web sources of memes (pure functions, unit tested). */
 object MemeParsers {
 
     private val imageExt = setOf("jpg", "jpeg", "png", "gif", "webp")
@@ -74,6 +74,35 @@ object MemeParsers {
         }
         return out
     }
+
+    /** `https://api.memegen.link/templates` */
+    fun parseMemegen(body: String): List<Meme> {
+        val arr = try {
+            org.json.JSONArray(body)
+        } catch (e: org.json.JSONException) {
+            throw NetException(NetError.BAD_RESPONSE, "Réponse inattendue de Memegen.")
+        }
+        val out = ArrayList<Meme>(arr.length())
+        for (i in 0 until arr.length()) {
+            val t = arr.optJSONObject(i) ?: continue
+            val id = t.str("id") ?: continue
+            val url = t.str("blank") ?: continue
+            out += Meme(
+                id = "memegen:$id",
+                title = t.str("name").orEmpty(),
+                thumbUrl = "$url?width=300",
+                fullUrl = url,
+                source = MemeSource.MEMEGEN,
+                remoteUrl = url,
+                boxCount = t.optInt("lines", 2),
+            )
+        }
+        return out
+    }
+
+    /** Keeps the first template of each name (the same meme often exists in several banks). */
+    fun distinctTemplates(templates: List<Meme>): List<Meme> =
+        templates.distinctBy { m -> tokens(m.title).joinToString("").ifEmpty { m.id } }
 
     /** `https://www.reddit.com/r/<sub>/hot.json?raw_json=1` (and old.reddit.com / api.reddit.com variants). */
     fun parseRedditListing(body: String): List<Meme> {
@@ -167,23 +196,24 @@ object MemeParsers {
         return words.all { t.contains(it) }
     }
 
-    /** Round-robin merge of several lists, dropping duplicate ids. */
+    /** Round-robin merge of several lists, dropping duplicate ids and images (cross-posts). */
     fun interleave(lists: List<List<Meme>>): List<Meme> {
         val seen = HashSet<String>()
+        val images = HashSet<String>()
         val out = ArrayList<Meme>()
         val max = lists.maxOfOrNull { it.size } ?: 0
         for (i in 0 until max) for (l in lists) {
             val m = l.getOrNull(i) ?: continue
-            if (seen.add(m.id)) out += m
+            if (seen.add(m.id) && images.add(m.fullUrl)) out += m
         }
         return out
     }
 
     /**
-     * Lemmy `GET /api/v3/search?type_=Posts`: image posts only (any host: Lemmy instances serve
+     * Lemmy `GET /api/v3/search?type_=Posts` and `/api/v3/post/list`: image posts only (any host: Lemmy instances serve
      * their own pictures), NSFW and removed posts dropped.
      */
-    fun parseLemmySearch(body: String): List<Meme> {
+    fun parseLemmyPosts(body: String): List<Meme> {
         val o = parseJsonObject(body)
         val posts = o.optJSONArray("posts") ?: throw NetException(NetError.BAD_RESPONSE, "Réponse inattendue de Lemmy.")
         val out = ArrayList<Meme>(posts.length())

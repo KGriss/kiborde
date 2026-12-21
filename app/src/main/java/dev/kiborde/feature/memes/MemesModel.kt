@@ -2,7 +2,6 @@ package dev.kiborde.feature.memes
 
 import android.content.Context
 import android.graphics.Bitmap
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +16,7 @@ import dev.kiborde.feature.net.NetError
 import dev.kiborde.feature.net.NetException
 import dev.kiborde.feature.translate.TranslationService
 import dev.kiborde.feature.net.downloadTo
-import dev.kiborde.panel.InternalEditor
+import dev.kiborde.panel.TextFieldEditor
 import dev.kiborde.panel.PanelHost
 import dev.kiborde.prefs.Prefs
 import kotlinx.coroutines.CancellationException
@@ -35,7 +34,7 @@ import java.io.File
 
 enum class MemeTab(val label: String) {
     TRENDING("Tendances"),
-    REDDIT("Reddit"),
+    FEED("Fil du jour"),
     FAVORITES("Favoris"),
     MINE("Mes images"),
     CREATE("Créer"),
@@ -84,14 +83,15 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     val store = MemeStore.get(appContext)
     private val imgflipApi = ImgflipApi(appContext)
     private val redditApi = RedditApi(appContext)
+    private val memegenApi = MemegenApi(appContext)
     private val lemmyApi = LemmyApi(appContext)
     private val translator by lazy { TranslationService(appContext, prefs) }
 
     var tab by mutableStateOf(MemeTab.TRENDING)
     var trending: Load<List<Meme>> by mutableStateOf(Load.Idle)
-    var reddit: Load<List<Meme>> by mutableStateOf(Load.Idle)
-    private var redditLoadedAt = 0L
-    private var redditSubs = ""
+    var feed: Load<List<Meme>> by mutableStateOf(Load.Idle)
+    private var feedLoadedAt = 0L
+    private var feedSubs = ""
 
     var query by mutableStateOf("")
     var editing: EditTarget? by mutableStateOf(null)
@@ -130,7 +130,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     var creator: CreatorState? by mutableStateOf(null)
 
     private var trendingJob: Job? = null
-    private var redditJob: Job? = null
+    private var feedJob: Job? = null
 
     init {
         scope.launch { store.load() }
@@ -141,9 +141,9 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     fun ensureLoaded(forTab: MemeTab = tab) {
         when (forTab) {
             MemeTab.TRENDING, MemeTab.CREATE -> if (trending is Load.Idle || trending is Load.Failed) loadTrending(false)
-            MemeTab.REDDIT -> {
-                val stale = System.currentTimeMillis() - redditLoadedAt > REDDIT_TTL_MS || redditSubs != prefs.memeSubreddits
-                if (reddit is Load.Idle || reddit is Load.Failed || (stale && reddit !is Load.Loading)) loadReddit()
+            MemeTab.FEED -> {
+                val stale = System.currentTimeMillis() - feedLoadedAt > FEED_TTL_MS || feedSubs != prefs.memeSubreddits
+                if (feed is Load.Idle || feed is Load.Failed || (stale && feed !is Load.Loading)) loadFeed()
             }
             else -> Unit
         }
@@ -152,7 +152,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     fun refresh() {
         when (tab) {
             MemeTab.TRENDING, MemeTab.CREATE -> loadTrending(true)
-            MemeTab.REDDIT -> loadReddit()
+            MemeTab.FEED -> loadFeed()
             else -> Unit
         }
     }
@@ -162,7 +162,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
         if (trending !is Load.Ok) trending = Load.Loading
         trendingJob = scope.launch {
             trending = try {
-                Load.Ok(imgflipApi.templates(force))
+                Load.Ok(loadTemplates(force))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NetException) {
@@ -173,15 +173,41 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
         }
     }
 
-    fun loadReddit() {
-        redditJob?.cancel()
-        if (reddit !is Load.Ok) reddit = Load.Loading
+    /** Imgflip's popular templates, then Memegen's others. One failing source is not an error. */
+    private suspend fun loadTemplates(force: Boolean): List<Meme> = coroutineScope {
+        val sources = listOf(
+            async { runCatching { imgflipApi.templates(force) } },
+            async { runCatching { memegenApi.templates(force) } },
+        ).map { it.await() }
+        mergeSources(sources) { MemeParsers.distinctTemplates(it.flatten()) }
+    }
+
+    /** Hot memes of the user's subreddits and of the Lemmy communities, alternating. */
+    private suspend fun loadHot(subs: List<String>): List<Meme> = coroutineScope {
+        val sources = listOf(
+            async { runCatching { redditApi.hot(subs) } },
+            async { runCatching { lemmyApi.hot() } },
+        ).map { it.await() }
+        mergeSources(sources, MemeParsers::interleave)
+    }
+
+    /** Merges the sources that answered; throws the first error when none has anything. */
+    private fun mergeSources(sources: List<Result<List<Meme>>>, merge: (List<List<Meme>>) -> List<Meme>): List<Meme> {
+        sources.firstNotNullOfOrNull { it.exceptionOrNull() as? CancellationException }?.let { throw it }
+        val merged = merge(sources.mapNotNull { it.getOrNull() })
+        if (merged.isEmpty()) sources.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
+        return merged
+    }
+
+    fun loadFeed() {
+        feedJob?.cancel()
+        if (feed !is Load.Ok) feed = Load.Loading
         val subsPref = prefs.memeSubreddits
-        redditJob = scope.launch {
-            reddit = try {
-                val list = redditApi.hot(subsPref.split(',', ';', ' '))
-                redditLoadedAt = System.currentTimeMillis()
-                redditSubs = subsPref
+        feedJob = scope.launch {
+            feed = try {
+                val list = loadHot(subsPref.split(',', ';', ' '))
+                feedLoadedAt = System.currentTimeMillis()
+                feedSubs = subsPref
                 Load.Ok(list)
             } catch (e: CancellationException) {
                 throw e
@@ -196,7 +222,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     // ------------------------------------------------------------------ search
 
     /**
-     * Results for [query]: the known memes (favorites, own images, templates, Reddit feed) whose
+     * Results for [query]: the known memes (favorites, own images, templates, feed) whose
      * title matches the query or its English translation, best matches first, then the web
      * results.
      */
@@ -206,7 +232,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
         local += favorites
         local += mine
         (trending as? Load.Ok)?.value?.let(local::addAll)
-        (reddit as? Load.Ok)?.value?.let(local::addAll)
+        (feed as? Load.Ok)?.value?.let(local::addAll)
         val seen = HashSet<String>()
         val scored = local.mapNotNull { m -> MemeParsers.score(m.title, terms).takeIf { it > 0 }?.let { m to it } }
             .sortedByDescending { it.second }
@@ -430,7 +456,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     }
 
     companion object {
-        private const val REDDIT_TTL_MS = 10L * 60 * 1000
+        private const val FEED_TTL_MS = 10L * 60 * 1000
         private const val MIN_REMOTE_QUERY = 2
         private const val TRANSLATE_TIMEOUT_MS = 2500L
         private const val MAX_RECENT_SEARCHES = 8
@@ -455,39 +481,30 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
 
 /**
  * The three text fields of the meme panel (search, top caption, bottom caption) as
- * [InternalEditor]s. Enter on the top caption moves to the bottom one, Enter elsewhere gives
+ * [TextFieldEditor]s. Enter on the top caption moves to the bottom one, Enter elsewhere gives
  * the keys back to the app.
  */
 class MemesEditors(private val model: MemesModel, private val host: PanelHost) {
 
-    inner class Field(private val target: EditTarget) : InternalEditor {
-        override val text: State<String> = object : State<String> {
-            override val value: String
-                get() = when (target) {
-                    EditTarget.SEARCH -> model.query
-                    EditTarget.TOP -> model.creator?.top.orEmpty()
-                    EditTarget.BOTTOM -> model.creator?.bottom.orEmpty()
+    inner class Field(private val target: EditTarget) : TextFieldEditor() {
+        override var value: String
+            get() = when (target) {
+                EditTarget.SEARCH -> model.query
+                EditTarget.TOP -> model.creator?.top.orEmpty()
+                EditTarget.BOTTOM -> model.creator?.bottom.orEmpty()
+            }
+            set(v) {
+                when (target) {
+                    EditTarget.SEARCH -> model.query = v
+                    EditTarget.TOP -> model.creator?.top = v
+                    EditTarget.BOTTOM -> model.creator?.bottom = v
                 }
-        }
+            }
+
         override val hint: String = when (target) {
             EditTarget.SEARCH -> "Rechercher un mème"
             EditTarget.TOP -> "Texte du haut"
             EditTarget.BOTTOM -> "Texte du bas"
-        }
-
-        private fun set(v: String) {
-            when (target) {
-                EditTarget.SEARCH -> model.query = v
-                EditTarget.TOP -> model.creator?.top = v
-                EditTarget.BOTTOM -> model.creator?.bottom = v
-            }
-        }
-
-        override fun insert(text: String) = set(this.text.value + text)
-
-        override fun deleteBackward() {
-            val s = text.value
-            if (s.isNotEmpty()) set(s.substring(0, s.offsetByCodePoints(s.length, -1)))
         }
 
         override fun onAction() {
@@ -497,6 +514,8 @@ class MemesEditors(private val model: MemesModel, private val host: PanelHost) {
     }
 
     private val fields = EditTarget.entries.associateWith { Field(it) }
+
+    fun field(target: EditTarget): Field = fields.getValue(target)
 
     fun activate(target: EditTarget) {
         model.overlay = null
