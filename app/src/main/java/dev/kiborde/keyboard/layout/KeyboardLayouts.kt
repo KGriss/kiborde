@@ -7,6 +7,7 @@ package dev.kiborde.keyboard.layout
 data class LayoutRequest(
     val layoutId: String,
     val mode: KeyboardMode = KeyboardMode.TEXT,
+    /** Digits above the letters. The symbol pages and numpads then grow to the same height. */
     val numberRow: Boolean = false,
     val showLanguageKey: Boolean = false,
     val showEmojiKey: Boolean = true,
@@ -18,6 +19,7 @@ data class LayoutRequest(
 object KeyboardLayouts {
 
     const val DEFAULT_LAYOUT = "fr_azerty"
+    private const val NUMBER_ROW_HEIGHT = 0.85f
 
     private class LetterLayout(
         val id: String,
@@ -83,12 +85,23 @@ object KeyboardLayouts {
 
     private fun create(req: LayoutRequest): Keyboard {
         val letters = letterLayout(req.layoutId)
-        return when (req.mode) {
+        val keyboard = when (req.mode) {
             KeyboardMode.TEXT, KeyboardMode.EMAIL, KeyboardMode.URL -> letterKeyboard(letters, req)
             KeyboardMode.SYMBOLS -> symbols1(letters, req)
             KeyboardMode.SYMBOLS_MORE -> symbols2(letters, req)
             KeyboardMode.NUMBER, KeyboardMode.PHONE, KeyboardMode.DATETIME -> numpad(letters, req.mode)
         }
+        return if (req.numberRow && !keyboard.isAlphabetic) matchNumberRowHeight(keyboard) else keyboard
+    }
+
+    /**
+     * Same height as the letters with their number row, so that the window does not resize when
+     * switching pages. The bottom row keeps its size: 123 / ABC, space and Enter do not move.
+     */
+    private fun matchNumberRowHeight(kb: Keyboard): Keyboard {
+        val upper = kb.rows.dropLast(1)
+        val factor = 1f + NUMBER_ROW_HEIGHT / upper.size
+        return kb.copy(rows = upper.map { it.copy(heightFactor = factor) } + kb.rows.last())
     }
 
     // ------------------------------------------------------------------------------------ letters
@@ -128,7 +141,7 @@ object KeyboardLayouts {
 
     private fun numberRow(): KeyRow = KeyRow(
         "1234567890".map { d -> Key(KeyType.CHARACTER, d.toString(), popup = Popups.SYMBOLS[d.toString()].orEmpty()) },
-        heightFactor = 0.85f,
+        heightFactor = NUMBER_ROW_HEIGHT,
     )
 
     /** `123 [emoji] , [globe] space . ⏎` and its email / URL variants. */
