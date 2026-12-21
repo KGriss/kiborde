@@ -150,8 +150,6 @@ pas pareil (eux/euse, al/aux, client/cliente). Détails dans `engine/BENCHMARK.m
   avec « avoir » et complément placé avant : rarement assez sûr.
 - Corrections qui changent le nombre de mots (« quelque soit » → « quel que soit ») non gérées.
 - Fausse correction observée au benchmark : « est ouverte » → « et ouverte ».
-- Une espace tapée à la main avant une virgule n'est pas retirée (« Salut , ») ; seule une espace
-  automatique l'est.
 - Navigateur intégré : la saisie n'atteint pas les champs d'un cadre (iframe) venant d'un autre site. Pas
   d'autocorrection dans les champs internes ni dans les pages.
 - Pas de dictionnaire allemand pour QWERTZ.

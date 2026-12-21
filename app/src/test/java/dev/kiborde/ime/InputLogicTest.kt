@@ -555,4 +555,31 @@ class InputLogicTest {
         type("a2 b2 ")
         assertEquals("à deux b2 ", editor.toString())
     }
+
+    @Test
+    fun spaceTypedBeforeCommaOrPeriodIsRemoved() {
+        type("salut , oui .")
+        assertEquals("salut, oui.", editor.toString())
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = true, doubleSpacePeriod = false))
+        type("non  ,bon ...ah")
+        assertEquals("salut, oui.non, bon... ah", editor.toString())
+        type(" , oui")
+        assertEquals("salut, oui.non, bon... ah, oui", editor.toString())
+    }
+
+    @Test
+    fun spaceBeforeOtherMarksOrAtLineStartIsKept() {
+        type("quoi ?")
+        assertEquals("quoi ?", editor.toString())
+        type("\n .")
+        assertEquals("quoi ?\n .", editor.toString())
+    }
+
+    @Test
+    fun autoSpaceIsNotDoubledWhenTheAppReportsEveryStep() {
+        editor.ignoresBatches = true
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = true))
+        type("salut , oui . non!? ok")
+        assertEquals("salut, oui. non!? ok", editor.toString())
+    }
 }

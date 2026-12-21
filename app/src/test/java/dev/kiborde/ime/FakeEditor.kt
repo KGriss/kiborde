@@ -63,8 +63,12 @@ class FakeEditor : TextConnector {
         text.replace(start, end, s.toString())
     }
 
-    override fun beginBatchEdit() { batch++ }
+    /** Some apps report every step of a batch edit. */
+    var ignoresBatches = false
+
+    override fun beginBatchEdit() { if (!ignoresBatches) batch++ }
     override fun endBatchEdit() {
+        if (ignoresBatches) return
         batch--
         if (batch == 0) changed()
     }
