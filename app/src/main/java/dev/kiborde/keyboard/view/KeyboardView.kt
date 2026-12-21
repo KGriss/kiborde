@@ -337,10 +337,10 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             val k = keys[i]
             val r = rects[i]
             labelSizes[i] = when {
-                k.type == KeyType.CHARACTER && k.label.length == 1 -> keyH * 0.51f * config.labelScale
-                k.type == KeyType.CHARACTER -> keyH * 0.37f * config.labelScale
-                else -> keyH * 0.33f * config.labelScale
-            }.coerceAtMost(r.width() * 0.66f)
+                k.type == KeyType.CHARACTER && k.label.length == 1 -> keyH * 0.58f * config.labelScale
+                k.type == KeyType.CHARACTER -> keyH * 0.42f * config.labelScale
+                else -> keyH * 0.37f * config.labelScale
+            }.coerceAtMost(r.width() * minOf(0.76f * config.labelScale, 0.95f))
         }
     }
 
