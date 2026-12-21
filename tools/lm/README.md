@@ -60,18 +60,32 @@ mixture weight λ (`CorrectionParams.neuralWeight`); `--nlm off` gives the n-gra
 ## Grammar classifier (`grammar.py`)
 
 The keyboard takes a second look at the previous word once the next one is typed ("il et parti"
--> "est", "je vais mange une" -> "manger"). With `fr.kgrc` this look-alike choice is made by a
-small classifier on top of the language model: the LM gives the left context (its features and
-logits, frozen), a one-hidden-layer head reads the next word(s), and each look-alike c of the
-typed word is scored `z·E[c] + b[c] + q·E[c] + cb[c]` (see the module docstring). The confusion
-sets mirror `Reviser.kt`: keep the two in sync.
+-> "est", "je vais mange une" -> "manger"), and at the last word of a sentence or clause once its
+punctuation is typed ("elles sont parti." -> "parties"; the next token is then `<s>` / `<c>`).
+With `fr.kgrc` this look-alike choice is made by a small classifier on top of the language model:
+the LM gives the left context (its features and logits, frozen), a one-hidden-layer head reads the
+next word(s), and each look-alike c of the typed word is scored `z·E[c] + b[c] + q·E[c] + cb[c]`
+(see the module docstring).
+
+Confusion sets (at most `K` = 12 forms): accents, homophone groups (`HOMOPHONE_GROUPS`, plus
+`NEURAL_HOMOPHONE_GROUPS` for the classifier only: "dis" / "dit", "beau" / "bel" / "belle"...),
+and ending families on the same stem (`ENDING_FAMILIES`): infinitive / participle ("mangé",
+"manger", "mangées"...), number and silent gender ("chose" / "choses", "parti" / "parties", but
+not "client" / "cliente"), present ("mange" / "manges" / "mangent"), imperfect / conditional /
+future ("allais" / "allait", "mangerai" / "mangerais"), "-s" / "-t" ("sais" / "sait"), "-eau(x)",
+"-eu(x)", "-el(le)(s)". Only forms that sound alike are grouped: those are the mistakes people
+make. The sets mirror `Reviser.kt`; `ConfusionSetsSyncTest` (`:engine:test`) parses this file and
+fails when the two differ.
 
 ```bash
-PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True .venv/bin/python grammar.py train   # ~15 min on a GTX 1060
+PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True .venv/bin/python grammar.py train   # 40k steps, ~20 min on a GTX 1060
 .venv/bin/python grammar.py export --out ../../app/src/main/assets/dict/fr.kgrc
 ```
 
 The file (~0.4 MB) is checked against the network's vocabulary when attached; retrain it after
 retraining the LM. The validation log reports, per margin, the share of synthetic mistakes fixed
 and of correct words broken, for the classifier and for the LM alone; the margin the keyboard
-uses is `RevisionParams.neuralMargin`, tuned with the benchmark's grammar mode.
+uses is `RevisionParams.neuralMargin`, tuned with the benchmark's grammar mode (`segment_end`
+reports the words followed by `<s>` / `<c>`, whose margin is `neuralEndMargin`; the agreement and
+conjugation forms pay `neuralAgreementPenalty`). `--name <name>` trains / exports
+`<name>.pt` instead of `grammar.pt`, to compare heads without overwriting the shipped one.

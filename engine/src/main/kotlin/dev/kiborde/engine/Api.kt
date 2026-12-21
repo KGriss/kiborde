@@ -73,7 +73,11 @@ data class RevisionRequest(
     val previousTokens: List<String>,
     /** The committed word to re-examine. */
     val word: String,
-    /** Tokens committed after [word], oldest first (at least one). */
+    /**
+     * Tokens committed after [word], oldest first (at least one). Segment starts (`<s>`, `<c>`,
+     * see `Tokenizer`) are skipped; when there is nothing else, [word] ends its sentence or clause
+     * (the punctuation after it was just typed: "elles sont parti." -> "parties").
+     */
     val nextTokens: List<String>,
 )
 

@@ -191,6 +191,48 @@ class InputLogicTest {
     }
 
     @Test
+    fun secondLookAtTheLastWordOfASentenceOrClause() {
+        backend.revisions["parti <s>"] = "parties"
+        type("elles sont parti. ")
+        assertEquals("elles sont parties. ", editor.toString())
+        assertEquals(listOf("<s>"), backend.revisionRequests.last().nextTokens)
+        assertEquals(listOf("sont"), backend.revisionRequests.last().previousTokens.takeLast(1))
+        backend.revisions["mangé <c>"] = "mangées"
+        type("je les ai mangé, ")
+        assertEquals("elles sont parties. je les ai mangées, ", editor.toString())
+        assertEquals(listOf("<c>"), backend.revisionRequests.last { it.word == "mangé" }.nextTokens)
+    }
+
+    @Test
+    fun backspaceUndoesTheSecondLookAtTheLastWord() {
+        backend.revisions["parti <s>"] = "parties"
+        type("elles sont parti.<")
+        assertEquals("elles sont parti.", editor.toString())
+        assertEquals("parti" to "parties", backend.reverts.single())
+    }
+
+    @Test
+    fun secondLookAtTheLastWordThenAutocorrectionUndoneOneAfterTheOther() {
+        correction("partu", "parti")
+        backend.revisions["parti <s>"] = "parties"
+        type("elles sont partu.")
+        assertEquals("elles sont parties.", editor.toString())
+        type("<")
+        assertEquals("elles sont parti.", editor.toString())
+        type("<")
+        assertEquals("elles sont partu.", editor.toString())
+        assertEquals(listOf("parti" to "parties", "partu" to "parti"), backend.reverts)
+    }
+
+    @Test
+    fun accentsTypedOnPurposeAreOnlyCompleted() {
+        backend.revisions["mangé <s>"] = "mangées"
+        backend.revisions["là <s>"] = "la"
+        type("je les ai mangé. il est là.")
+        assertEquals("je les ai mangées. il est là.", editor.toString())
+    }
+
+    @Test
     fun noAutocorrectionInEmailField() {
         correction("bonjoru", "bonjour")
         start(FieldConfig.from(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0, 0, 0))

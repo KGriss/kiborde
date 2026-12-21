@@ -429,7 +429,10 @@ class InputLogic(
         lastWord = null
         val record = if (composing.isNotEmpty()) commitComposingForSeparator() else null
         if (record == null) lastAutocorrect = null
-        val revision = previousWord?.let { revisePrevious(it) }
+        var revision = previousWord?.let { revisePrevious(it) }
+        // The word just committed ends its sentence or clause: its own second look, now.
+        val boundary = segmentBoundary(sep)
+        if (revision == null && boundary != null) revision = lastWord?.let { reviseLast(it, boundary) }
         val inserted = insertSeparator(sep)
         lastAutocorrect = record?.copy(insertedAfter = inserted)
         lastRevision = revision?.let { it.copy(tail = it.tail + inserted) }
@@ -473,7 +476,7 @@ class InputLogic(
                 learningAllowed = learningAllowed(),
             ),
         )
-        // Accents typed on purpose are never second-guessed.
+        // Accents typed on purpose are never second-guessed (only completed: "mangé" -> "mangées").
         lastWord = WordRecord(final, prev, revisable = typed.all { it.code < 0x80 })
         return if (corrected) AutocorrectRecord(typed, final, "") else null
     }
@@ -497,11 +500,35 @@ class InputLogic(
         )
         val revision = backend.reviseNow(request, SEPARATOR_WAIT_MS) ?: return null
         val replacement = withApostrophePref(revision.replacement)
-        if (replacement == previous.text) return null
+        if (replacement == previous.text || !previous.revisable && !replacement.startsWith(previous.text)) return null
         replaceBeforeCursor(previous.text.length + tailAfter.length, replacement + tailAfter)
         // The current word now follows the replacement.
         lastWord = current.copy(previousTokens = previous.previousTokens + Tokenizer.normalizeApostrophes(replacement))
         return RevisionRecord(previous.text, replacement, tailAfter)
+    }
+
+    /**
+     * Second look at [word], just committed by a punctuation mark that ends its sentence or clause
+     * ([boundary]: `<s>` or `<c>`), before the mark is inserted ("elles sont parti." -> "parties").
+     */
+    private fun reviseLast(word: WordRecord, boundary: String): RevisionRecord? {
+        if (!settings.autocorrect || !field.autocorrectAllowed || !before.endsWith(word.text)) return null
+        val start = before.length - word.text.length
+        if (start > 0 && before[start - 1].isLetterOrDigit()) return null
+        val request = RevisionRequest(word.previousTokens, Tokenizer.normalizeApostrophes(word.text), listOf(boundary))
+        val revision = backend.reviseNow(request, SEPARATOR_WAIT_MS) ?: return null
+        val replacement = withApostrophePref(revision.replacement)
+        if (replacement == word.text || !word.revisable && !replacement.startsWith(word.text)) return null
+        replaceBeforeCursor(word.text.length, replacement)
+        lastWord = null
+        return RevisionRecord(word.text, replacement, "")
+    }
+
+    /** The segment start that [sep] opens (`<s>` after . ! ? …, `<c>` after , ; :), or null. */
+    private fun segmentBoundary(sep: String): String? = when (sep) {
+        ".", "!", "?", "…" -> Tokenizer.SENTENCE_START
+        ",", ";", ":" -> Tokenizer.CLAUSE_START
+        else -> null
     }
 
     private fun forgetRevisionState() {
