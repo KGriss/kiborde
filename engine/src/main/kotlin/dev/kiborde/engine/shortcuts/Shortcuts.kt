@@ -1,22 +1,32 @@
 package dev.kiborde.engine.shortcuts
 
 import dev.kiborde.engine.text.CharFolding
+import dev.kiborde.engine.text.Tokenizer
 
 /**
- * Abbreviation expansions ("stp" -> "s'il te plaît"), offered as suggestions and never
- * applied automatically. User shortcuts override the built-in ones.
+ * Abbreviation expansions ("stp" -> "s'il te plaît"). The built-in ones are only offered as
+ * suggestions; the user's own override them and are applied on a separator.
  */
 internal class Shortcuts(user: Map<String, String> = emptyMap(), builtIn: Map<String, String> = FRENCH) {
 
+    private val own: Map<String, String> = HashMap<String, String>().apply {
+        for ((k, v) in user) if (k.isNotBlank() && v.isNotBlank()) put(key(k), v.trim())
+    }
+
     private val map: Map<String, String> = HashMap<String, String>().apply {
-        for ((k, v) in builtIn) put(CharFolding.lower(k), v)
-        for ((k, v) in user) if (k.isNotBlank() && v.isNotBlank()) put(CharFolding.lower(k.trim()), v.trim())
+        for ((k, v) in builtIn) put(key(k), v)
+        putAll(own)
     }
 
     /** Expansion of the typed abbreviation (any case), or null. */
-    fun expansion(typed: String): String? = map[CharFolding.lower(typed)]
+    fun expansion(typed: String): String? = map[key(typed)]
 
-    fun isShortcut(typed: String): Boolean = CharFolding.lower(typed) in map
+    /** Same, for the shortcuts the user created. */
+    fun userExpansion(typed: String): String? = own[key(typed)]
+
+    fun isShortcut(typed: String): Boolean = key(typed) in map
+
+    private fun key(s: String) = CharFolding.lower(Tokenizer.normalizeApostrophes(s.trim()))
 
     companion object {
         /** Built-in French SMS abbreviations. Words that are also real words are left out. */

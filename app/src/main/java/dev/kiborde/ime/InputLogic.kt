@@ -454,14 +454,16 @@ class InputLogic(
         val prev = previousTokens()
         var final = typed
         var corrected = false
-        if (autocorrectActive() && (!composingResumed || composingModified)) {
+        var expanded = false
+        if (separatorMayCorrect() && (!composingResumed || composingModified)) {
             val result = resultForCurrentWord() ?: backend.suggestNow(buildRequest(), SEPARATOR_WAIT_MS)
-            val ac = result?.autoCorrection
+            val ac = result?.autoCorrection?.takeIf { autocorrectActive() || it.kind == SuggestionKind.SHORTCUT }
             if (ac != null && ac.kind != SuggestionKind.EMOJI && ac.text.isNotEmpty() &&
                 Tokenizer.normalizeApostrophes(ac.text) != Tokenizer.normalizeApostrophes(typed)
             ) {
                 final = withApostrophePref(ac.text)
                 corrected = true
+                expanded = ac.kind == SuggestionKind.SHORTCUT
             }
         }
         connector.commitText(final)
@@ -477,7 +479,7 @@ class InputLogic(
             ),
         )
         // Accents typed on purpose are never second-guessed (only completed: "mangé" -> "mangées").
-        lastWord = WordRecord(final, prev, revisable = typed.all { it.code < 0x80 })
+        lastWord = WordRecord(final, prev, revisable = !expanded && typed.all { it.code < 0x80 })
         return if (corrected) AutocorrectRecord(typed, final, "") else null
     }
 
@@ -1088,8 +1090,11 @@ class InputLogic(
     private fun suggestionsEnabled(): Boolean = settings.showSuggestions && field.suggestionsAllowed && !field.isRawKeys
 
     private fun autocorrectActive(): Boolean =
-        settings.autocorrect && field.autocorrectAllowed && !suppressAutocorrect && !composingFromGesture &&
-            composing.none { it.isDigit() }
+        separatorMayCorrect() && composing.none { it.isDigit() }
+
+    /** Also true for words with digits, that only the user's shortcuts replace ("a2"). */
+    private fun separatorMayCorrect(): Boolean =
+        settings.autocorrect && field.autocorrectAllowed && !suppressAutocorrect && !composingFromGesture
 
     private fun learningAllowed(): Boolean = settings.learning && field.learningAllowed
 
@@ -1116,20 +1121,19 @@ class InputLogic(
             listener?.onSuggestions(SuggestionsUpdate("", SuggestionResult.EMPTY, false, enabled = true, contextEmpty = before.isEmpty()))
             return
         }
-        if (typed.any { it.isDigit() }) {
-            listener?.onSuggestions(SuggestionsUpdate(typed, SuggestionResult.EMPTY, false, enabled = true))
-            return
-        }
         val request = buildRequest()
-        backend.suggest(request) { result ->
+        val hasDigit = typed.any { it.isDigit() }
+        backend.suggest(request) { answer ->
             if (mySeq != seq) return@suggest
+            // A word with digits has nothing to suggest but a shortcut.
+            val result = if (hasDigit && answer.suggestions.none { it.kind == SuggestionKind.SHORTCUT }) SuggestionResult.EMPTY else answer
             lastResult = result
             lastResultWord = typed
             listener?.onSuggestions(
                 SuggestionsUpdate(
                     typed = typed,
                     result = result,
-                    autocorrectActive = typed.isNotEmpty() && autocorrectActive() && (!composingResumed || composingModified) &&
+                    autocorrectActive = typed.isNotEmpty() && separatorMayCorrect() && (!composingResumed || composingModified) &&
                         result.autoCorrection?.let { Tokenizer.normalizeApostrophes(it.text) != Tokenizer.normalizeApostrophes(typed) } == true,
                     enabled = true,
                     contextEmpty = typed.isEmpty() && before.isBlank(),

@@ -2,6 +2,8 @@ package dev.kiborde.engine.user
 
 import dev.kiborde.engine.EngineFiles
 import dev.kiborde.engine.spatial.TouchAdaptation
+import dev.kiborde.engine.text.CharFolding
+import dev.kiborde.engine.text.Tokenizer
 import java.io.File
 
 /**
@@ -18,7 +20,15 @@ internal class UserData(private val dir: File) {
 
     var userWords: Set<String> = emptySet()
         private set
+    /** Blacklisted words and phrases, in the form of [blacklistKey]. */
     var blacklist: Set<String> = emptySet()
+        private set(value) {
+            field = value
+            blacklistSkeletons = value.mapTo(HashSet()) { CharFolding.skeleton(it) }
+        }
+
+    /** Their [CharFolding.skeleton]s: words that differ from a blacklisted one by accents only. */
+    var blacklistSkeletons: Set<String> = emptySet()
         private set
     var shortcuts: Map<String, String> = emptyMap()
         private set
@@ -71,24 +81,28 @@ internal class UserData(private val dir: File) {
     /** Reloads the files the settings screen may edit. */
     fun reloadEditableFiles() {
         userWords = AtomicFiles.readLines(userWordsFile).toCollection(LinkedHashSet())
-        blacklist = AtomicFiles.readLines(blacklistFile).map { it.lowercase() }.toHashSet()
+        blacklist = AtomicFiles.readLines(blacklistFile).map(::blacklistKey).toHashSet()
         shortcuts = AtomicFiles.readLines(shortcutsFile).mapNotNull { line ->
             val tab = line.indexOf('\t')
             if (tab <= 0 || tab == line.length - 1) null else line.substring(0, tab).trim() to line.substring(tab + 1).trim()
         }.toMap()
     }
 
+    fun isBlacklisted(text: String): Boolean = blacklist.isNotEmpty() && blacklistKey(text) in blacklist
+
+    private fun blacklistKey(text: String) = CharFolding.lower(Tokenizer.normalizeApostrophes(text.trim()))
+
     fun addUserWord(word: String) {
         userWords = userWords + word
-        if (word.lowercase() in blacklist) {
-            blacklist = blacklist - word.lowercase()
+        if (isBlacklisted(word)) {
+            blacklist = blacklist - blacklistKey(word)
             writeLines(blacklistFile, blacklist)
         }
         writeLines(userWordsFile, userWords)
     }
 
     fun blacklistWord(word: String) {
-        blacklist = blacklist + word.lowercase()
+        blacklist = blacklist + blacklistKey(word)
         writeLines(blacklistFile, blacklist)
         val remaining = userWords.filterTo(LinkedHashSet()) { !it.equals(word, ignoreCase = true) }
         if (remaining.size != userWords.size) {

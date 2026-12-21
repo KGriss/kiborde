@@ -135,7 +135,7 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
     private fun applyCasing(result: SuggestionResult, caps: CapsMode): SuggestionResult {
         if (caps == CapsMode.NONE) return result
         fun fix(s: Suggestion): Suggestion {
-            if (s.kind == SuggestionKind.EMOJI) return s
+            if (s.kind == SuggestionKind.EMOJI || s.kind == SuggestionKind.SHORTCUT) return s
             val t = when (caps) {
                 CapsMode.ALL -> s.text.uppercase(Locale.ROOT).let { if (it.length == s.text.length) it else s.text }
                 else -> s.text.replaceFirstChar { if (it.isLowerCase()) it.titlecaseChar() else it }
