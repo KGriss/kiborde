@@ -530,7 +530,7 @@ class InputLogic(
 
     /** The segment start that [sep] opens (`<s>` after . ! ? …, `<c>` after , ; :), or null. */
     private fun segmentBoundary(sep: String): String? = when (sep) {
-        ".", "!", "?", "…" -> Tokenizer.SENTENCE_START
+        ".", "!", "?", "…", "\n" -> Tokenizer.SENTENCE_START
         ",", ";", ":" -> Tokenizer.CLAUSE_START
         else -> null
     }
@@ -675,7 +675,12 @@ class InputLogic(
             return
         }
         connector.beginBatchEdit()
+        val previousWord = lastWord
+        forgetRevisionState()
         val record = if (composing.isNotEmpty()) commitComposingForSeparator('\n') else null
+        // A message is about to be sent (or a line ended): last chance for the second look.
+        val prose = field.enterAction == EnterAction.NEWLINE || field.enterAction == EnterAction.SEND
+        val revision = if (prose) secondLook(previousWord, segmentBoundary("\n")) else null
         if (followsAutoSpace()) doc.delete(1)
         phantomSpace = false
         lastAutocorrect = null
@@ -684,6 +689,7 @@ class InputLogic(
             EnterAction.NEWLINE -> {
                 doc.insert("\n")
                 lastAutocorrect = record?.copy(insertedAfter = "\n")
+                lastRevision = revision?.let { it.copy(tail = it.tail + "\n") }
             }
             EnterAction.ENTER_KEY -> connector.sendKey(KeyEvent.KEYCODE_ENTER)
             else -> connector.performEditorAction(field.enterAction.imeAction)

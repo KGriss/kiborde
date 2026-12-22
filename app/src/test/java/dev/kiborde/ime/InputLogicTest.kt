@@ -714,4 +714,13 @@ class InputLogicTest {
 
     // End of a message: Enter
 
+    @Test
+    fun enterLooksAtTheLastWordAgain() {
+        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEND))
+        backend.revisions["parti <s>"] = "parties"
+        type("elles sont parti")
+        logic.onEnter()
+        assertEquals("elles sont parties", editor.toString())
+        assertEquals(EditorInfo.IME_ACTION_SEND, editor.actions.single())
+    }
 }
