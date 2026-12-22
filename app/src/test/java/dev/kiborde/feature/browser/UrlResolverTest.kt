@@ -61,6 +61,7 @@ class UrlResolverTest {
     fun display() {
         assertEquals("example.com/a", UrlResolver.display("https://www.example.com/a"))
         assertEquals("duckduckgo.com", UrlResolver.display("https://duckduckgo.com/"))
+        assertEquals("http://nas.local", UrlResolver.display("http://nas.local/"))
     }
 
     @Test

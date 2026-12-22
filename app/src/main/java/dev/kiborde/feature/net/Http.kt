@@ -45,6 +45,13 @@ object Http {
             .writeTimeout(READ_TIMEOUT_S, TimeUnit.SECONDS)
             .callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS)
             .cache(Cache(File(context.cacheDir, "http"), 20L * 1024 * 1024))
+            .addNetworkInterceptor { chain ->
+                val url = chain.request().url
+                if (!url.isHttps && !LocalNetwork.contains(url.host)) {
+                    throw NetException(NetError.BLOCKED, "Adresse non sécurisée : il faut une adresse en https.")
+                }
+                chain.proceed(chain.request())
+            }
             .addInterceptor { chain ->
                 val req = chain.request()
                 chain.proceed(

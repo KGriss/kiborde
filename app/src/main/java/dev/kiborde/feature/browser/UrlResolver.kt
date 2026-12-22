@@ -44,7 +44,7 @@ object UrlResolver {
         return (origin ?: "https://duckduckgo.com") + "/"
     }
 
-    /** Short text for the address bar when not editing: no scheme, no trailing slash. */
+    /** Short text for the address bar when not editing: no trailing slash, and "http://" only, as a warning. */
     fun display(url: String): String =
-        url.removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
+        url.removePrefix("https://").removePrefix("www.").trimEnd('/')
 }
