@@ -208,7 +208,8 @@ class EngineManager(private val appContext: Context, @Volatile private var confi
         this.config = config
         post {
             val current = engine ?: return@post // The initial creation will use this config.
-            if (config.languages != loadedLanguages) {
+            // In another order, the same dictionaries serve again.
+            if (config.languages.toSet() != loadedLanguages.toSet()) {
                 recreateEngine() // Dictionaries are loaded per language: reload (< 100 ms per language).
             } else {
                 (current as? KibordeEngine)?.updateConfig(config.toEngineConfig())
