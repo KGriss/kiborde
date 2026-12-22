@@ -105,7 +105,11 @@ internal class GestureDecoder(private val params: GestureParams = GestureParams(
         userIndexFor(kb, user)
     }
 
-    fun decode(request: GestureRequest, geometry: KeyboardGeometry, slots: List<LanguageSlot>, user: UserLexicon): SuggestionResult {
+    /** [isBlocked]: whole texts never to offer ("c'est"), on top of the words blacklisted in [slots]. */
+    fun decode(
+        request: GestureRequest, geometry: KeyboardGeometry, slots: List<LanguageSlot>, user: UserLexicon,
+        isBlocked: (String) -> Boolean = { false },
+    ): SuggestionResult {
         count = 0
         lastExamined = 0
         lastScored = 0
@@ -157,7 +161,7 @@ internal class GestureDecoder(private val params: GestureParams = GestureParams(
             }
             candTotal[i] = candGesture[i] + p.lmWeight * lm
         }
-        return buildResult(request, slots, user)
+        return buildResult(request, slots, user, isBlocked)
     }
 
     // ---- Stages ----------------------------------------------------------------------------------
@@ -263,7 +267,9 @@ internal class GestureDecoder(private val params: GestureParams = GestureParams(
         count++
     }
 
-    private fun buildResult(request: GestureRequest, slots: List<LanguageSlot>, user: UserLexicon): SuggestionResult {
+    private fun buildResult(
+        request: GestureRequest, slots: List<LanguageSlot>, user: UserLexicon, isBlocked: (String) -> Boolean,
+    ): SuggestionResult {
         val max = request.maxSuggestions.coerceAtLeast(1)
         val out = ArrayList<Suggestion>(max)
         val seen = HashSet<String>()
@@ -276,7 +282,7 @@ internal class GestureDecoder(private val params: GestureParams = GestureParams(
             if (bi < 0) break
             taken[bi] = true
             val text = textOf(bi, slots, user)
-            if (!seen.add(CharFolding.lower(text))) continue
+            if (!seen.add(CharFolding.lower(text)) || isBlocked(text)) continue
             val fromHistory = candSource[bi] < 0 || slots[candSource[bi]].inHistory(candWord[bi])
             out += Suggestion(applyCaps(text, request.capsMode), SuggestionKind.CORRECTION, bs, fromHistory)
         }

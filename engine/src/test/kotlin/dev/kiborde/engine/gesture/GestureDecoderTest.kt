@@ -120,6 +120,10 @@ class GestureDecoderTest {
         assertEquals("maison", engine.decodeGesture(perfect("maison")).suggestions.first().text)
         engine.blacklistWord("maison")
         assertTrue(engine.decodeGesture(perfect("maison")).suggestions.none { it.text == "maison" })
+        // A refused elided form too: "loin" stays, "c'est" goes.
+        assertTrue(engine.decodeGesture(perfect("cest")).suggestions.any { it.text == "c'est" })
+        engine.blacklistWord("c'est")
+        assertTrue(engine.decodeGesture(perfect("cest")).suggestions.none { it.text == "c'est" })
         // A personal word becomes swipeable.
         assertTrue(engine.decodeGesture(perfect("kiborde")).suggestions.none { it.text == "Kiborde" })
         engine.addUserWord("Kiborde")

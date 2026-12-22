@@ -83,7 +83,7 @@ class KibordeEngine private constructor(
 
     override fun decodeGesture(request: GestureRequest): SuggestionResult {
         for (slot in slots) slot.neuralWeight = neuralWeight()
-        return gestureDecoder.decode(request, if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, slots, userLexicon)
+        return gestureDecoder.decode(request, if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, slots, userLexicon, ::isBlocked)
     }
 
     /** Weight of the neural model in this request's scores (0 when disabled). */
