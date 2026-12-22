@@ -338,7 +338,9 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         computeLabelSizes()
         geometryValid = true
         for (p in pointers) if (p.visited.size != n) p.visited = BooleanArray(n)
-        listener?.onGeometryChanged(buildGeometry(kb))
+        // The symbol pages have no letters: the engine keeps the geometry of the letter keys, which
+        // the word being composed was typed on.
+        if (kb.isAlphabetic) listener?.onGeometryChanged(buildGeometry(kb))
         invalidate()
     }
 
@@ -357,7 +359,6 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
     }
 
     private fun buildGeometry(kb: Keyboard): KeyboardGeometry {
-        if (!kb.isAlphabetic) return KeyboardGeometry.EMPTY
         val boxes = ArrayList<KeyBox>()
         for (i in keys.indices) {
             val k = keys[i]
