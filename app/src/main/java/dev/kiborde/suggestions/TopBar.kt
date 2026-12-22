@@ -154,7 +154,7 @@ private fun SuggestionRow(state: ImeUiState, actions: TopBarActions, fg: Color) 
             actions.onFeedback(); actions.onToggleToolbar()
         }
         val clip = state.recentClip
-        if (clip != null && strip.center == null) {
+        if (clip != null) {
             ClipChip(clip, fg, Color(state.theme.keyBackground)) { actions.onPasteClip(clip) }
         }
         SlotCell(strip.left, fg, accent, actions)
