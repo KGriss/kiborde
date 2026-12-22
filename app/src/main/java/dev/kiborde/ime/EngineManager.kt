@@ -25,6 +25,7 @@ import dev.kiborde.engine.SuggestionEngine
 import dev.kiborde.engine.SuggestionKind
 import dev.kiborde.engine.SuggestionRequest
 import dev.kiborde.engine.SuggestionResult
+import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -55,6 +56,9 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
     /** Languages whose dictionaries are loaded in [engine]. Engine thread only. */
     private var loadedLanguages: List<String> = emptyList()
 
+    /** False while the dictionaries are being read: nothing to wait for on the main thread. */
+    @Volatile private var isLoaded = false
+
     /** Last geometry sent, replayed when the engine is recreated. Engine thread only. */
     private var geometry: KeyboardGeometry? = null
     @Volatile private var config = EngineConfig()
@@ -67,6 +71,7 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
 
     /** (Re)creates the engine for the languages of the current [config]. Engine thread only. */
     private fun recreateEngine() {
+        isLoaded = false
         val start = SystemClock.elapsedRealtime()
         val c = config
         engine?.flush()
@@ -78,6 +83,7 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
         }
         loadedLanguages = c.languages
         geometry?.let { engine?.setKeyboardGeometry(it) }
+        isLoaded = true
         Log.i(TAG, "Engine ready for ${c.languages} in ${SystemClock.elapsedRealtime() - start} ms")
     }
 
@@ -111,18 +117,26 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
         }
     }
 
-    override fun suggestNow(request: SuggestionRequest, timeoutMs: Long): SuggestionResult? = try {
-        executor.submit<SuggestionResult> { computeSuggestions(request) }.get(timeoutMs, TimeUnit.MILLISECONDS)
-    } catch (t: Throwable) {
-        Log.w(TAG, "suggestNow timed out / failed: $t")
-        null
-    }
+    override fun suggestNow(request: SuggestionRequest, timeoutMs: Long): SuggestionResult? =
+        await(timeoutMs) { computeSuggestions(request) }
 
-    override fun reviseNow(request: RevisionRequest, timeoutMs: Long): Revision? = try {
-        executor.submit<Revision?> { engine?.reviseWord(request) }.get(timeoutMs, TimeUnit.MILLISECONDS)
-    } catch (t: Throwable) {
-        Log.w(TAG, "reviseNow timed out / failed: $t")
-        null
+    override fun reviseNow(request: RevisionRequest, timeoutMs: Long): Revision? =
+        await(timeoutMs) { engine?.reviseWord(request) }
+
+    /** Result of [task], or null if it does not come in time (then it is not computed at all). */
+    private fun <T> await(timeoutMs: Long, task: () -> T?): T? {
+        if (!isLoaded) return null
+        return try {
+            val answer = executor.submit(Callable(task))
+            try {
+                answer.get(timeoutMs, TimeUnit.MILLISECONDS)
+            } finally {
+                answer.cancel(false)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "No answer in time: $e")
+            null
+        }
     }
 
     private fun computeSuggestions(request: SuggestionRequest): SuggestionResult {
