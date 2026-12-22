@@ -6,6 +6,7 @@ import dev.kiborde.engine.correction.CorrectionParams
 import dev.kiborde.engine.correction.Corrector
 import dev.kiborde.engine.correction.FrenchRules
 import dev.kiborde.engine.correction.LanguageSlot
+import dev.kiborde.engine.correction.ReflexiveRule
 import dev.kiborde.engine.correction.Reviser
 import dev.kiborde.engine.dict.Dictionary
 import dev.kiborde.engine.emoji.EmojiData
@@ -510,6 +511,11 @@ class KibordeEngine private constructor(
         val dict = slot.dict
         val prev = request.previousTokens
         val following = request.nextTokens.firstOrNull()?.takeUnless(Tokenizer::isBoundary)
+        if (dict.language == "fr" && following != null && ReflexiveRule.applies(prev, lower, following) &&
+            !userData.history.isRevertedPair("c'est", "s'est")
+        ) {
+            return Revision(word, RULE_MARGIN, elision = "s'")
+        }
         if (dict.language == "fr" && following != null) {
             FrenchRules.onNextWord(prev, lower, following)?.takeUnless { isBlocked(it) || userData.history.isRevertedPair(word, it) }
                 ?.let { return Revision(inCaseOf(word, it), RULE_MARGIN) }

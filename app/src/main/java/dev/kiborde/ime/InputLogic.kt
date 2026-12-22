@@ -537,12 +537,17 @@ class InputLogic(
             listOf(Tokenizer.normalizeApostrophes(current.text)),
         )
         val revision = backend.reviseNow(request, SEPARATOR_WAIT_MS) ?: return null
-        val replacement = withApostrophePref(revision.replacement)
-        if (replacement == previous.text) return null
-        doc.replace(previous.text.length + tailAfter.length, replacement + tailAfter)
+        // "il c'est trompé": the elision glued to the word changes with it.
+        val elision = if (revision.elision == null) "" else previous.previousTokens.last()
+        if (start < elision.length) return null
+        val original = before.substring(start - elision.length, start) + previous.text
+        val replacement = withApostrophePref(revision.elision.orEmpty() + revision.replacement)
+        if (replacement == original) return null
+        doc.replace(original.length + tailAfter.length, replacement + tailAfter)
         // The current word now follows the replacement.
-        lastWord = current.copy(previousTokens = previous.previousTokens + Tokenizer.normalizeApostrophes(replacement))
-        return RevisionRecord(previous.text, replacement, tailAfter)
+        val kept = if (elision.isEmpty()) previous.previousTokens else previous.previousTokens.dropLast(1)
+        lastWord = current.copy(previousTokens = kept + Tokenizer.splitElisions(replacement))
+        return RevisionRecord(original, replacement, tailAfter)
     }
 
     /**

@@ -87,6 +87,8 @@ data class Revision(
     val replacement: String,
     /** How much better it scores (ln units), for diagnostics. */
     val margin: Float,
+    /** Also replaces the elision glued before the word ("c'" + "est" -> "s'" + "est"), if any. */
+    val elision: String? = null,
 )
 
 /** One key of the current layout, used by the spatial model. */
