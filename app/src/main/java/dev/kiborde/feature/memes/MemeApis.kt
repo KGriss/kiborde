@@ -5,6 +5,7 @@ import dev.kiborde.feature.net.Http
 import dev.kiborde.feature.net.NetError
 import dev.kiborde.feature.net.NetException
 import dev.kiborde.feature.net.fetchString
+import dev.kiborde.feature.net.private
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -135,7 +136,7 @@ class RedditApi(
         val q = java.net.URLEncoder.encode(query.trim(), "UTF-8")
         val url = "https://www.reddit.com/r/${clean.joinToString("+")}/search.json?q=$q&restrict_sr=on&sort=relevance&t=all&limit=50&raw_json=1"
         return try {
-            MemeParsers.parseRedditListing(client.fetchString(redditRequest(url)))
+            MemeParsers.parseRedditListing(client.fetchString(redditRequest(url).newBuilder().private().build()))
         } catch (e: NetException) {
             if (e.kind == NetError.OFFLINE) throw e
             if (e.kind == NetError.BLOCKED || e.kind == NetError.BAD_RESPONSE) {
@@ -189,7 +190,7 @@ class LemmyApi(private val context: Context, private val client: OkHttpClient = 
     }
 
     private suspend fun fetch(url: String): List<Meme> =
-        MemeParsers.parseLemmyPosts(client.fetchString(Request.Builder().url(url).header("Accept", "application/json").build()))
+        MemeParsers.parseLemmyPosts(client.fetchString(Request.Builder().url(url).private().header("Accept", "application/json").build()))
 
     companion object {
         val COMMUNITIES = listOf(

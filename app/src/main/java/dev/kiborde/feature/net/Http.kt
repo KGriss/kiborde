@@ -6,6 +6,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Cache
+import okhttp3.CacheControl
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -101,6 +102,9 @@ suspend fun OkHttpClient.fetchRaw(request: Request): RawResponse = try {
 } catch (t: Throwable) {
     throw NetException.from(t)
 }
+
+/** For addresses that contain what the user typed: neither they nor the answers are kept on disk. */
+fun Request.Builder.private(): Request.Builder = cacheControl(CacheControl.Builder().noStore().build())
 
 /** Result of [downloadTo]. */
 data class Downloaded(val file: File, val contentType: String?)
