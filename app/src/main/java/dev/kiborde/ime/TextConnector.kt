@@ -62,8 +62,13 @@ class AndroidTextConnector(private val provider: () -> InputConnection?) : TextC
                     KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE,
                 ),
             )
+            // Text views extend the selection while the Shift key itself is down: the meta state of
+            // the arrow alone is not enough for them.
+            val shift = metaState and KeyEvent.META_SHIFT_ON != 0
+            if (shift) send(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT)
             send(KeyEvent.ACTION_DOWN, keyCode)
             send(KeyEvent.ACTION_UP, keyCode)
+            if (shift) send(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT)
         }
     }
 
