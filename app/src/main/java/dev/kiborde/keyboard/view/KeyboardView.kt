@@ -644,8 +644,8 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             PState.NORMAL -> {
                 val key = keys.getOrNull(p.keyIndex) ?: return
                 when (key.type) {
-                    // Shift stays held while letters are typed.
-                    KeyType.SHIFT -> return
+                    // Shift stays held while letters are typed (not a long press for caps lock).
+                    KeyType.SHIFT -> handler.removeCallbacks(p.longPress)
                     // Backspace, touched just before:
                     KeyType.DELETE -> return
                     else -> {
