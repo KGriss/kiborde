@@ -106,7 +106,8 @@ data class FieldConfig(
                 isPassword = password,
                 suggestionsAllowed = suggestions,
                 autocorrectAllowed = suggestions && !personName && !filter,
-                learningAllowed = !technical && !noLearning,
+                // Fields that refuse suggestions hold logins, codes, names of things.
+                learningAllowed = suggestions && !noLearning,
                 gestureAllowed = !password && !email && !uri,
                 capsFlags = if (technical) 0 else capsFlagsOf(flags, variation, imeOptions),
                 smartTyping = suggestions,

@@ -626,6 +626,13 @@ class InputLogicTest {
 
     // What may be learned
 
+    @Test
+    fun fieldsWithoutSuggestionsAreNotLearned() {
+        startShipped(FieldConfig.from(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 0))
+        type("jdupont42 ab ")
+        assertTrue(backend.commits.none { it.learningAllowed })
+    }
+
     // Incognito
 
     // Smileys
