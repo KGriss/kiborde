@@ -157,10 +157,20 @@ class KibordeImeService : InputMethodService(),
         // The window is always "resumed" for Compose: the recomposer pauses below STARTED.
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        var userDictVersion = prefs.userDictVersion
+        var learnedDataVersion = prefs.learnedDataVersion
         lifecycleScope.launch {
-            prefs.changes.collect { (counter, key) ->
-                if (key == Prefs.K.USER_DICT_VERSION) engine.reloadUserFiles()
-                if (key == Prefs.K.LEARNED_DATA_VERSION) engine.clearLearnedData()
+            prefs.changes.collect { (counter, _) ->
+                // The versions are compared: the flow repeats its last change to a new service, and
+                // skips one that is followed at once by another.
+                if (prefs.userDictVersion != userDictVersion) {
+                    userDictVersion = prefs.userDictVersion
+                    engine.reloadUserFiles()
+                }
+                if (prefs.learnedDataVersion != learnedDataVersion) {
+                    learnedDataVersion = prefs.learnedDataVersion
+                    engine.clearLearnedData()
+                }
                 if (counter > 0) {
                     reloadSettings()
                     applySettingsToViews()
