@@ -26,6 +26,7 @@ import dev.kiborde.keyboard.layout.KeyboardMode
 import dev.kiborde.theme.KeyboardTheme
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /**
  * The letter / symbol keys, drawn on a Canvas for minimal latency.
@@ -247,7 +248,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
 
     /** Total height wanted for [kb] with the current row height. */
     fun heightFor(kb: Keyboard): Int =
-        (kb.totalHeightFactor * rowHeightPx).toInt() + topPaddingPx + basePaddingBottom + bottomPaddingPx
+        (kb.totalHeightFactor * rowHeightPx).roundToInt() + topPaddingPx + basePaddingBottom + bottomPaddingPx
 
     // =============================================================================== layout
 

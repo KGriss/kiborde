@@ -23,4 +23,17 @@ class BottomRowTest {
             assertTrue(row.keys.first { it.type == KeyType.SPACE }.width >= 4.3f)
         }
     }
+
+    @Test fun switchingPagesKeepsTheHeightAndTheBottomRow() {
+        for (numberRow in listOf(true, false)) {
+            fun build(mode: KeyboardMode) =
+                KeyboardLayouts.build(LayoutRequest(KeyboardLayouts.DEFAULT_LAYOUT, mode, numberRow = numberRow))
+            val letters = build(KeyboardMode.TEXT)
+            for (mode in listOf(KeyboardMode.SYMBOLS, KeyboardMode.SYMBOLS_MORE, KeyboardMode.NUMBER)) {
+                val page = build(mode)
+                assertEquals(letters.totalHeightFactor, page.totalHeightFactor, 0.001f)
+                assertEquals(letters.rows.last().heightFactor, page.rows.last().heightFactor, 0f)
+            }
+        }
+    }
 }

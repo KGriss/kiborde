@@ -597,9 +597,16 @@ class InputLogic(
         if (hadPhantom && absorbs) {
             deleteBeforeCursorTracked(1)
         }
-        if (c in NO_SPACE_BEFORE) dropSpacesBeforeMark()
+        val spacedMark = c in SPACED_MARKS && settings.language == "fr" && field.keyboardMode == KeyboardMode.TEXT
+        if (c in NO_SPACE_BEFORE || spacedMark && before.trimEnd { it == ' ' }.lastOrNull()?.let { it in SPACED_MARKS } == true) {
+            dropSpacesBeforeMark()
+        }
         val prev = lastCharBefore()
-        if (french && c in FRENCH_SPACED) {
+        if (spacedMark && !french) {
+            // "Quoi ?!": a space before the first mark only.
+            if (prev != null && !prev.isWhitespace() && !TextHelpers.isSpace(prev) && prev !in SPACED_MARKS && prev !in OPENING_MARKS) sb.append(' ')
+            sb.append(c)
+        } else if (french && c in FRENCH_SPACED) {
             if (prev == ' ') {
                 deleteBeforeCursorTracked(1)
                 sb.append(TextHelpers.NNBSP)
@@ -1339,6 +1346,10 @@ class InputLogic(
 
         /** Marks always stuck to the word before them. */
         private const val NO_SPACE_BEFORE = ",."
+
+        /** French: a space before these, except after another one of them. */
+        private const val SPACED_MARKS = "?!"
+        private const val OPENING_MARKS = "([{«¿¡"
 
         /** French typography: narrow no-break space before these. */
         private const val FRENCH_SPACED = "?!;:"

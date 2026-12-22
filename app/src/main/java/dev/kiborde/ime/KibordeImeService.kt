@@ -313,11 +313,13 @@ class KibordeImeService : InputMethodService(),
 
     private fun currentKeyboard(): Keyboard {
         val m = mode
+        // The letters behind a symbol page: both must have the same height.
+        val letters = if (m in LETTER_MODES) m else if (ui.internalEditor != null) KeyboardMode.TEXT else baseMode
         return KeyboardLayouts.build(
             LayoutRequest(
                 layoutId = layoutId,
                 mode = m,
-                numberRow = prefs.numberRow && m == KeyboardMode.TEXT,
+                numberRow = prefs.numberRow && letters == KeyboardMode.TEXT,
                 showLanguageKey = enabledLayouts().size > 1,
                 showEmojiKey = ui.internalEditor == null,
                 voiceOnComma = prefs.voiceInput && ui.internalEditor == null,
@@ -556,7 +558,6 @@ class KibordeImeService : InputMethodService(),
             KeyType.SYMBOLS_MORE -> setMode(KeyboardMode.SYMBOLS_MORE)
             KeyType.ALPHA -> setMode(
                 when {
-                    baseMode in LETTER_MODES -> baseMode
                     ui.internalEditor != null -> KeyboardMode.TEXT
                     else -> baseMode
                 },
