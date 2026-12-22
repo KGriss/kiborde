@@ -80,7 +80,7 @@ internal class UserData(private val dir: File) {
 
     /** Reloads the files the settings screen may edit. */
     fun reloadEditableFiles() {
-        userWords = AtomicFiles.readLines(userWordsFile).toCollection(LinkedHashSet())
+        userWords = AtomicFiles.readLines(userWordsFile).mapTo(LinkedHashSet(), Tokenizer::normalizeApostrophes)
         blacklist = AtomicFiles.readLines(blacklistFile).map(::blacklistKey).toHashSet()
         shortcuts = AtomicFiles.readLines(shortcutsFile).mapNotNull { line ->
             val tab = line.indexOf('\t')
