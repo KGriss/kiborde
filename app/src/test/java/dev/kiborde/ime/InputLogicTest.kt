@@ -726,6 +726,15 @@ class InputLogicTest {
 
     // Input restarted by the app
 
+    @Test
+    fun capsLockSurvivesARestart() {
+        logic.onShiftLongPress()
+        logic.startInput(textField, restarting = true)
+        assertEquals(ShiftState.LOCKED, logic.shift.state)
+        logic.startInput(textField)
+        assertEquals(ShiftState.AUTO, logic.shift.state)
+    }
+
     // Selection
 
     // Dictation

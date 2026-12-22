@@ -212,9 +212,10 @@ class KibordeImeService : InputMethodService(),
             ui.toolbarRequested = false
             ui.pendingRemoval = null
         }
+        // An app may restart the input at every key: the page of symbols stays open then.
+        if (!restarting || baseMode != field.keyboardMode) mode = field.keyboardMode
         baseMode = field.keyboardMode
-        mode = baseMode
-        inputLogic.startInput(field)
+        inputLogic.startInput(field, restarting)
         ui.suggestionsEnabled = field.suggestionsAllowed && prefs.showSuggestions
         clipboard.suppressRecording = field.isPassword
         refreshRecentClip()

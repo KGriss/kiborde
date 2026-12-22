@@ -155,8 +155,9 @@ class InputLogic(
 
     /**
      * The keyboard is shown for the field [config].
+     * [restarting]: same field as before, whose text or type the app has just changed.
      */
-    fun startInput(config: FieldConfig) {
+    fun startInput(config: FieldConfig, restarting: Boolean = false) {
         field = config
         // The app may restart the input on the same text, with a word still being composed.
         connector.finishComposingText()
@@ -168,7 +169,7 @@ class InputLogic(
         lastSpaceTime = Long.MIN_VALUE / 2
         swipeSelectionOrigin = -1
         cursorGestureActive = false
-        shift.reset()
+        if (!restarting || shift.state != ShiftState.LOCKED) shift.reset()
         reloadText()
         updateAutoCaps()
         requestSuggestions()
