@@ -108,7 +108,7 @@ object TranslatePanel : KeyboardPanel {
             val tgt = model.target
             try {
                 val r = model.service.translate(text, src, tgt)
-                model.ui = TranslateUiState.Done(r, src, tgt)
+                model.ui = TranslateUiState.Done(r, text, src, tgt)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NetException) {
@@ -292,7 +292,7 @@ object TranslatePanel : KeyboardPanel {
 
     @Composable
     private fun ActionRow(host: PanelHost, model: TranslateModel, scope: kotlinx.coroutines.CoroutineScope, compact: Boolean) {
-        val done = model.ui as? TranslateUiState.Done
+        val done = model.currentResult
         val resultText = done?.result?.text.orEmpty()
         val pending = model.pendingReplace?.takeIf { it.original.session == host.inputSession }
         val canReplace = pending != null && done != null && done.result.text.isNotBlank() && model.input == pending.sourceText

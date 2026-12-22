@@ -13,7 +13,7 @@ import dev.kiborde.prefs.Prefs
 sealed interface TranslateUiState {
     data object Idle : TranslateUiState
     data object Loading : TranslateUiState
-    data class Done(val result: TranslationResult, val source: String, val target: String) : TranslateUiState
+    data class Done(val result: TranslationResult, val input: String, val source: String, val target: String) : TranslateUiState
     data class Failed(val message: String) : TranslateUiState
 }
 
@@ -53,6 +53,10 @@ class TranslateModel(context: Context, prefs: Prefs) {
 
     /** True while [TranslateEditor] is the host's internal editor. */
     var editorActive by mutableStateOf(false)
+
+    /** The result shown, unless the text or a language changed since. */
+    val currentResult: TranslateUiState.Done?
+        get() = (ui as? TranslateUiState.Done)?.takeIf { it.input == input && it.source == source && it.target == target }
 
     fun setLanguages(src: String, tgt: String, prefs: Prefs) {
         source = src
