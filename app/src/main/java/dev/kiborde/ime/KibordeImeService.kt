@@ -516,8 +516,12 @@ class KibordeImeService : InputMethodService(),
         keyboardView?.setKeyboard(currentKeyboard())
     }
 
+    /** Back to the keyboard of the app's field, if a panel's own field was being typed into. */
     private fun leaveInternalEditor() {
+        if (ui.internalEditor == null) return
         ui.internalEditor = null
+        mode = baseMode
+        inputLogic.updateAutoCaps()
     }
 
     fun setInternalEditor(editor: InternalEditor?) {
