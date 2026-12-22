@@ -103,6 +103,8 @@ class InputLogic(
     /** The composing word was re-opened from existing text (no autocorrect unless edited). */
     private var composingResumed = false
 
+    /** The automatic space before the composing letter was removed: ":" + "D" may be a smiley. */
+    private var composingMaybeSmiley = false
     private var composingModified = false
 
     private var composingFromGesture = false
@@ -254,6 +256,8 @@ class InputLogic(
                     return
                 }
                 startWord(text[0])
+            } else if (composingMaybeSmiley && !digit) {
+                splitSmiley()
             }
             if (composingFromGesture) {
                 composingFromGesture = false
@@ -278,11 +282,25 @@ class InputLogic(
     /** Prepares a new composing word, about to start with [first], at the cursor. */
     private fun startWord(first: Char) {
         composingResumed = false
+        if (smartTyping && followsAutoSpace() && SmartPunctuation.isSmileyEyes(doc.charBefore(1)) && SmartPunctuation.isSmileyLetter(first)) {
+            doc.delete(1)
+            composingMaybeSmiley = true
+        }
         phantomSpace = false
         composingStart = doc.selStart // The composing text replaces the selection, if any.
         // A word glued to a digit, a dot, a slash... ("2e", "file.txt", "a/b") is never autocorrected.
         val last = doc.charBefore()
         suppressAutocorrect = last != null && (last.isLetterOrDigit() || last in "./@_:\\#")
+    }
+
+    /** ":D" goes on as a word ("Exemple: Donc"): gives its automatic space back. */
+    private fun splitSmiley() {
+        connector.commitText("")
+        doc.cursorAt(composingStart)
+        doc.insert(" ")
+        composingStart = doc.selStart
+        composingMaybeSmiley = false
+        suppressAutocorrect = false
     }
 
     /** Shows the composing word in the editor, with the cursor at its end. */
@@ -326,6 +344,12 @@ class InputLogic(
                 commitLiteral(apostrophe)
             }
             return
+        }
+        if (composingMaybeSmiley) {
+            connector.beginBatchEdit()
+            splitSmiley()
+            showComposing()
+            connector.endBatchEdit()
         }
         if (composingCursor == composing.length && Tokenizer.isElisionPrefix(composing.toString())) {
             // Elision: "j" + ' -> commit "j'" as its own token and start a new word.
@@ -404,6 +428,10 @@ class InputLogic(
      * @return the autocorrection record if the word was replaced.
      */
     private fun commitComposingForSeparator(sep: Char): AutocorrectRecord? {
+        if (composingMaybeSmiley) {
+            finishComposing()
+            return null
+        }
         if (composingCursor < composing.length) {
             finishComposing()
             return null
@@ -528,6 +556,10 @@ class InputLogic(
         if (c == ' ') return insertSpace()
         val autoSpaced = smartTyping && followsAutoSpace()
         phantomSpace = false
+        if (autoSpaced && SmartPunctuation.isSmileyEyes(doc.charBefore(1)) && SmartPunctuation.isSmileyMouth(c)) {
+            doc.replace(1, sep)
+            return sep
+        }
         val absorbed = autoSpaced && SmartPunctuation.absorbsAutoSpace(c)
         if (absorbed) doc.delete(1)
         if (!smartTyping) {
@@ -1147,6 +1179,7 @@ class InputLogic(
         composingCursor = 0
         composingStart = -1
         composingResumed = false
+        composingMaybeSmiley = false
         composingModified = false
         composingFromGesture = false
         suppressAutocorrect = false

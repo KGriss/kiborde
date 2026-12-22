@@ -637,6 +637,25 @@ class InputLogicTest {
 
     // Smileys
 
+    @Test
+    fun smileysStayWhole() {
+        for (smiley in listOf(":)", ":(", ";)", ":/", ":D", ":p", ":P", ":o", ":*", ":|", ":-)", ":'(")) {
+            editor.setTextExternally("")
+            startShipped()
+            type("salut $smiley ok")
+            assertEquals("salut $smiley ok", editor.toString())
+        }
+    }
+
+    @Test
+    fun aWordAfterAColonKeepsItsSpace() {
+        startShipped()
+        type("exemple:pomme")
+        assertEquals("exemple: pomme", editor.toString())
+        type(" et:D'accord")
+        assertEquals("exemple: pomme et: D'accord", editor.toString())
+    }
+
     // Addresses
 
     // Automatic space after a suggestion

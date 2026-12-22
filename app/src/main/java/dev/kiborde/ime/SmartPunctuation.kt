@@ -19,6 +19,10 @@ object SmartPunctuation {
     private const val SPACED = "?!"
     private const val OPENING = "([{«¿¡"
 
+    /** Ends of a smiley right after its eyes: ":)", ";/", ":-)", ":*"... */
+    private const val SMILEY_MOUTHS = ")(/|\\*-[]<>$"
+    private const val SMILEY_LETTERS = "DpPoOsSxXc"
+
     /** French typography (setting): narrow no-break space before these. */
     private const val NO_BREAK_SPACED = "?!;:"
 
@@ -27,6 +31,12 @@ object SmartPunctuation {
     fun isStuckToWord(c: Char) = c in STUCK
     fun isSpacedInFrench(c: Char) = c in SPACED
     fun wantsNoBreakSpace(c: Char) = c in NO_BREAK_SPACED
+
+    /** Eyes of a smiley: ":" or ";" (then an automatic space may have to go). */
+    fun isSmileyEyes(c: Char?) = c == ':' || c == ';'
+    fun isSmileyMouth(c: Char) = c in SMILEY_MOUTHS
+    /** ":D", ":p": a smiley as long as no other letter follows ("Exemple: pomme"). */
+    fun isSmileyLetter(c: Char) = c in SMILEY_LETTERS
 
     /** "Quoi ?!": a space goes before the first mark only, and never after an opening one. */
     fun needsSpaceBefore(previous: Char?): Boolean =
