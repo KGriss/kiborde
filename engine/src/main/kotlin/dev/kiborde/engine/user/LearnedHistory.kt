@@ -31,6 +31,9 @@ internal class LearnedHistory {
     private val revertedThisSession = HashMap<String, MutableSet<String>>()
     private var commitsSinceDecay = 0
 
+    /** Weight of each word of [reverted]: it fades like the rest, one slip must not disable a correction for ever. */
+    private val revertWeight = HashMap<String, Float>()
+
     /** Total (decayed) unigram count. */
     var total = 0f
         private set
@@ -96,6 +99,15 @@ internal class LearnedHistory {
             set += key(corrected)
             if (set.size >= REVERTS_TO_PROTECT) { set.clear(); set += ANY }
         }
+        val word = CharFolding.lower(typed)
+        if (set === reverted[word]) revertWeight[word] = (revertWeight[word] ?: 0f) + 1f
+    }
+
+    /** Undone corrections fade: see [MIN_REVERT]. */
+    private fun fadeReverts() {
+        for (typed in reverted.keys) revertWeight[typed] = (revertWeight[typed] ?: 1f) * DECAY
+        reverted.keys.removeAll { revertWeight.getValue(it) < MIN_REVERT }
+        revertWeight.keys.retainAll(reverted.keys)
     }
 
     /** Forgets [word] entirely (blacklisted by the user). */
@@ -138,6 +150,7 @@ internal class LearnedHistory {
     }
 
     private fun decay() {
+        fadeReverts()
         commitsSinceDecay = 0
         unigrams.values.forEach { it.count *= DECAY }
         unigrams.values.removeAll { it.count < MIN_COUNT }
@@ -183,6 +196,7 @@ internal class LearnedHistory {
         bigrams.clear()
         trigrams.clear()
         reverted.clear()
+        revertWeight.clear()
         total = 0f
         bigramEntries = 0
         trigramEntries = 0
@@ -199,6 +213,7 @@ internal class LearnedHistory {
         for ((typed, set) in reverted) for (c in set) {
             w.write(if (c == ANY) "r\t$typed\n" else "r\t$typed\t$c\n")
         }
+        for (typed in reverted.keys) w.write("w\t$typed\t${revertWeight[typed] ?: 1f}\n")
     }
 
     /** Replaces the content with [file]'s (ignored if missing or unreadable). */
@@ -223,6 +238,7 @@ internal class LearnedHistory {
                     f[0] == "d" && f.size == 2 -> commitsSinceDecay = f[1].toIntOrNull()?.coerceAtLeast(0) ?: 0
                     f[0] == "r" && f.size == 2 -> reverted.getOrPut(f[1]) { HashSet(2) } += ANY
                     f[0] == "r" && f.size == 3 -> reverted.getOrPut(f[1]) { HashSet(2) } += f[2]
+                    f[0] == "w" && f.size == 3 -> f[2].toFloatOrNull()?.let { c -> revertWeight[f[1]] = c }
                 }
             }
         }
@@ -241,6 +257,9 @@ internal class LearnedHistory {
         private fun pairKey(previous2: String, previous1: String) = CharFolding.lower(previous2) + PAIR + CharFolding.lower(previous1)
         private const val DECAY_PERIOD = 500
         private const val DECAY = 0.97f
+
+        /** An undone correction is forgotten below this weight: one undo lasts about 11 500 words, two 23 000. */
+        private const val MIN_REVERT = 0.5f
         private const val MIN_COUNT = 0.1f
         private const val MAX_UNIGRAMS = 15_000
         private const val MAX_BIGRAMS = 40_000
