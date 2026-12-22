@@ -151,13 +151,7 @@ object Tokenizer {
         when {
             trimmed.isEmpty() -> if (fieldStart || tokens.isEmpty()) tokens += SENTENCE_START
             else -> {
-                val lastChar = normalizeApostrophes(trimmed.last().toString())[0]
-                val newLine = window.length > trimmed.length && window.substring(trimmed.length).any { it == '\n' || it == '\r' }
-                val boundary = when {
-                    newLine || lastChar in SENTENCE_TERMINATORS -> SENTENCE_START
-                    lastChar.isLetter() || lastChar == '\'' || lastChar == '-' -> null
-                    else -> CLAUSE_START
-                }
+                val boundary = if (window.substring(trimmed.length).any(::isLineBreak)) SENTENCE_START else boundaryAfter(trimmed)
                 if (boundary != null && tokens.lastOrNull() != SENTENCE_START) {
                     if (tokens.lastOrNull() == CLAUSE_START) tokens[tokens.size - 1] = boundary else tokens += boundary
                 }
@@ -165,6 +159,23 @@ object Tokenizer {
         }
         return contextOf(tokens, max)
     }
+
+    /** What the next word starts after [text] (without trailing spaces); null when it goes on with a word. */
+    private fun boundaryAfter(text: String): String? {
+        val last = normalizeApostrophes(text).takeLastWhile { it.isLetterOrDigit() || it == '\'' || it == '-' }
+        if (last.any { it.isDigit() }) return CLAUSE_START // "1er", "10h"
+        if (last.any { it.isLetter() }) return null
+        // The dash of a list, or a quote mark: a sentence starts if nothing precedes it on the line.
+        val before = text.dropLast(last.length)
+        val previous = before.trimEnd()
+        return when {
+            previous.isEmpty() || before.substring(previous.length).any(::isLineBreak) -> SENTENCE_START
+            previous.last() in SENTENCE_TERMINATORS -> SENTENCE_START
+            else -> CLAUSE_START
+        }
+    }
+
+    private fun isLineBreak(c: Char) = c == '\n' || c == '\r'
 
     /**
      * The engine's context for a word preceded by [tokens]: the tokens of the text so far, oldest
