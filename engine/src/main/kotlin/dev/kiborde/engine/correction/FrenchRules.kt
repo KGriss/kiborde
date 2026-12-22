@@ -35,6 +35,7 @@ internal object FrenchRules {
         val n = CharFolding.lower(next)
         // Orders: "attend moi", "envoi moi".
         // Missing apostrophes: "ces pas moi", "il ma dit".
+        ContractionRule.correct(before, w, n)?.let { return it }
         // "t'as" without its apostrophe: "ta vu", "ta pas".
         // Wishes: "bonne anniversaire", "bonne vacances".
         return null
