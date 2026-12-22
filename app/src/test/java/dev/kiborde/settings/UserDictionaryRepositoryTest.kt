@@ -53,6 +53,17 @@ class UserDictionaryRepositoryTest {
         assertEquals(listOf("gamma"), repo.words())
     }
 
+    @Test fun anEditedWordIsNeverBothKnownAndRefused() {
+        repo.addWord("alpha"); repo.addBlacklisted("zut")
+        assertTrue(repo.editWord("alpha", "Zut"))
+        assertEquals(listOf("Zut"), repo.words())
+        assertTrue(repo.blacklist().isEmpty())
+        repo.addBlacklisted("flûte")
+        assertTrue(repo.editBlacklisted("flûte", "zut"))
+        assertEquals(listOf("zut"), repo.blacklist())
+        assertTrue(repo.words().isEmpty())
+    }
+
     @Test fun blacklistIsIndependentFromWords() {
         repo.addWord("a"); repo.addBlacklisted("zut")
         assertEquals(listOf("a"), repo.words())

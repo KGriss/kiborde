@@ -43,7 +43,11 @@ class UserDictionaryRepository(
     fun removeWord(word: String) = removeFrom(wordsFile, word)
 
     /** Replaces [old] by [new]. Returns false if [new] is invalid or collides with another entry. */
-    fun editWord(old: String, new: String): Boolean = editIn(wordsFile, old, new)
+    fun editWord(old: String, new: String): Boolean {
+        if (!editIn(wordsFile, old, new)) return false
+        readWordList(blacklistFile).filter { sameWord(it, new) }.forEach(::removeBlacklisted)
+        return true
+    }
 
     // ------------------------------------------------------------------ blacklist
 
@@ -57,7 +61,11 @@ class UserDictionaryRepository(
 
     fun removeBlacklisted(word: String) = removeFrom(blacklistFile, word)
 
-    fun editBlacklisted(old: String, new: String): Boolean = editIn(blacklistFile, old, new)
+    fun editBlacklisted(old: String, new: String): Boolean {
+        if (!editIn(blacklistFile, old, new)) return false
+        words().filter { sameWord(it, new) }.forEach(::removeWord)
+        return true
+    }
 
     // ------------------------------------------------------------------ shortcuts
 
