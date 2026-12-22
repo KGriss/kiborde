@@ -150,6 +150,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     }
 
     fun refresh() {
+        broken.clear()
         when (tab) {
             MemeTab.TRENDING, MemeTab.CREATE -> loadTrending(true)
             MemeTab.FEED -> loadFeed()
@@ -261,6 +262,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
         }
         if (query == remoteQuery && (remote is Load.Ok || remote is Load.Loading)) return
         searchJob?.cancel()
+        broken.clear()
         remoteQuery = query
         remote = Load.Loading
         englishQuery = null
