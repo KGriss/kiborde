@@ -26,6 +26,7 @@ internal object FrenchRules {
         ParticipleRule.correct(before, w, isWord)?.let { return it }
         // After "vous": "vous passé".
         // Spelling: "au travaille", "le language".
+        SpellingRule.correct(before, w)?.let { return it }
         return null
     }
 
