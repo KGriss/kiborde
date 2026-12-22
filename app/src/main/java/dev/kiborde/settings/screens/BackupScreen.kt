@@ -98,7 +98,7 @@ fun BackupScreen(prefs: Prefs, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmImport = false },
             title = { Text("Importer une sauvegarde ?") },
-            text = { Text("Vos réglages actuels seront remplacés par ceux de la sauvegarde, et son dictionnaire personnel écrasera le vôtre.") },
+            text = { Text("Vos réglages seront remplacés par ceux de la sauvegarde. Si elle contient un dictionnaire personnel, une liste noire ou des raccourcis, ils remplaceront aussi les vôtres.") },
             confirmButton = {
                 TextButton(onClick = { confirmImport = false; importer.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("Choisir le fichier") }
             },
