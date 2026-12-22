@@ -30,10 +30,10 @@ class FieldText(private val connector: TextConnector) {
 
     // ------------------------------------------------------------------------------ selection
 
-    /** Takes a selection reported by the editor. */
+    /** Takes a selection reported by the editor (its ends may come in any order). */
     fun setSelection(start: Int, end: Int) {
-        selStart = start
-        selEnd = end
+        selStart = minOf(start, end)
+        selEnd = maxOf(start, end)
     }
 
     /** The cursor is now at [pos] (or unknown, -1) because of an edit of ours: expect its report. */
@@ -76,7 +76,7 @@ class FieldText(private val connector: TextConnector) {
                 return Report.EXPECTED
             }
         }
-        if (start == selStart && end == selEnd) return Report.UNCHANGED
+        if (minOf(start, end) == selStart && maxOf(start, end) == selEnd) return Report.UNCHANGED
         return Report.EXTERNAL
     }
 

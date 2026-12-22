@@ -737,6 +737,17 @@ class InputLogicTest {
 
     // Selection
 
+    @Test
+    fun reversedSelectionIsReplaced() {
+        type("un deux trois")
+        editor.userMoveCursor(3, 7)
+        logic.onUpdateSelection(7, 3, -1, -1)
+        assertEquals(3, logic.selStart)
+        assertEquals(7, logic.selEnd)
+        type("<")
+        assertEquals("un  trois", editor.toString())
+    }
+
     // Dictation
 
     // Capitals of the dictation
