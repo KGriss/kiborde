@@ -39,7 +39,8 @@ class InputLogicTest {
 
     private fun start(field: FieldConfig, settings: TypingSettings = TypingSettings(autoSpaceAfterPunctuation = false)) {
         logic.settings = settings
-        logic.startInput(field.copy(initialSelStart = editor.selStart, initialSelEnd = editor.selEnd))
+        logic.setInitialSelection(editor.selStart, editor.selEnd)
+        logic.startInput(field)
     }
 
     /** Types [s] key by key (no shift handling: letters are given already cased). */
@@ -701,6 +702,27 @@ class InputLogicTest {
     // Swipe on the space bar
 
     // Keyboard hidden and shown again
+
+    @Test
+    fun keyboardShownAgainUsesTheCurrentCursor() {
+        type("bonjour tout le monde")
+        logic.finishInput()
+        editor.userMoveCursor(7)
+        logic.startInput(textField)
+        type("a")
+        assertEquals("bonjoura tout le monde", editor.toString())
+        editor.flushUpdates()
+        assertEquals(8, logic.selStart)
+    }
+
+    @Test
+    fun wordInProgressSurvivesARestart() {
+        type("bonj")
+        logic.setInitialSelection(4, 4)
+        logic.startInput(textField)
+        type("our ")
+        assertEquals("bonjour ", editor.toString())
+    }
 
     // Input restarted by the app
 

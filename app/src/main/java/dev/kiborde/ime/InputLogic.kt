@@ -147,14 +147,21 @@ class InputLogic(
 
     // ============================================================================== lifecycle
 
+    /** A field got the focus: its cursor, as the app declares it. Later moves are tracked here. */
+    fun setInitialSelection(start: Int, end: Int) {
+        doc.forgetExpected()
+        doc.setSelection(start, end)
+    }
+
     /**
      * The keyboard is shown for the field [config].
      */
     fun startInput(config: FieldConfig) {
         field = config
+        // The app may restart the input on the same text, with a word still being composed.
+        connector.finishComposingText()
         resetComposingState()
         doc.forgetExpected()
-        doc.setSelection(config.initialSelStart, config.initialSelEnd)
         lastAutocorrect = null
         forgetRevisionState()
         phantomSpace = false

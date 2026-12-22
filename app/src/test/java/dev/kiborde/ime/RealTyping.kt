@@ -51,7 +51,8 @@ class RealTyping(
     fun newMessage() {
         editor.setTextExternally("")
         logic.settings = typing
-        logic.startInput(MESSAGE_FIELD.copy(initialSelStart = 0, initialSelEnd = 0))
+        logic.setInitialSelection(0, 0)
+        logic.startInput(MESSAGE_FIELD)
         editor.flushUpdates()
     }
 

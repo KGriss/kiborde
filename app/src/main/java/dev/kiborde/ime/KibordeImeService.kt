@@ -197,6 +197,12 @@ class KibordeImeService : InputMethodService(),
         applySettingsToViews()
     }
 
+    override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(info, restarting)
+        // Only true at this moment: the info is not updated when the keyboard is shown again later.
+        inputLogic.setInitialSelection(info?.initialSelStart ?: -1, info?.initialSelEnd ?: -1)
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         field = FieldConfig.from(info)

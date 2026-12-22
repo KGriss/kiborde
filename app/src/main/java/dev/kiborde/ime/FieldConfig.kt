@@ -43,8 +43,6 @@ data class FieldConfig(
     /** InputType TYPE_TEXT_FLAG_CAP_* bits that apply (0 = no auto-caps). */
     val capsFlags: Int = 0,
     val enterAction: EnterAction = EnterAction.NEWLINE,
-    val initialSelStart: Int = -1,
-    val initialSelEnd: Int = -1,
 ) {
     companion object {
         val DEFAULT = FieldConfig(capsFlags = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
@@ -53,15 +51,13 @@ data class FieldConfig(
         fun from(
             inputType: Int,
             imeOptions: Int,
-            initialSelStart: Int = -1,
-            initialSelEnd: Int = -1,
         ): FieldConfig {
             val cls = inputType and InputType.TYPE_MASK_CLASS
             val variation = inputType and InputType.TYPE_MASK_VARIATION
             val flags = inputType and InputType.TYPE_MASK_FLAGS
             val noLearning = (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
             val enter = enterActionOf(imeOptions, multiLine = (flags and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0 && cls == InputType.TYPE_CLASS_TEXT)
-            val base = FieldConfig(enterAction = enter, initialSelStart = initialSelStart, initialSelEnd = initialSelEnd)
+            val base = FieldConfig(enterAction = enter)
             // Codes, phone numbers, dates, raw key fields: exactly the keys typed.
             val literal = base.copy(
                 suggestionsAllowed = false, autocorrectAllowed = false, learningAllowed = false,
@@ -148,6 +144,6 @@ data class FieldConfig(
 
         fun from(info: EditorInfo?): FieldConfig =
             if (info == null) DEFAULT
-            else from(info.inputType, info.imeOptions, info.initialSelStart, info.initialSelEnd)
+            else from(info.inputType, info.imeOptions)
     }
 }
