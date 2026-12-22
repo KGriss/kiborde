@@ -113,7 +113,8 @@ object ImageSender {
         val n = tmp.inputStream().use { it.read(header) }
         val mime = MimeTypes.sniff(header.copyOf(maxOf(n, 0)))
             ?: contentType?.takeIf { it.startsWith("image/") }
-            ?: MimeTypes.fromExtension(name)
+            // The name only counts for a file: a server that announces a web page did not send the image.
+            ?: MimeTypes.fromExtension(name).takeIf { contentType == null }
             ?: run {
                 tmp.delete()
                 throw NetException(NetError.BAD_RESPONSE, "Ce fichier n'est pas une image.")
