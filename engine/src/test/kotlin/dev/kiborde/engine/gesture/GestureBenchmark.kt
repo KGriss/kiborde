@@ -104,6 +104,10 @@ internal class GestureBenchmark(
     private fun norm(s: String) = CharFolding.lower(Tokenizer.normalizeApostrophes(s))
 
     companion object {
+        /** `build-data/out` of the nearest parent folder, with its test sentences; null in a fresh clone. */
+        fun corpusFolder(): File? = generateSequence(File("").absoluteFile) { it.parentFile }
+            .map { File(it, "build-data/out") }.firstOrNull { File(it, "fr/test_sentences.txt").exists() }
+
         /** The [count] most frequent swipeable words of the unigram list (elisions excluded). */
         fun frequentWords(unigrams: File, count: Int): List<Unit> =
             unigrams.useLines { lines ->
@@ -184,7 +188,7 @@ internal fun runGestureBenchmark(opts: Map<String, String>, log: (String) -> kot
     val sb = StringBuilder()
     fun out(s: String) { log(s); sb.append(s).append('\n') }
     val root = File(opts["root"] ?: "..").canonicalFile.let { if (File(it, "engine").exists()) it else File(".").canonicalFile.parentFile }
-    val data = File(opts["data"] ?: "/path/to/kiborde/build-data/out")
+    val data = opts["data"]?.let(::File) ?: GestureBenchmark.corpusFolder() ?: error("test sentences not found: pass --data <dir with fr/test_sentences.txt>")
     val dictFile = File(opts["dict"] ?: "$root/app/src/main/assets/dict/fr.kdict")
     val dict = Dictionary.load(dictFile)
     val params = GestureBenchmark.parseParams(opts["set"])
