@@ -50,6 +50,10 @@ Contrat public : `dev.kiborde.engine.SuggestionEngine` (voir `Api.kt`).
   comme au mot suivant.
 - **Décision d'autocorrection** : seuil de confiance entre le mot tapé et le meilleur candidat,
   dépendant du réglage (douce / normale / agressive) ; jamais deux fois une correction annulée.
+- **Règles de français** (`FrenchRules`) : les fautes que les mots voisins rendent certaines (« tu a », « vous avez
+  finit », « ta vu »), sans calcul de probabilité. Une règle = un fichier `correction/*Rule.kt`, vérifié par
+  `RuleAudit` sur des textes corrects : elle ne doit (presque) jamais les changer.
+- **Argot et abréviations** (`shortcuts/SpokenFrench`, `correction/ShortenedJe`) : connus, donc jamais corrigés.
 - **Relecture du mot précédent** (`Reviser`) : une fois le mot suivant tapé, ou à la ponctuation, un classifieur
   (`fr.kgrc`) posé sur le LSTM vérifie les homophones, les accords et la conjugaison. Un retour arrière annule.
 - **Bilingue** (`LanguageMixer`) : chaque langue pèse selon les derniers mots validés et le mot précédent.

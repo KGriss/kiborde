@@ -32,6 +32,10 @@ voyez [Confidentialité](#confidentialité).
   espace oubliée (`jesuis` → `je suis`).
 - **Grammaire** : une fois le mot suivant tapé, le mot précédent est relu (homophones, accords, conjugaison), et
   n'est changé que si la phrase ne laisse guère de doute.
+- **Fautes sans ambiguïté** : `tu a` → `tu as`, `vous avez finit` → `fini`, `ta vu` → `t'as vu`, `il c'est trompé` →
+  `s'est trompé`.
+- **Argot, abréviations et anglais respectés** : `mdr`, `tkt`, `wsh`, `chokbar`, `jsuis` ou un mot anglais au milieu
+  d'une phrase restent tels quels.
 - **Mot suivant** : un petit réseau de neurones embarqué lit la phrase en cours, à travers les virgules et les points.
 - **Annulation** : un retour arrière juste après une correction rétablit votre mot, et Kiborde s'en souvient.
 - **Apprentissage local** de vos mots et de vos tournures, dictionnaire personnel, liste noire, raccourcis.
@@ -44,6 +48,7 @@ voyez [Confidentialité](#confidentialité).
   des mots, saisie en glissant sur les lettres.
 - Espaces de la ponctuation française automatiques.
 - Dispositions adaptées aux adresses, nombres, numéros de téléphone et mots de passe.
+- Touches lisibles par un lecteur d'écran comme TalkBack.
 - Thèmes clair, sombre, noir AMOLED, Material You, colorés et à fort contraste ; hauteur, mode une main, sons et
   vibrations réglables.
 

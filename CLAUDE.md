@@ -43,6 +43,8 @@ S'y ajoutent un traducteur, une banque de mèmes et un mini-navigateur.
   modèle** ailleurs dans les commits, PR ou commentaires de code.
 - **Secrets** : ne jamais afficher ni committer la clé ou le mot de passe de signature (`docs/RELEASING.md`).
 - N'arrêter que les processus qu'on a lancés soi-même. Finir par `./gradlew --stop`.
+- **Un correctif = un commit**, annulable seul avec `git revert` : pas de lignes voisines entre deux correctifs, une
+  règle de français = un fichier `correction/*Rule.kt`.
 - **Une fausse correction coûte plus cher qu'une correction manquée** : en cas de gain faible,
   choisir le réglage qui en fait le moins. Mesurer avant et après tout changement du moteur.
 - Vérifier sur l'émulateur tout changement visible, et dire clairement ce qui n'a pas été testé.
@@ -128,6 +130,8 @@ tools/emulator/pref.sh long_press_delay_ms i 300
    relu par un classifieur (`fr.kgrc`, 0,43 Mo) posé sur le LSTM gelé : homophones, accords, conjugaison.
    L'IME attend au plus 80 ms (`SEPARATOR_WAIT_MS`). Un retour arrière annule. Un mot choisi dans la
    barre n'est jamais relu ; un accent tapé exprès est seulement complété (« mangé » → « mangées »).
+   Avant lui, **les règles sûres (`FrenchRules`)** : « tu a », « vous avez finit », « ta vu ». Toute nouvelle règle passe
+   par `RuleAudit` (textes corrects) : si elle en change un seul de travers, elle n'est pas pour ici.
 5. **Apprentissage local** : mots, paires et triplets, avec oubli progressif. Peut proposer une
    expression de 3 mots. Rien en incognito ni dans les mots de passe.
 6. **Bilingue** : français + anglais actifs par défaut. `LanguageMixer` suit les mots validés, et
@@ -160,7 +164,8 @@ d'usage ; v0.4 contexte long, expressions apprises, bilingue, accords et conjuga
 v0.4.1 : touches plus lisibles ; liste noire et raccourcis ; curseur dans les
 panneaux ; saisie dans les pages web ; plus de sources de mèmes.
 v0.4.2 : espaces autour de `, . ? !` ; hauteur du clavier constante avec `123`.
-Aucun travail en cours ni PR ouverte.
+Après v0.4.2 : révision complète (saisie, moteur, panneaux, réglages, accessibilité), un commit par correction ; elle
+attend l'essai du mainteneur avant d'être fusionnée.
 
 **Pas décidé** : zones de touches dynamiques à la Apple, à ne pas commencer sans l'accord du mainteneur. Utile surtout là où l'autocorrection n'agit pas (noms propres, mots
 inconnus, mots de passe).
@@ -178,6 +183,9 @@ pas pareil (eux/euse, al/aux, client/cliente). Détails dans `engine/BENCHMARK.m
 - Fausse correction observée au benchmark : « est ouverte » → « et ouverte ».
 - Navigateur intégré : la saisie n'atteint pas les champs d'un cadre (iframe) venant d'un autre site. Pas
   d'autocorrection dans les champs internes ni dans les pages.
+- Mini-navigateur : les listes déroulantes et les choix de date d'une page ne s'ouvrent pas.
+- Anglais court au milieu du français : « so tired » → « si », « too much » → « toi ».
+- Le dernier mot d'un message envoyé sans espace ni ponctuation n'est pas corrigé (voulu).
 - Pas de dictionnaire allemand pour QWERTZ.
 - La recherche de mèmes passe par Lemmy (`rance@jlai.lu` avec la requête telle quelle, communautés
   anglophones avec sa traduction) et Reddit, qui répond 403 à certaines connexions.

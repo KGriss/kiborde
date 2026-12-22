@@ -201,6 +201,11 @@ retained value is in bold.
 | grammar classifier: margins and agreement penalty (`neuralMargin`, `neuralEndMargin`, `neuralAgreementPenalty`; grammar rows agreement / conjugation fixed, correct text broken) | **3, 4, 1: 57.2 / 45.9 / 0.19** · 3, 4, 1.5: 54.5 / 45.0 / 0.17 · 3.25, 4, 1: 57.2 / 45.7 / 0.16 (original set 72.3 -> 71.3) · 3.5, 4.5, 1: 54.3 / 44.5 / 0.16 (original set 68.8); on an earlier head, agreement penalty 0 and end margin 3: 62.4 / 49.4 / 0.26 against 56.7 / 46.0 / 0.19 at 1 and 4 |
 | language evidence weight (FR+EN) | 0.2: FR 94.27, EN 94.36, alternating **94.19** · 0.35: 94.39 / 94.56 / 93.21 · 0.6: 94.43 / 94.74 / 90.72 |
 
+The French rules (`FrenchRules`) and the slang list (`SpokenFrench`), AGGRESSIVE, before -> after: press (700
+sentences) 96.04 -> 96.13 with 0.40 false corrections in both cases; conversation 96.50 / 0.51 unchanged; messages
+96.60 / 0.27 -> 96.61 / 0.29. The held-out texts hold few of the mistakes they target; `RuleAudit` lists what each rule
+changes in about 70 million words of correct text.
+
 Margins were chosen on the side of fewer false corrections when the accuracy gain was small: a
 wrong correction costs the user more than a missed one (it must be noticed, then reverted).
 
