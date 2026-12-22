@@ -13,7 +13,6 @@ import dev.kiborde.engine.SuggestionResult
 import dev.kiborde.engine.TouchPoint
 import dev.kiborde.engine.TypedWord
 import dev.kiborde.engine.text.Tokenizer
-import dev.kiborde.keyboard.layout.KeyboardMode
 
 /** Snapshot of the typing-related preferences (rebuilt by the service when a preference changes). */
 data class TypingSettings(
@@ -25,7 +24,7 @@ data class TypingSettings(
     val autoSpaceAfterSuggestion: Boolean = true,
     val frenchPunctuationSpacing: Boolean = false,
     /** Adds a space after . , ! ? ; : … (a following punctuation mark absorbs it: "?!? "). */
-    val autoSpaceAfterPunctuation: Boolean = false,
+    val autoSpaceAfterPunctuation: Boolean = true,
     val typographicApostrophe: Boolean = false,
     /** learnWords && !incognito. */
     val learning: Boolean = true,
@@ -63,10 +62,8 @@ data class SuggestionsUpdate(
  * Main-thread only. All text-field access goes through [TextConnector]; the engine is reached
  * asynchronously through [SuggestionBackend].
  *
- * Cursor tracking: the logic keeps a local mirror of the text before the cursor ([before], text
- * before the composing word) and the absolute selection. Every edit made by the logic pushes the
- * cursor position it expects; [onUpdateSelection] recognises these (possibly late) notifications
- * and treats anything else as an external move (user tap, app edit).
+ * The text around the cursor is tracked by [FieldText], which also tells the (possibly late)
+ * reports of our own edits from the moves of the user; the spacing rules are in [SmartPunctuation].
  */
 class InputLogic(
     private val connector: TextConnector,
@@ -76,6 +73,8 @@ class InputLogic(
     interface Listener {
         fun onSuggestions(update: SuggestionsUpdate)
         fun onShiftStateChanged(state: ShiftState)
+        /** The cursor moved away from the phrase being dictated: the rest would land elsewhere. */
+        fun onVoiceInterrupted() = Unit
     }
 
     var listener: Listener? = null
@@ -86,21 +85,12 @@ class InputLogic(
     var field: FieldConfig = FieldConfig.DEFAULT
         private set
 
-    // ----------------------------------------------------------------------------- text mirror
-    /** Text before the composing word (or before the selection start), at most ~[MIRROR_MAX] chars. */
-    private val before = StringBuilder()
-
-    /** True if [before] starts at the beginning of the field. */
-    private var beforeIsFieldStart = false
-
-    /** Absolute selection, -1 when unknown. */
-    var selStart = -1
-        private set
-    var selEnd = -1
-        private set
-
-    private val expectedCursors = ArrayDeque<Int>()
-    private var unknownOpsPending = 0
+    // ----------------------------------------------------------------------------- text and cursor
+    /** The app's text as far as it is known here, and every edit of it outside the composing word. */
+    private val doc = FieldText(connector)
+    private val before: StringBuilder get() = doc.before
+    val selStart: Int get() = doc.selStart
+    val selEnd: Int get() = doc.selEnd
 
     // ----------------------------------------------------------------------------- composing word
     private val composing = StringBuilder()
@@ -114,8 +104,17 @@ class InputLogic(
 
     /** The composing word was re-opened from existing text (no autocorrect unless edited). */
     private var composingResumed = false
+
+    /** The automatic space before the composing letter was removed: ":" + "D" may be a smiley. */
+    private var composingMaybeSmiley = false
     private var composingModified = false
+
+    /** The composing word follows a period and its automatic space: "exemple. " + "com". */
+    private var composingAfterAutoPeriod = false
     private var composingFromGesture = false
+
+    /** Live dictation: the composing text is the whole phrase heard so far. */
+    private var composingFromVoice = false
     private var suppressAutocorrect = false
 
     // ----------------------------------------------------------------------------- suggestions
@@ -145,24 +144,41 @@ class InputLogic(
     private var swipeSelectionOrigin = -1
     private var swipeSelectionLength = 0
 
+    /** Text before the cursor when the backspace swipe started: the selection moves the cursor. */
+    private var swipeText = ""
+
+    /** Smart spacing, double-space period, typographic apostrophes: prose fields only. */
+    private val smartTyping: Boolean get() = this.field.smartTyping
+
     val composingText: String get() = composing.toString()
     val textBeforeCursorMirror: String get() = before.toString() + composing.substring(0, composingCursor)
 
     // ============================================================================== lifecycle
 
-    fun startInput(config: FieldConfig) {
+    /** A field got the focus: its cursor, as the app declares it. Later moves are tracked here. */
+    fun setInitialSelection(start: Int, end: Int) {
+        doc.forgetExpected()
+        doc.setSelection(start, end)
+    }
+
+    /**
+     * The keyboard is shown for the field [config].
+     * [restarting]: same field as before, whose text or type the app has just changed.
+     */
+    fun startInput(config: FieldConfig, restarting: Boolean = false) {
         field = config
+        // The app may restart the input on the same text, with a word still being composed.
+        connector.finishComposingText()
         resetComposingState()
+        doc.forgetExpected()
         lastAutocorrect = null
         forgetRevisionState()
         phantomSpace = false
         lastSpaceTime = Long.MIN_VALUE / 2
-        expectedCursors.clear()
-        unknownOpsPending = 0
-        selStart = config.initialSelStart
-        selEnd = config.initialSelEnd
-        shift.reset()
-        reloadMirror()
+        swipeSelectionOrigin = -1
+        cursorGestureActive = false
+        if (!restarting || shift.state != ShiftState.LOCKED) shift.reset()
+        reloadText()
         updateAutoCaps()
         requestSuggestions()
     }
@@ -182,98 +198,50 @@ class InputLogic(
     // ============================================================================== cursor tracking
 
     fun onUpdateSelection(newSelStart: Int, newSelEnd: Int, candidatesStart: Int, candidatesEnd: Int) {
-        if (unknownOpsPending > 0) {
-            unknownOpsPending--
-            selStart = newSelStart
-            selEnd = newSelEnd
-            if (composing.isNotEmpty()) composingStart = newSelStart - composingCursor
-            return
-        }
-        if (newSelStart == newSelEnd) {
-            val idx = expectedCursors.indexOf(newSelStart)
-            if (idx >= 0) {
-                repeat(idx + 1) { expectedCursors.removeFirst() }
+        when (doc.acknowledge(newSelStart, newSelEnd)) {
+            FieldText.Report.EXPECTED, FieldText.Report.UNCHANGED -> return
+            FieldText.Report.FIRST_KNOWN -> {
+                if (composing.isNotEmpty()) composingStart = doc.selStart - composingCursor
                 return
             }
+            FieldText.Report.EXTERNAL -> Unit
         }
-        if (newSelStart == selStart && newSelEnd == selEnd) return
         // External change: the user moved the cursor, or the app edited the text.
-        expectedCursors.clear()
-        selStart = newSelStart
-        selEnd = newSelEnd
+        doc.forgetExpected()
+        doc.setSelection(newSelStart, newSelEnd)
+        val dictating = composingFromVoice
         if (composing.isNotEmpty()) {
+            reportWordSentByTheApp()
             connector.finishComposingText()
             resetComposingState()
         }
+        if (dictating) listener?.onVoiceInterrupted()
         phantomSpace = false
         lastAutocorrect = null
         forgetRevisionState()
         lastSpaceTime = Long.MIN_VALUE / 2
-        reloadMirror()
-        if (!cursorGestureActive && swipeSelectionOrigin < 0 && selStart == selEnd) maybeReopenWordAtCursor()
+        reloadText()
+        if (!cursorGestureActive && swipeSelectionOrigin < 0 && !doc.hasSelection) maybeReopenWordAtCursor()
         updateAutoCaps()
         requestSuggestions()
     }
 
-    private fun expectCursor(pos: Int) {
-        if (pos < 0) {
-            unknownOpsPending++
-            return
-        }
-        expectedCursors.addLast(pos)
-        while (expectedCursors.size > 32) expectedCursors.removeFirst()
+    /**
+     * The app's own Send button empties the field under the last word, which never got a separator:
+     * it is a word of the user like the others, unless the engine sees a mistake in it.
+     */
+    private fun reportWordSentByTheApp() {
+        if (doc.selStart != 0 || doc.hasSelection || !composingModified) return
+        if (composingCursor < composing.length || resultForCurrentWord()?.autoCorrection != null) return
+        if (!connector.getTextAfterCursor(1).isNullOrEmpty()) return
+        val word = Tokenizer.normalizeApostrophes(composing.toString())
+        backend.onWordCommitted(CommitEvent(previousTokens(), word, word, false, false, learningAllowed()))
     }
 
     /** Re-reads the text before the cursor from the editor (after external changes). */
-    fun reloadMirror() {
-        lastWord = null
-        lastRevision = null
-        before.setLength(0)
-        val text = connector.getTextBeforeCursor(MIRROR_RELOAD)
-        if (text != null) {
-            before.append(text)
-            beforeIsFieldStart = text.length < MIRROR_RELOAD || (selStart >= 0 && text.length >= selStart)
-        } else {
-            beforeIsFieldStart = selStart == 0
-        }
-    }
-
-    private fun mirrorAppend(s: CharSequence) {
-        before.append(s)
-        if (before.length > MIRROR_MAX * 2) {
-            before.delete(0, before.length - MIRROR_MAX)
-            beforeIsFieldStart = false
-        }
-    }
-
-    private fun mirrorDelete(n: Int) {
-        before.setLength((before.length - n).coerceAtLeast(0))
-    }
-
-    private fun lastCharBefore(offset: Int = 0): Char? =
-        if (before.length > offset) before[before.length - 1 - offset] else null
-
-    /** Moves the tracked cursor after an insertion of [len] chars at the cursor (replacing any selection). */
-    private fun advanceCursor(len: Int) {
-        if (selStart >= 0) {
-            selStart += len
-            selEnd = selStart
-        }
-        expectCursor(selStart)
-    }
-
-    /**
-     * Deletes the [n] characters before the cursor, ahead of another edit of the same batch. The
-     * position in between is expected too: some apps report it, and it is not a user's move.
-     */
-    private fun deleteBeforeCursorTracked(n: Int) {
-        connector.deleteSurroundingText(n, 0)
-        mirrorDelete(n)
-        if (selStart >= 0) {
-            selStart -= n
-            selEnd = selStart
-            expectCursor(selStart)
-        }
+    fun reloadText() {
+        forgetRevisionState()
+        doc.reload()
     }
 
     // ============================================================================== key input
@@ -308,26 +276,24 @@ class InputLogic(
         lastAutocorrect = null
         connector.beginBatchEdit()
         try {
-            if (composing.isNotEmpty() && composingCursor < composing.length) {
+            if (composing.isNotEmpty() && composingCursor < composing.length || composingFromVoice) {
                 // Typing in the middle of a re-opened word: plain insertion at the cursor.
+                val beforeWord = composingCursor == 0 && !composingFromVoice && text[0].isLetter()
                 finishComposing()
-                insertDirect(text)
-                return
-            }
-            if (composing.isEmpty()) {
-                phantomSpace = false
-                if (selStart != selEnd && selStart >= 0) {
-                    // The composing text replaces the selection.
-                    selEnd = selStart
-                } else if (!digit && cursorTouchesWordAfter()) {
+                if (!beforeWord) {
                     insertDirect(text)
                     return
                 }
-                composingStart = selStart
-                composingResumed = false
-                // A word glued to a digit, a dot, a slash... ("2e", "file.txt", "a/b") is never autocorrected.
-                val last = lastCharBefore()
-                suppressAutocorrect = last != null && (last.isLetterOrDigit() || last in "./@_:\\#")
+            }
+            if (composing.isEmpty()) {
+                if (!digit && !doc.hasSelection && isInsideWord()) {
+                    phantomSpace = false
+                    insertDirect(text)
+                    return
+                }
+                startWord(text[0])
+            } else if (composingMaybeSmiley && !digit) {
+                splitSmiley()
             }
             if (composingFromGesture) {
                 composingFromGesture = false
@@ -337,12 +303,7 @@ class InputLogic(
             repeat(text.length) { touches.add(if (it == 0) touch else TouchPoint.NONE) }
             composingCursor = composing.length
             composingModified = true
-            connector.setComposingText(composing)
-            expectCursor(if (composingStart >= 0) composingStart + composing.length else -1)
-            if (composingStart >= 0) {
-                selStart = composingStart + composing.length
-                selEnd = selStart
-            }
+            showComposing()
         } finally {
             connector.endBatchEdit()
         }
@@ -351,15 +312,59 @@ class InputLogic(
         requestSuggestions()
     }
 
+    /** The space before the cursor was added automatically. */
+    private fun followsAutoSpace(): Boolean = phantomSpace && doc.charBefore() == ' '
+
+    /** Prepares a new composing word, about to start with [first], at the cursor. */
+    private fun startWord(first: Char) {
+        composingAfterAutoPeriod = smartTyping && followsAutoSpace() && doc.charBefore(1) == '.' && doc.charBefore(2)?.isLetterOrDigit() == true
+        composingResumed = false
+        if (smartTyping && followsAutoSpace() && SmartPunctuation.isSmileyEyes(doc.charBefore(1)) && SmartPunctuation.isSmileyLetter(first)) {
+            doc.delete(1)
+            composingMaybeSmiley = true
+        }
+        phantomSpace = false
+        composingStart = doc.selStart // The composing text replaces the selection, if any.
+        // A word glued to a digit, a dot, a slash... ("2e", "file.txt", "a/b") is never autocorrected.
+        val last = doc.charBefore()
+        suppressAutocorrect = last != null && (last.isLetterOrDigit() || last in "./@_:\\#")
+    }
+
+    /** ":D" goes on as a word ("Exemple: Donc"): gives its automatic space back. */
+    private fun splitSmiley() {
+        connector.commitText("")
+        doc.cursorAt(composingStart)
+        doc.insert(" ")
+        composingStart = doc.selStart
+        composingMaybeSmiley = false
+        suppressAutocorrect = false
+    }
+
+    /** Shows the composing word in the editor, with the cursor at its end. */
+    private fun showComposing() {
+        connector.setComposingText(composing)
+        doc.cursorAt(if (composingStart >= 0) composingStart + composing.length else -1)
+    }
+
+    /** Removes the composing word from the editor. */
+    private fun dropComposing() {
+        connector.commitText("")
+        val start = composingStart
+        resetComposingState()
+        doc.cursorAt(start)
+    }
+
     /** Inserts text directly (no composing), e.g. inside an existing word. */
     private fun insertDirect(text: String) {
-        connector.commitText(text)
-        mirrorAppend(text)
-        advanceCursor(text.length)
+        doc.insert(text)
         shift.onLetterTyped()
         updateAutoCaps()
         requestSuggestions()
     }
+
+    /** False right before a word ("Salut, |oui"): what is typed there is a new word, corrected like any other. */
+    private fun isInsideWord(): Boolean =
+        doc.charBefore()?.let(TextHelpers::isWordContinuation) == true && cursorTouchesWordAfter()
 
     private fun cursorTouchesWordAfter(): Boolean {
         val after = connector.getTextAfterCursor(1) ?: return false
@@ -367,19 +372,25 @@ class InputLogic(
     }
 
     private fun typeApostrophe(touch: TouchPoint) {
-        val apostrophe = if (settings.typographicApostrophe) "’" else "'"
+        val apostrophe = if (settings.typographicApostrophe && smartTyping) "’" else "'"
         if (composing.isEmpty()) {
-            if (phantomSpace && lastCharBefore() == ' ') {
+            if (followsAutoSpace()) {
                 // "qu " (picked) + ' -> "qu'"
                 connector.beginBatchEdit()
-                deleteBeforeCursorTracked(1)
+                doc.delete(1)
                 phantomSpace = false
-                commitAndTrack(apostrophe)
+                doc.insert(apostrophe)
                 connector.endBatchEdit()
             } else {
                 commitLiteral(apostrophe)
             }
             return
+        }
+        if (composingMaybeSmiley) {
+            connector.beginBatchEdit()
+            splitSmiley()
+            showComposing()
+            connector.endBatchEdit()
         }
         if (composingCursor == composing.length && Tokenizer.isElisionPrefix(composing.toString())) {
             // Elision: "j" + ' -> commit "j'" as its own token and start a new word.
@@ -412,16 +423,10 @@ class InputLogic(
         connector.beginBatchEdit()
         finishComposing()
         phantomSpace = false
-        commitAndTrack(text)
+        doc.insert(text)
         connector.endBatchEdit()
         updateAutoCaps()
         requestSuggestions()
-    }
-
-    private fun commitAndTrack(text: String) {
-        connector.commitText(text)
-        mirrorAppend(text)
-        advanceCursor(text.length)
     }
 
     // ============================================================================== separators
@@ -439,12 +444,9 @@ class InputLogic(
         lastRevision = null
         val previousWord = lastWord
         lastWord = null
-        val record = if (composing.isNotEmpty()) commitComposingForSeparator() else null
+        val record = if (composing.isNotEmpty()) commitComposingForSeparator(sep[0]) else null
         if (record == null) lastAutocorrect = null
-        var revision = previousWord?.let { revisePrevious(it) }
-        // The word just committed ends its sentence or clause: its own second look, now.
-        val boundary = segmentBoundary(sep)
-        if (revision == null && boundary != null) revision = lastWord?.let { reviseLast(it, boundary) }
+        val revision = secondLook(previousWord, segmentBoundary(sep))
         val inserted = insertSeparator(sep)
         lastAutocorrect = record?.copy(insertedAfter = inserted)
         lastRevision = revision?.let { it.copy(tail = it.tail + inserted) }
@@ -454,20 +456,47 @@ class InputLogic(
     }
 
     /**
-     * Commits the composing word before a separator, applying the autocorrection when allowed.
+     * The words that the separator just typed lets us judge: the one before the word it ends
+     * ([previousWord]) and, when it closes a sentence or clause ([boundary]), that word itself.
+     */
+    private fun secondLook(previousWord: WordRecord?, boundary: String?): RevisionRecord? {
+        previousWord?.let { revisePrevious(it) }?.let { return it }
+        return if (boundary == null) null else lastWord?.let { reviseLast(it, boundary) }
+    }
+
+    /**
+     * Commits the composing word before the separator [sep], applying the autocorrection when allowed.
      * @return the autocorrection record if the word was replaced.
      */
-    private fun commitComposingForSeparator(): AutocorrectRecord? {
+    private fun commitComposingForSeparator(sep: Char): AutocorrectRecord? {
+        if (composingMaybeSmiley) {
+            finishComposing()
+            return null
+        }
         if (composingCursor < composing.length) {
             finishComposing()
             return null
         }
+        if (composingFromVoice) {
+            finishComposing()
+            return null
+        }
+        // "in|utile" sent as is: the start of a longer word, not a word of its own.
+        if (sep == '\n' && field.enterAction != EnterAction.NEWLINE && cursorTouchesWordAfter()) {
+            finishComposing()
+            return null
+        }
         val typed = composing.toString()
+        if (composingAfterAutoPeriod && (sep == '@' || SmartPunctuation.endsDomain(typed))) {
+            joinToPrevious()
+            return null
+        }
         val prev = previousTokens()
         var final = typed
         var corrected = false
         var expanded = false
-        if (separatorMayCorrect() && (!composingResumed || composingModified)) {
+        // "moi@": the word before an "@" is a name of the user's, not a word to correct.
+        if (sep != '@' && separatorMayCorrect() && (!composingResumed || composingModified)) {
             val result = resultForCurrentWord() ?: backend.suggestNow(buildRequest(), SEPARATOR_WAIT_MS)
             val ac = result?.autoCorrection?.takeIf { autocorrectActive() || it.kind == SuggestionKind.SHORTCUT }
             if (ac != null && ac.kind != SuggestionKind.EMOJI && ac.text.isNotEmpty() &&
@@ -478,6 +507,8 @@ class InputLogic(
                 expanded = ac.kind == SuggestionKind.SHORTCUT
             }
         }
+        // "2eme", "file.txt", "@paul92": the end of something else, not a word to learn.
+        val glued = doc.charBefore().let { it != null && (it.isLetterOrDigit() || it in "./@_:\\#") }
         connector.commitText(final)
         commitComposingBookkeeping(final)
         backend.onWordCommitted(
@@ -487,12 +518,19 @@ class InputLogic(
                 typed = Tokenizer.normalizeApostrophes(typed),
                 wasAutoCorrected = corrected,
                 wasPickedFromSuggestions = false,
-                learningAllowed = learningAllowed(),
+                learningAllowed = learningAllowed() && !glued,
             ),
         )
         // Accents typed on purpose are never second-guessed (only completed: "mangé" -> "mangées").
         lastWord = WordRecord(final, prev, revisable = !expanded && typed.all { it.code < 0x80 })
         return if (corrected) AutocorrectRecord(typed, final, "") else null
+    }
+
+    /** "exemple. Com " -> "exemple.com ", "jean. Dupont@" -> "jean.dupont@": an address, not a sentence. */
+    private fun joinToPrevious() {
+        val word = composing.toString().lowercase()
+        dropComposing()
+        doc.replace(1, word)
     }
 
     /**
@@ -513,12 +551,17 @@ class InputLogic(
             listOf(Tokenizer.normalizeApostrophes(current.text)),
         )
         val revision = backend.reviseNow(request, SEPARATOR_WAIT_MS) ?: return null
-        val replacement = withApostrophePref(revision.replacement)
-        if (replacement == previous.text || !previous.revisable && !replacement.startsWith(previous.text)) return null
-        replaceBeforeCursor(previous.text.length + tailAfter.length, replacement + tailAfter)
+        // "il c'est trompé": the elision glued to the word changes with it.
+        val elision = if (revision.elision == null) "" else previous.previousTokens.last()
+        if (start < elision.length) return null
+        val original = before.substring(start - elision.length, start) + previous.text
+        val replacement = withApostrophePref(revision.elision.orEmpty() + revision.replacement)
+        if (replacement == original) return null
+        doc.replace(original.length + tailAfter.length, replacement + tailAfter)
         // The current word now follows the replacement.
-        lastWord = current.copy(previousTokens = previous.previousTokens + Tokenizer.normalizeApostrophes(replacement))
-        return RevisionRecord(previous.text, replacement, tailAfter)
+        val kept = if (elision.isEmpty()) previous.previousTokens else previous.previousTokens.dropLast(1)
+        lastWord = current.copy(previousTokens = kept + Tokenizer.splitElisions(replacement))
+        return RevisionRecord(original, replacement, tailAfter)
     }
 
     /**
@@ -532,15 +575,16 @@ class InputLogic(
         val request = RevisionRequest(word.previousTokens, Tokenizer.normalizeApostrophes(word.text), listOf(boundary))
         val revision = backend.reviseNow(request, SEPARATOR_WAIT_MS) ?: return null
         val replacement = withApostrophePref(revision.replacement)
+        // Accents typed on purpose are only completed ("mangé" -> "mangées").
         if (replacement == word.text || !word.revisable && !replacement.startsWith(word.text)) return null
-        replaceBeforeCursor(word.text.length, replacement)
+        doc.replace(word.text.length, replacement)
         lastWord = null
         return RevisionRecord(word.text, replacement, "")
     }
 
     /** The segment start that [sep] opens (`<s>` after . ! ? …, `<c>` after , ; :), or null. */
     private fun segmentBoundary(sep: String): String? = when (sep) {
-        ".", "!", "?", "…" -> Tokenizer.SENTENCE_START
+        ".", "!", "?", "…", "\n" -> Tokenizer.SENTENCE_START
         ",", ";", ":" -> Tokenizer.CLAUSE_START
         else -> null
     }
@@ -550,32 +594,23 @@ class InputLogic(
         lastRevision = null
     }
 
-    /** Replaces the last [length] chars before the cursor by [text]. */
-    private fun replaceBeforeCursor(length: Int, text: String) {
-        connector.deleteSurroundingText(length, 0)
-        mirrorDelete(length)
-        if (selStart >= 0) {
-            selStart -= length
-            selEnd = selStart
-        }
-        commitAndTrack(text)
-    }
-
     /** Backspace right after a second look: restores the original word. */
     private fun undoRevision(r: RevisionRecord) {
-        replaceBeforeCursor(r.replacement.length + r.tail.length, r.original + r.tail)
-        backend.onAutocorrectReverted(Tokenizer.normalizeApostrophes(r.original), Tokenizer.normalizeApostrophes(r.replacement))
+        doc.replace(r.replacement.length + r.tail.length, r.original + r.tail)
+        reportRevert(r.original, r.replacement)
     }
 
-    /** Updates mirror / cursor after the composing word was replaced by [committed] with commitText. */
+    private fun reportRevert(typed: String, corrected: String) = backend.onAutocorrectReverted(
+        Tokenizer.normalizeApostrophes(typed), Tokenizer.normalizeApostrophes(corrected), learningAllowed(),
+    )
+
+    /** Updates the known text after the composing word was replaced by [committed] with commitText. */
     private fun commitComposingBookkeeping(committed: String) {
-        mirrorAppend(committed)
-        if (composingStart >= 0) {
-            selStart = composingStart + committed.length
-            selEnd = selStart
-        }
-        expectCursor(if (composingStart >= 0) selStart else -1)
+        doc.append(committed)
+        doc.cursorAt(if (composingStart >= 0) composingStart + committed.length else -1)
         resetComposingState()
+        // The result belongs to that word in its context, not to the next one spelled the same.
+        lastResultWord = null
     }
 
     private fun resultForCurrentWord(): SuggestionResult? =
@@ -587,65 +622,69 @@ class InputLogic(
      */
     private fun insertSeparator(sep: String): String {
         val c = sep[0]
-        val french = settings.frenchPunctuationSpacing && settings.language == "fr"
         if (c == ' ') return insertSpace()
-
-        val absorbs = c in PHANTOM_ABSORBING
-        val hadPhantom = phantomSpace && lastCharBefore() == ' '
+        val autoSpaced = smartTyping && followsAutoSpace()
         phantomSpace = false
+        if (autoSpaced && SmartPunctuation.isSmileyEyes(doc.charBefore(1)) && SmartPunctuation.isSmileyMouth(c)) {
+            doc.replace(1, sep)
+            return sep
+        }
+        val absorbed = autoSpaced && SmartPunctuation.absorbsAutoSpace(c)
+        if (absorbed) doc.delete(1)
+        if (!smartTyping) {
+            doc.insert(sep)
+            return sep
+        }
+        if (SmartPunctuation.isInsideAddress(doc.lastToken(), c)) {
+            doc.insert(sep)
+            return sep
+        }
         val sb = StringBuilder()
-        if (hadPhantom && absorbs) {
-            deleteBeforeCursorTracked(1)
-        }
-        val spacedMark = c in SPACED_MARKS && settings.language == "fr" && field.keyboardMode == KeyboardMode.TEXT
-        if (c in NO_SPACE_BEFORE || spacedMark && before.trimEnd { it == ' ' }.lastOrNull()?.let { it in SPACED_MARKS } == true) {
-            dropSpacesBeforeMark()
-        }
-        val prev = lastCharBefore()
-        if (spacedMark && !french) {
+        val french = settings.language == "fr"
+        val noBreakSpaces = french && settings.frenchPunctuationSpacing
+        val spaced = french && SmartPunctuation.isSpacedInFrench(c)
+        val afterSpacedMark = before.trimEnd { it == ' ' }.lastOrNull()?.let(SmartPunctuation::isSpacedInFrench) == true
+        if (SmartPunctuation.isStuckToWord(c) || spaced && afterSpacedMark) dropSpacesBeforeMark()
+        val prev = doc.charBefore()
+        when {
+            noBreakSpaces && SmartPunctuation.wantsNoBreakSpace(c) -> {
+                if (prev == ' ') {
+                    doc.delete(1)
+                    sb.append(TextHelpers.NNBSP)
+                } else if (prev != null && (prev.isLetter() || prev in "»)\"")) {
+                    sb.append(TextHelpers.NNBSP)
+                }
+                sb.append(c)
+            }
             // "Quoi ?!": a space before the first mark only.
-            if (prev != null && !prev.isWhitespace() && !TextHelpers.isSpace(prev) && prev !in SPACED_MARKS && prev !in OPENING_MARKS) sb.append(' ')
-            sb.append(c)
-        } else if (french && c in FRENCH_SPACED) {
-            if (prev == ' ') {
-                deleteBeforeCursorTracked(1)
-                sb.append(TextHelpers.NNBSP)
-            } else if (prev != null && (prev.isLetter() || prev == '»' || prev == ')' || prev == '"')) {
-                sb.append(TextHelpers.NNBSP)
+            spaced -> {
+                if (SmartPunctuation.needsSpaceBefore(prev)) sb.append(' ')
+                sb.append(c)
             }
-            sb.append(c)
-        } else if (french && c == '»') {
-            if (prev == ' ') {
-                deleteBeforeCursorTracked(1)
-                sb.append(TextHelpers.NBSP)
-            } else if (prev != null && !TextHelpers.isSpace(prev) && prev != '\n') {
-                sb.append(TextHelpers.NBSP)
+            noBreakSpaces && c == '»' -> {
+                if (prev == ' ') doc.delete(1)
+                if (prev == ' ' || prev != null && !TextHelpers.isSpace(prev) && prev != '\n') sb.append(TextHelpers.NBSP)
+                sb.append(c)
             }
-            sb.append(c)
-        } else if (french && c == '«') {
-            sb.append(c).append(TextHelpers.NBSP)
-        } else {
-            sb.append(c)
+            noBreakSpaces && c == '«' -> sb.append(c).append(TextHelpers.NBSP)
+            else -> sb.append(c)
         }
-        if (hadPhantom && absorbs && c in SPACE_AFTER) {
-            sb.append(' ')
-            phantomSpace = true
-        } else if (settings.autoSpaceAfterPunctuation && field.keyboardMode == KeyboardMode.TEXT && c in AUTO_SPACE_AFTER) {
+        if (absorbed || settings.autoSpaceAfterPunctuation && SmartPunctuation.wantsSpaceAfter(c)) {
             sb.append(' ')
             phantomSpace = true
         }
         val text = sb.toString()
-        commitAndTrack(text)
+        doc.insert(text)
         return text
     }
 
     /** "Salut ," -> "Salut,": also removes the spaces typed by hand, except at the start of a line. */
     private fun dropSpacesBeforeMark() {
-        if (field.keyboardMode != KeyboardMode.TEXT || selStart != selEnd) return
+        if (doc.hasSelection) return
         val n = before.length - before.trimEnd { it == ' ' }.length
-        val previous = lastCharBefore(n)
+        val previous = doc.charBefore(n)
         if (n == 0 || previous == null || previous == '\n') return
-        deleteBeforeCursorTracked(n)
+        doc.delete(n)
     }
 
     /**
@@ -653,35 +692,34 @@ class InputLogic(
      * follows a digit (decimals, times, thousands) removes that space.
      */
     private fun dropAutoSpaceInNumber() {
-        if (!settings.autoSpaceAfterPunctuation || !phantomSpace || composing.isNotEmpty()) return
-        if (lastCharBefore() != ' ' || lastCharBefore(1)?.let { it in ".,:" } != true) return
-        if (lastCharBefore(2)?.isDigit() != true) return
-        deleteBeforeCursorTracked(1)
+        if (!smartTyping || !settings.autoSpaceAfterPunctuation || !phantomSpace || composing.isNotEmpty()) return
+        if (doc.charBefore() != ' ' || doc.charBefore(1)?.let { it in ".,:" } != true) return
+        if (doc.charBefore(2)?.isDigit() != true) return
+        doc.delete(1)
         phantomSpace = false
     }
 
     private fun insertSpace(): String {
         val now = clock()
-        val prev = lastCharBefore()
-        if (settings.doubleSpacePeriod && prev == ' ' && (phantomSpace || now - lastSpaceTime < DOUBLE_SPACE_MS)) {
-            val beforeSpace = lastCharBefore(1)
-            if (beforeSpace != null && (beforeSpace.isLetterOrDigit() || beforeSpace in "»)\"'’")) {
-                deleteBeforeCursorTracked(1)
-                phantomSpace = false
-                lastSpaceTime = Long.MIN_VALUE / 2
-                commitAndTrack(". ")
-                return ". "
-            }
-        }
-        if (phantomSpace && prev == ' ') {
+        val afterSpace = doc.charBefore() == ' '
+        if (followsAutoSpace()) {
             // The space is already there (added after a suggestion): don't double it.
             phantomSpace = false
             lastSpaceTime = now
             return ""
         }
         phantomSpace = false
+        if (settings.doubleSpacePeriod && smartTyping && afterSpace && now - lastSpaceTime < DOUBLE_SPACE_MS) {
+            val beforeSpace = doc.charBefore(1)
+            if (beforeSpace != null && (beforeSpace.isLetterOrDigit() || beforeSpace in "»)\"'’")) {
+                doc.delete(1)
+                lastSpaceTime = Long.MIN_VALUE / 2
+                doc.insert(". ")
+                return ". "
+            }
+        }
         lastSpaceTime = now
-        commitAndTrack(" ")
+        doc.insert(" ")
         return " "
     }
 
@@ -691,17 +729,21 @@ class InputLogic(
             return
         }
         connector.beginBatchEdit()
-        val record = if (composing.isNotEmpty()) commitComposingForSeparator() else null
-        if (phantomSpace && lastCharBefore() == ' ') {
-            deleteBeforeCursorTracked(1)
-        }
+        val previousWord = lastWord
+        forgetRevisionState()
+        val record = if (composing.isNotEmpty()) commitComposingForSeparator('\n') else null
+        // A message is about to be sent (or a line ended): last chance for the second look.
+        val prose = field.enterAction == EnterAction.NEWLINE || field.enterAction == EnterAction.SEND
+        val revision = if (prose) secondLook(previousWord, segmentBoundary("\n")) else null
+        if (followsAutoSpace()) doc.delete(1)
         phantomSpace = false
         lastAutocorrect = null
         forgetRevisionState()
         when (field.enterAction) {
             EnterAction.NEWLINE -> {
-                commitAndTrack("\n")
+                doc.insert("\n")
                 lastAutocorrect = record?.copy(insertedAfter = "\n")
+                lastRevision = revision?.let { it.copy(tail = it.tail + "\n") }
             }
             EnterAction.ENTER_KEY -> connector.sendKey(KeyEvent.KEYCODE_ENTER)
             else -> connector.performEditorAction(field.enterAction.imeAction)
@@ -743,11 +785,10 @@ class InputLogic(
                 revertAutocorrect(record)
                 return
             }
-            if (selStart >= 0 && selEnd > selStart) {
+            if (doc.hasSelection) {
                 finishComposing()
                 connector.commitText("")
-                selEnd = selStart
-                expectCursor(selStart)
+                doc.cursorAt(selStart)
                 return
             }
             if (composing.isNotEmpty()) {
@@ -756,7 +797,7 @@ class InputLogic(
                     deleteBeforeCursor()
                     return
                 }
-                if (composingFromGesture) {
+                if (composingFromGesture || composingFromVoice) {
                     composing.setLength(0)
                     touches.clear()
                 } else {
@@ -766,20 +807,7 @@ class InputLogic(
                 }
                 composingCursor = composing.length
                 composingModified = true
-                if (composing.isEmpty()) {
-                    connector.commitText("")
-                    val start = composingStart
-                    resetComposingState()
-                    if (start >= 0) { selStart = start; selEnd = start }
-                    expectCursor(start)
-                } else {
-                    connector.setComposingText(composing)
-                    if (composingStart >= 0) {
-                        selStart = composingStart + composing.length
-                        selEnd = selStart
-                    }
-                    expectCursor(if (composingStart >= 0) selStart else -1)
-                }
+                if (composing.isEmpty()) dropComposing() else showComposing()
                 return
             }
             deleteBeforeCursor()
@@ -792,49 +820,29 @@ class InputLogic(
 
     private fun deleteBeforeCursor() {
         if (before.isEmpty()) {
-            if (beforeIsFieldStart || selStart == 0) return // Empty field: nothing to delete.
+            if (doc.isFieldStart || selStart == 0) return // Empty field: nothing to delete.
             connector.sendKey(KeyEvent.KEYCODE_DEL)
-            if (selStart > 0) {
-                selStart--; selEnd = selStart
-                expectCursor(selStart)
-            }
+            if (selStart > 0) doc.cursorAt(selStart - 1)
             return
         }
         val tail = before.subSequence((before.length - 32).coerceAtLeast(0), before.length)
         val n = TextHelpers.lastGraphemeLength(tail).coerceAtLeast(1)
-        connector.deleteSurroundingText(n, 0)
-        mirrorDelete(n)
-        if (selStart >= 0) {
-            selStart -= n
-            selEnd = selStart
-        }
-        expectCursor(selStart)
+        doc.delete(n, last = true)
         // Deleting back into a word re-opens it so that suggestions show up for it.
-        val last = lastCharBefore()
+        val last = doc.charBefore()
         if (last != null && last.isLetter()) maybeReopenWordAtCursor()
     }
 
     private fun revertAutocorrect(record: AutocorrectRecord) {
-        val removeLen = record.corrected.length + record.insertedAfter.length
-        connector.deleteSurroundingText(removeLen, 0)
-        mirrorDelete(removeLen)
-        if (selStart >= 0) {
-            selStart -= removeLen
-            selEnd = selStart
-        }
+        doc.delete(record.corrected.length + record.insertedAfter.length)
         // A plain space is consumed by the undo (like Gboard): the typed word is restored and
         // re-opened, so typing a space keeps it as-is (the engine no longer corrects it) and the
         // user never ends up with a double space. Punctuation separators are kept.
         val consumeSeparator = record.insertedAfter.isBlank()
         val restored = if (consumeSeparator) record.typed else record.typed + record.insertedAfter
         val prev = if (consumeSeparator) emptyList() else previousTokens()
-        connector.commitText(restored)
-        mirrorAppend(restored)
-        advanceCursor(restored.length)
-        backend.onAutocorrectReverted(
-            Tokenizer.normalizeApostrophes(record.typed),
-            Tokenizer.normalizeApostrophes(record.corrected),
-        )
+        doc.insert(restored)
+        reportRevert(record.typed, record.corrected)
         if (consumeSeparator) {
             // Re-opened: its commit is reported when the user moves on.
             maybeReopenWordAtCursor()
@@ -855,21 +863,13 @@ class InputLogic(
         forgetRevisionState()
         connector.beginBatchEdit()
         if (composing.isNotEmpty() && composingCursor == composing.length) {
-            // Drop the whole composing word.
-            connector.commitText("")
-            val start = composingStart
-            resetComposingState()
-            if (start >= 0) { selStart = start; selEnd = start }
-            expectCursor(start)
+            dropComposing()
         } else {
             finishComposing()
             val n = TextHelpers.previousWordDeleteLength(before)
             if (n > 0) {
-                connector.deleteSurroundingText(n, 0)
-                mirrorDelete(n)
-                if (selStart >= 0) { selStart -= n; selEnd = selStart }
-                expectCursor(selStart)
-            } else if (!beforeIsFieldStart) {
+                doc.delete(n, last = true)
+            } else if (!doc.isFieldStart) {
                 connector.sendKey(KeyEvent.KEYCODE_DEL)
             }
         }
@@ -890,8 +890,9 @@ class InputLogic(
             forgetRevisionState()
             if (selStart < 0) return
             swipeSelectionOrigin = selStart
+            swipeText = before.toString()
         }
-        val len = TextHelpers.wordsBackLength(before, words).coerceAtMost(swipeSelectionOrigin)
+        val len = TextHelpers.wordsBackLength(swipeText, words).coerceAtMost(swipeSelectionOrigin)
         swipeSelectionLength = len
         connector.setSelection(swipeSelectionOrigin - len, swipeSelectionOrigin)
     }
@@ -918,8 +919,9 @@ class InputLogic(
 
     fun setCursorGestureActive(active: Boolean) {
         cursorGestureActive = active
-        if (!active && selStart == selEnd && selStart >= 0 && composing.isEmpty()) {
+        if (!active && !doc.hasSelection && selStart >= 0 && composing.isEmpty()) {
             maybeReopenWordAtCursor()
+            updateAutoCaps()
             requestSuggestions()
         }
     }
@@ -936,28 +938,16 @@ class InputLogic(
             repeat(kotlin.math.abs(delta)) { connector.sendKey(code) }
             return
         }
-        val pos = selEnd.coerceAtLeast(selStart)
-        val target = if (delta < 0) {
-            var t = selStart
-            var steps = -delta
-            while (steps > 0 && t > 0) {
-                val idx = before.length - (selStart - t) - 1
-                t -= if (idx >= 1 && Character.isLowSurrogate(before[idx]) && Character.isHighSurrogate(before[idx - 1])) 2 else 1
-                steps--
-            }
-            t.coerceAtLeast(0)
+        // The next step of the swipe starts from here, without waiting for the editor's report.
+        if (delta < 0) {
+            if (before.isEmpty() && !doc.isFieldStart) doc.reload()
+            val chars = TextHelpers.charsBack(before, -delta).coerceAtMost(selStart)
+            if (chars > 0 || doc.hasSelection) doc.moveCursor(-chars)
         } else {
-            val after = connector.getTextAfterCursor(delta + 1) ?: return
-            var t = 0
-            var steps = delta
-            while (steps > 0 && t < after.length) {
-                t += if (t + 1 < after.length && Character.isHighSurrogate(after[t]) && Character.isLowSurrogate(after[t + 1])) 2 else 1
-                steps--
-            }
-            pos + t
+            val after = connector.getTextAfterCursor(2 * delta) ?: return
+            val chars = TextHelpers.charsForward(after, delta)
+            if (chars > 0 || doc.hasSelection) doc.moveCursor(chars, after.subSequence(0, chars))
         }
-        if (target == selStart && target == selEnd) return
-        connector.setSelection(target, target)
     }
 
     // ============================================================================== suggestions
@@ -974,11 +964,11 @@ class InputLogic(
         if (s.kind == SuggestionKind.EMOJI) {
             if (composing.isNotEmpty()) {
                 finishComposing()
-                if (lastCharBefore()?.let { TextHelpers.isSpace(it) } != true) commitAndTrack(" ")
+                if (doc.charBefore()?.let { TextHelpers.isSpace(it) } != true) doc.insert(" ")
             }
             phantomSpace = false
-            commitAndTrack(s.text)
-            commitAndTrack(" ")
+            doc.insert(s.text)
+            doc.insert(" ")
             phantomSpace = true
             connector.endBatchEdit()
             updateAutoCaps()
@@ -990,13 +980,13 @@ class InputLogic(
             connector.commitText(text)
             commitComposingBookkeeping(text)
         } else {
-            if (phantomSpace && lastCharBefore() == ' ') {
+            if (followsAutoSpace()) {
                 // keep it: the prediction follows the space
             } else if (needsSpaceBeforePrediction()) {
                 text = " $text"
             }
             phantomSpace = false
-            commitAndTrack(text)
+            doc.insert(text)
         }
         backend.onWordCommitted(
             CommitEvent(
@@ -1013,7 +1003,7 @@ class InputLogic(
         if (!endsWithApostrophe && settings.autoSpaceAfterSuggestion) {
             val after = connector.getTextAfterCursor(1)
             if (after.isNullOrEmpty() || !TextHelpers.isSpace(after[0])) {
-                commitAndTrack(" ")
+                doc.insert(" ")
                 phantomSpace = true
             }
         }
@@ -1023,7 +1013,7 @@ class InputLogic(
     }
 
     private fun needsSpaceBeforePrediction(): Boolean {
-        val last = lastCharBefore() ?: return false
+        val last = doc.charBefore() ?: return false
         if (TextHelpers.isSpace(last) || last == '\n') return false
         return last !in "'’(«\"-/[{¿¡@#"
     }
@@ -1063,11 +1053,11 @@ class InputLogic(
         connector.beginBatchEdit()
         if (composing.isNotEmpty()) {
             val record = commitComposingForSeparatorNoCorrection()
-            if (record) commitAndTrack(" ")
+            if (record) doc.insert(" ")
         }
-        val last = lastCharBefore()
+        val last = doc.charBefore()
         if (last != null && !TextHelpers.isSpace(last) && last != '\n' && last !in "'’(«\"-/[{") {
-            commitAndTrack(" ")
+            doc.insert(" ")
         }
         phantomSpace = false
         composingStart = selStart
@@ -1079,12 +1069,7 @@ class InputLogic(
         composingResumed = false
         composingModified = false
         suppressAutocorrect = true
-        connector.setComposingText(composing)
-        if (composingStart >= 0) {
-            selStart = composingStart + composing.length
-            selEnd = selStart
-        }
-        expectCursor(if (composingStart >= 0) selStart else -1)
+        showComposing()
         connector.endBatchEdit()
         shift.onLetterTyped()
         updateAutoCaps()
@@ -1111,7 +1096,7 @@ class InputLogic(
 
     /** Also true for words with digits, that only the user's shortcuts replace ("a2"). */
     private fun separatorMayCorrect(): Boolean =
-        settings.autocorrect && field.autocorrectAllowed && !suppressAutocorrect && !composingFromGesture
+        settings.autocorrect && field.autocorrectAllowed && !suppressAutocorrect && !composingFromGesture && !composingFromVoice
 
     private fun learningAllowed(): Boolean = settings.learning && field.learningAllowed
 
@@ -1131,7 +1116,7 @@ class InputLogic(
             return
         }
         val typed = composing.toString()
-        if (composingFromGesture) return
+        if (composingFromGesture || composingFromVoice) return
         if (typed.isEmpty() && (!settings.nextWordPrediction || selStart != selEnd)) {
             lastResult = null
             lastResultWord = null
@@ -1173,16 +1158,12 @@ class InputLogic(
     }
 
     private fun withApostrophePref(s: String): String =
-        if (settings.typographicApostrophe) s.replace('\'', '’') else s
+        if (settings.typographicApostrophe && smartTyping) s.replace('\'', '’') else s
 
     // ============================================================================== caps
 
     fun updateAutoCaps() {
-        if (field.isRawKeys || !field.keyboardMode.let { it == dev.kiborde.keyboard.layout.KeyboardMode.TEXT }) {
-            shift.setAuto(false)
-            return
-        }
-        if (!settings.autoCapitalization || field.capsFlags == 0) {
+        if (field.isRawKeys || !settings.autoCapitalization || field.capsFlags == 0) {
             shift.setAuto(false)
             return
         }
@@ -1194,7 +1175,7 @@ class InputLogic(
             shift.setAuto(false)
             return
         }
-        shift.setAuto(TextHelpers.shouldCapitalize(before, field.capsFlags, beforeIsFieldStart))
+        shift.setAuto(TextHelpers.shouldCapitalize(before, field.capsFlags, doc.isFieldStart))
     }
 
     // ============================================================================== shift passthrough
@@ -1206,54 +1187,42 @@ class InputLogic(
     // ============================================================================== external text (panels, voice)
 
     /** Text inserted by a panel (emoji, clipboard...): finishes the composing word first. */
-    fun commitExternalText(text: String) {
-        if (field.isRawKeys) {
-            sendRaw(text)
-            return
-        }
-        lastAutocorrect = null
-        forgetRevisionState()
-        connector.beginBatchEdit()
-        finishComposing()
-        phantomSpace = false
-        commitAndTrack(text)
-        connector.endBatchEdit()
-        updateAutoCaps()
-        requestSuggestions()
-    }
+    fun commitExternalText(text: String) = commitLiteral(text)
 
-    /** Live voice-recognition partial result shown as composing text. */
+    /** Live dictation: [text] is the whole phrase heard so far, shown as composing text. */
     fun setVoiceComposing(text: String) {
         lastAutocorrect = null
         forgetRevisionState()
         connector.beginBatchEdit()
-        if (composing.isEmpty() && !composingFromGesture) {
+        if (!composingFromVoice) {
+            finishComposing()
             phantomSpace = false
-            val last = lastCharBefore()
-            if (last != null && !TextHelpers.isSpace(last) && last != '\n' && text.isNotEmpty()) commitAndTrack(" ")
+            val last = doc.charBefore()
+            if (last != null && !TextHelpers.isSpace(last) && last != '\n' && text.isNotEmpty()) doc.insert(" ")
             composingStart = selStart
+            composingFromVoice = true // A block: no autocorrection, deleted as a whole.
         }
         composing.setLength(0)
         touches.clear()
-        composing.append(text)
+        composing.append(if (startsSentence()) text.replaceFirstChar { it.titlecase() } else text)
         repeat(text.length) { touches.add(TouchPoint.NONE) }
         composingCursor = composing.length
-        composingFromGesture = true // behaves as a block: no autocorrect, delete as a whole
-        connector.setComposingText(composing)
-        if (composingStart >= 0) { selStart = composingStart + composing.length; selEnd = selStart }
-        expectCursor(if (composingStart >= 0) selStart else -1)
+        showComposing()
         connector.endBatchEdit()
     }
 
-    /** Final voice result: commits it followed by a space. */
+    /** Recognizers rarely write the capital of a sentence: the keyboard adds it. */
+    private fun startsSentence(): Boolean =
+        settings.autoCapitalization && TextHelpers.shouldCapitalize(before, field.capsFlags, doc.isFieldStart)
+
+    /** Final dictation result: commits it followed by a space. */
     fun commitVoice(text: String) {
         setVoiceComposing(text)
         connector.beginBatchEdit()
-        val word = composing.toString()
         connector.finishComposingText()
-        commitComposingBookkeeping(word)
-        if (word.isNotEmpty()) {
-            commitAndTrack(" ")
+        commitComposingBookkeeping(composing.toString())
+        if (text.isNotEmpty()) {
+            doc.insert(" ")
             phantomSpace = true
         }
         connector.endBatchEdit()
@@ -1262,14 +1231,10 @@ class InputLogic(
     }
 
     fun cancelVoiceComposing() {
-        if (composing.isNotEmpty() && composingFromGesture) {
-            connector.commitText("")
-            val start = composingStart
-            resetComposingState()
-            if (start >= 0) { selStart = start; selEnd = start }
-            expectCursor(start)
-            requestSuggestions()
-        }
+        if (!composingFromVoice) return
+        dropComposing()
+        updateAutoCaps()
+        requestSuggestions()
     }
 
     // ============================================================================== helpers
@@ -1278,7 +1243,7 @@ class InputLogic(
     fun finishComposing() {
         if (composing.isEmpty()) return
         connector.finishComposingText()
-        mirrorAppend(composing.substring(0, composingCursor))
+        doc.append(composing.substring(0, composingCursor))
         resetComposingState()
     }
 
@@ -1288,8 +1253,11 @@ class InputLogic(
         composingCursor = 0
         composingStart = -1
         composingResumed = false
+        composingMaybeSmiley = false
         composingModified = false
+        composingAfterAutoPeriod = false
         composingFromGesture = false
+        composingFromVoice = false
         suppressAutocorrect = false
     }
 
@@ -1308,7 +1276,7 @@ class InputLogic(
         if (start < 0) return
         val word = before.substring(before.length - b) + after.subSequence(0, a)
         connector.setComposingRegion(start, end)
-        mirrorDelete(b)
+        doc.drop(b)
         composing.append(word)
         repeat(word.length) { touches.add(TouchPoint.NONE) }
         composingCursor = b
@@ -1328,30 +1296,9 @@ class InputLogic(
     }
 
     companion object {
-        const val MIRROR_RELOAD = 1000
-        const val MIRROR_MAX = 1000
         const val MAX_WORD = 48
         const val MAX_SUGGESTIONS = 5
         const val DOUBLE_SPACE_MS = 450L
         const val SEPARATOR_WAIT_MS = 80L
-
-        /** Punctuation that pulls a phantom space after itself ("mot ." -> "mot. "). */
-        private const val PHANTOM_ABSORBING = ".,!?:;)]}»…"
-
-        /** Of those, the ones followed by a space. */
-        private const val SPACE_AFTER = ".,!?:;)]}»…"
-
-        /** Marks followed by an automatic space when [TypingSettings.autoSpaceAfterPunctuation] is on. */
-        private const val AUTO_SPACE_AFTER = ".,!?:;…"
-
-        /** Marks always stuck to the word before them. */
-        private const val NO_SPACE_BEFORE = ",."
-
-        /** French: a space before these, except after another one of them. */
-        private const val SPACED_MARKS = "?!"
-        private const val OPENING_MARKS = "([{«¿¡"
-
-        /** French typography: narrow no-break space before these. */
-        private const val FRENCH_SPACED = "?!;:"
     }
 }

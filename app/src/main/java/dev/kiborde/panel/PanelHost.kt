@@ -62,6 +62,12 @@ interface PanelHost {
     /** Inserts text at the cursor of the app's text field (finishes any composing word first). */
     fun commitText(text: String)
 
+    /**
+     * Changes each time the keyboard starts typing into another field. What a panel prepared for one
+     * field (a download, a replacement) must not end up in the next one, maybe another conversation.
+     */
+    val inputSession: Int
+
     /** Deletes one character / the selection before the cursor in the app's text field. */
     fun deleteBackward()
 
@@ -83,6 +89,9 @@ interface PanelHost {
 
     /** Full text of the field when obtainable (ExtractedText), else null. */
     fun fullText(): String?
+
+    /** The app's field holds a password: its text must not be sent anywhere. */
+    val isPasswordField: Boolean
 
     /** Replaces the whole content of the app's text field (used by the translator). */
     fun replaceFullText(text: String)

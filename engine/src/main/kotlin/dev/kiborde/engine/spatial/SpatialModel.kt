@@ -3,7 +3,6 @@ package dev.kiborde.engine.spatial
 import dev.kiborde.engine.KeyboardGeometry
 import dev.kiborde.engine.TouchPoint
 import dev.kiborde.engine.correction.ErrorModelParams
-import dev.kiborde.engine.text.CharFolding
 
 /**
  * 2-D Gaussian touch model over the letter keys of a [KeyboardGeometry].
@@ -27,8 +26,7 @@ internal class SpatialModel(
     private val invTwoSx2: Float
     private val invTwoSy2: Float
 
-    /** Key index of each folded char below [TABLE], -1 if absent. */
-    private val keyOf = IntArray(TABLE) { -1 }
+    private val keyOf = KeyIndex(geometry)
 
     /** Substitution cost between key centres (used when no touch point is known). */
     private val centreCost: FloatArray
@@ -41,13 +39,6 @@ internal class SpatialModel(
         val sy = params.sigmaY * geometry.mostCommonKeyHeight
         invTwoSx2 = 1f / (2f * sx * sx)
         invTwoSy2 = 1f / (2f * sy * sy)
-        geometry.keys.forEachIndexed { i, k ->
-            val c = CharFolding.fold(k.char)
-            if (c.code < TABLE && keyOf[c.code] < 0) keyOf[c.code] = i
-        }
-        // Ligatures share the key of their first letter.
-        keyOf['œ'.code] = keyOf['o'.code]
-        keyOf['æ'.code] = keyOf['a'.code]
         val kw = geometry.mostCommonKeyWidth
         val kh = geometry.mostCommonKeyHeight
         centreCost = FloatArray(keyCount * keyCount) { idx ->
@@ -86,11 +77,11 @@ internal class SpatialModel(
 
     val keys: Int get() = keyCount
 
-    /** Key index of [c] (any case / accent), or -1 when the layout has no such key. */
-    fun keyIndex(c: Char): Int {
-        val f = CharFolding.fold(c)
-        return if (f.code < TABLE) keyOf[f.code] else -1
-    }
+    /** Key of [c], or of its letter without accent; -1 when the layout has neither. */
+    fun keyIndex(c: Char): Int = keyOf.of(c)
+
+    /** The key that shows the accented letter [c] itself, or -1. */
+    fun ownKey(c: Char): Int = keyOf.own(c)
 
     /**
      * Fills `out[offset until offset + keys]` with the substitution cost of every key for one
@@ -125,7 +116,6 @@ internal class SpatialModel(
     }
 
     private companion object {
-        const val TABLE = 0x250
         const val ADJACENT = 1.5f
     }
 }

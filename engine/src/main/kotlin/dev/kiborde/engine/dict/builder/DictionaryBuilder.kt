@@ -319,7 +319,8 @@ class DictionaryBuilder(private val options: BuildOptions, private val log: (Str
 
     /** Adds a bigram entry (count = sum of its trigrams) for trigram contexts absent from [bigrams]. */
     private fun addMissingContexts(bigrams: LongIntList, trigrams: LongIntList) {
-        var added = 0
+        // Apart: the search below needs [bigrams] sorted.
+        val missing = LongIntList()
         var i = 0
         while (i < trigrams.size) {
             val ctx = ctxOf3(trigrams.keys[i])
@@ -327,12 +328,13 @@ class DictionaryBuilder(private val options: BuildOptions, private val log: (Str
             var j = i
             while (j < trigrams.size && ctxOf3(trigrams.keys[j]) == ctx) { sum += trigrams.values[j]; j++ }
             val k2 = key2(w1Of3(trigrams.keys[i]), w2Of3(trigrams.keys[i]))
-            if (bigrams.indexOf(k2) < 0) { bigrams.add(k2, sum.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()); added++ }
+            if (bigrams.indexOf(k2) < 0) missing.add(k2, sum.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
             i = j
         }
-        if (added > 0) {
+        if (missing.size > 0) {
+            for (m in 0 until missing.size) bigrams.add(missing.keys[m], missing.values[m])
             bigrams.sortAndMerge()
-            log("added $added missing trigram contexts as bigrams")
+            log("added ${missing.size} missing trigram contexts as bigrams")
         }
     }
 

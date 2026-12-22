@@ -1,9 +1,11 @@
 package dev.kiborde.feature.memes
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
 import dev.kiborde.feature.net.ImageSender
 import dev.kiborde.feature.net.MimeTypes
+import dev.kiborde.feature.net.SharedImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -97,19 +99,26 @@ class MemeStore private constructor(private val context: Context) {
         if (!tmp.renameTo(index)) index.writeText(arr.toString())
     }
 
-    fun isFavorite(id: String): Boolean = _favorites.value.any { it.id == id }
-
     /** Stars [meme] (downloads/copies its image into saved_media) or removes the star. Returns the new state. */
-    suspend fun toggleFavorite(meme: Meme): Boolean = lock.withLock {
-        ensureLoaded()
-        val existing = entries.firstOrNull { it.kind == KIND_FAV && it.id == meme.id }
-        if (existing != null) {
-            withContext(Dispatchers.IO) { File(dir, existing.file).delete() }
-            entries.remove(existing)
-            persist(); publish()
-            return@withLock false
-        }
+    suspend fun toggleFavorite(meme: Meme): Boolean {
+        if (removeFavorite(meme.id)) return false
+        // Downloaded outside the lock: a slow server must not hold up the other collections.
         val shared = ImageSender.prepareFrom(context, meme.fullUrl)
+        lock.withLock { addFavorite(meme, shared) }
+        return true
+    }
+
+    private suspend fun removeFavorite(id: String): Boolean = lock.withLock {
+        ensureLoaded()
+        val existing = entries.firstOrNull { it.kind == KIND_FAV && it.id == id } ?: return@withLock false
+        withContext(Dispatchers.IO) { File(dir, existing.file).delete() }
+        entries.remove(existing)
+        persist(); publish()
+        true
+    }
+
+    private suspend fun addFavorite(meme: Meme, shared: SharedImage) {
+        if (entries.any { it.kind == KIND_FAV && it.id == meme.id }) return // Tapped twice.
         val name = "fav_${System.currentTimeMillis()}.${shared.file.extension}"
         withContext(Dispatchers.IO) {
             shared.file.copyTo(File(dir, name), overwrite = true)
@@ -117,7 +126,6 @@ class MemeStore private constructor(private val context: Context) {
         }
         entries += Entry(meme.id, KIND_FAV, meme.title, name, meme.remoteUrl, meme.boxCount)
         persist(); publish()
-        true
     }
 
     /** Copies gallery images (content URIs) into saved_media. Returns how many were imported. */
@@ -127,12 +135,16 @@ class MemeStore private constructor(private val context: Context) {
         for (uri in uris) {
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val mime = context.contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: "image/jpeg"
-                    val name = "mine_${System.currentTimeMillis()}_$count.${MimeTypes.toExtension(mime).takeIf { it != "img" } ?: "jpg"}"
-                    val dest = File(dir, name)
-                    context.contentResolver.openInputStream(uri)?.use { input ->
-                        dest.outputStream().use { input.copyTo(it) }
-                    } ?: error("no stream")
+                    val stem = "mine_${System.currentTimeMillis()}_$count"
+                    val copy = File(dir, "$stem.tmp")
+                    val name = try {
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            copy.outputStream().use { input.copyTo(it) }
+                        } ?: error("no stream")
+                        store(copy, stem)
+                    } finally {
+                        copy.delete()
+                    }
                     entries += Entry("mine:$name", KIND_MINE, "", name, null, 2)
                     true
                 }.getOrDefault(false)
@@ -141,6 +153,24 @@ class MemeStore private constructor(private val context: Context) {
         }
         if (count > 0) { persist(); publish() }
         count
+    }
+
+    /**
+     * Moves [copy] to its final name, by its real type. Types that few apps accept (HEIC photos,
+     * AVIF) become JPEG. Fails when the file is not an image.
+     */
+    private fun store(copy: File, stem: String): String {
+        val header = ByteArray(16)
+        copy.inputStream().use { it.read(header) }
+        val mime = MimeTypes.sniff(header)
+        val name = "$stem.${mime?.let(MimeTypes::toExtension) ?: "jpg"}"
+        if (mime != null) {
+            check(copy.renameTo(File(dir, name)))
+        } else {
+            val bitmap = MemeRenderer.decode(copy, MAX_CONVERTED_SIDE) ?: error("not an image")
+            File(dir, name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        }
+        return name
     }
 
     /** Removes an imported image. */
@@ -166,6 +196,7 @@ class MemeStore private constructor(private val context: Context) {
     companion object {
         private const val KIND_FAV = "fav"
         private const val KIND_MINE = "mine"
+        private const val MAX_CONVERTED_SIDE = 2048
 
         @Volatile
         private var instance: MemeStore? = null

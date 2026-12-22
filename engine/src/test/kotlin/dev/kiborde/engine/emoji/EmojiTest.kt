@@ -23,6 +23,13 @@ class EmojiTest {
     }
 
     @Test
+    fun emojiThePhoneCannotDrawAreSkipped() {
+        val s = EmojiSuggester(EmojiData.parse(sample) { it != "🐱" && it != "👌" })
+        assertEquals(listOf("🐈"), s.suggest("chat"))
+        assertEquals(listOf("👍"), s.suggest("ok"))
+    }
+
+    @Test
     fun curatedChoicesComeFirst() {
         val s = EmojiSuggester(EmojiData.parse(sample))
         assertEquals("🙏", s.suggest("merci").first())
@@ -32,5 +39,12 @@ class EmojiTest {
         assertEquals("👏", EmojiSuggester(null).suggest("Bravo").first())
         assertTrue(s.suggest("chaise").isEmpty())
         assertTrue(s.suggest("ok").size <= 2)
+    }
+
+    @Test
+    fun smallWordsCallForNoEmoji() {
+        val s = EmojiSuggester(EmojiData.parse("🎲\tjeux\t0\tdé\tjeu|dé"))
+        assertEquals(listOf("🎲"), s.suggest("jeu"))
+        assertTrue(s.suggest("de").isEmpty())
     }
 }

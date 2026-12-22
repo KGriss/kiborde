@@ -13,21 +13,25 @@ import dev.kiborde.prefs.Prefs
 sealed interface TranslateUiState {
     data object Idle : TranslateUiState
     data object Loading : TranslateUiState
-    data class Done(val result: TranslationResult, val source: String, val target: String) : TranslateUiState
+    data class Done(val result: TranslationResult, val input: String, val source: String, val target: String) : TranslateUiState
     data class Failed(val message: String) : TranslateUiState
 }
 
 /**
  * Request created by "Traduire le champ": remembers where the translation must go back to.
  * [prefix] / [suffix] surround the translated part (non empty only when the user had a
- * selection), [original] is the complete field content to restore on undo.
+ * selection), [original] is the complete field content to restore on undo, and tells which field
+ * it was read from: the translation must not replace the text of another one.
  */
 data class ReplaceRequest(
     val sourceText: String,
     val prefix: String,
     val suffix: String,
-    val original: String,
+    val original: FieldText,
 )
+
+/** The [text] of one of the app's fields, which only makes sense in that field ([session]). */
+data class FieldText(val text: String, val session: Int)
 
 /** State of the translator panel; survives the panel being closed and reopened. */
 class TranslateModel(context: Context, prefs: Prefs) {
@@ -45,10 +49,14 @@ class TranslateModel(context: Context, prefs: Prefs) {
     var pendingReplace: ReplaceRequest? by mutableStateOf(null)
 
     /** Content to restore after a replacement, until the user does something else. */
-    var undo: String? by mutableStateOf(null)
+    var undo: FieldText? by mutableStateOf(null)
 
     /** True while [TranslateEditor] is the host's internal editor. */
     var editorActive by mutableStateOf(false)
+
+    /** The result shown, unless the text or a language changed since. */
+    val currentResult: TranslateUiState.Done?
+        get() = (ui as? TranslateUiState.Done)?.takeIf { it.input == input && it.source == source && it.target == target }
 
     fun setLanguages(src: String, tgt: String, prefs: Prefs) {
         source = src
@@ -103,6 +111,7 @@ class TranslateEditor(
     /** Enter: translate immediately and give the keys back to the app. */
     override fun onAction() {
         model.immediate = true
+        model.retryTick++
         model.editorActive = false
         host.setInternalEditor(null)
     }

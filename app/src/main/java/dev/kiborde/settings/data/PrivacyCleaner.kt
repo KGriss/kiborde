@@ -16,8 +16,4 @@ object PrivacyCleaner {
         val dir = UserDictionaryRepository.engineDir(filesDir)
         return EngineFiles.LEARNED.count { File(dir, it).delete() }
     }
-
-    /** Deletes the clipboard history files (`filesDir/clipboard*`). Returns the number of deletions. */
-    fun clearClipboardHistory(filesDir: File): Int =
-        filesDir.listFiles { f -> f.name.startsWith("clipboard") }.orEmpty().count { it.deleteRecursively() }
 }

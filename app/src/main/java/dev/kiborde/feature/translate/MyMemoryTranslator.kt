@@ -3,6 +3,7 @@ package dev.kiborde.feature.translate
 import dev.kiborde.feature.net.NetError
 import dev.kiborde.feature.net.NetException
 import dev.kiborde.feature.net.fetchRaw
+import dev.kiborde.feature.net.private
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -25,7 +26,7 @@ class MyMemoryTranslator(
             .addQueryParameter("q", text)
             .addQueryParameter("langpair", "${code(source)}|${code(target)}")
             .build()
-        val resp = client.fetchRaw(Request.Builder().url(url).build())
+        val resp = client.fetchRaw(Request.Builder().url(url).private().build())
         if (resp.code == 429) throw NetException(NetError.QUOTA, "Quota MyMemory atteint pour aujourd'hui.")
         if (resp.code >= 500) throw NetException.fromHttpStatus(resp.code)
         return parse(resp.body)

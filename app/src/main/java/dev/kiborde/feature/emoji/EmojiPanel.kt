@@ -195,6 +195,8 @@ object EmojiPanel : KeyboardPanel {
         LaunchedEffect(pagerState) {
             snapshotFlow { pagerState.currentPage }.collect { lastPage = it }
         }
+        // Kept still while they are on screen: the next tap must find the emoji where it was.
+        val shownRecents = remember(pagerState.currentPage) { repo.recents.value }
         var toneTarget by remember { mutableStateOf<ToneTarget?>(null) }
         var origin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
         var containerWidth by remember { mutableStateOf(0) }
@@ -225,9 +227,9 @@ object EmojiPanel : KeyboardPanel {
                     key = { it },
                 ) { index ->
                     val page = PAGES[index]
-                    val items = remember(page, catalog, recents) {
+                    val items = remember(page, catalog, shownRecents) {
                         when (page) {
-                            EmojiPage.Recents -> recents.mapNotNull { catalog.byEmoji[it] }
+                            EmojiPage.Recents -> shownRecents.mapNotNull { catalog.byEmoji[it] }
                             is EmojiPage.Group -> catalog.byGroup[page.group].orEmpty()
                         }
                     }

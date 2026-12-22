@@ -122,13 +122,18 @@ class KibordeImeService : InputMethodService(),
 
     // ------------------------------------------------------------------------------ state
     private var field = FieldConfig.DEFAULT
+    val isPasswordField: Boolean get() = this.field.isPassword
     private var baseMode = KeyboardMode.TEXT
     private var mode = KeyboardMode.TEXT
     private var layoutId = KeyboardLayouts.DEFAULT_LAYOUT
-    private var settingsVersion = 0L
+    /** See [dev.kiborde.panel.PanelHost.inputSession]. */
+    var inputSession = 0
+        private set
+
     /** Words that the current backspace swipe will delete in the internal editor. */
     private var editorWordsToDelete = 0
     private val clearMessage = Runnable { ui.message = null }
+    private val resumeClipboard = Runnable { clipboard.suppressRecording = false }
 
     // ============================================================================== lifecycle
 
@@ -138,7 +143,8 @@ class KibordeImeService : InputMethodService(),
         savedStateController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         prefs = Prefs.get(this)
-        engine = EngineManager(applicationContext)
+        layoutId = validLayout()
+        engine = EngineManager(applicationContext, engineConfig())
         connector = AndroidTextConnector { currentInputConnection }
         inputLogic = InputLogic(connector, engine) { SystemClock.uptimeMillis() }
         inputLogic.listener = this
@@ -151,10 +157,20 @@ class KibordeImeService : InputMethodService(),
         // The window is always "resumed" for Compose: the recomposer pauses below STARTED.
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        var userDictVersion = prefs.userDictVersion
+        var learnedDataVersion = prefs.learnedDataVersion
         lifecycleScope.launch {
-            prefs.changes.collect { (counter, key) ->
-                if (key == Prefs.K.USER_DICT_VERSION) engine.reloadUserFiles()
-                if (key == Prefs.K.LEARNED_DATA_VERSION) engine.clearLearnedData()
+            prefs.changes.collect { (counter, _) ->
+                // The versions are compared: the flow repeats its last change to a new service, and
+                // skips one that is followed at once by another.
+                if (prefs.userDictVersion != userDictVersion) {
+                    userDictVersion = prefs.userDictVersion
+                    engine.reloadUserFiles()
+                }
+                if (prefs.learnedDataVersion != learnedDataVersion) {
+                    learnedDataVersion = prefs.learnedDataVersion
+                    engine.clearLearnedData()
+                }
                 if (counter > 0) {
                     reloadSettings()
                     applySettingsToViews()
@@ -174,10 +190,12 @@ class KibordeImeService : InputMethodService(),
     override fun onDestroy() {
         voice.cancel()
         clipboard.stop()
-        engine.shutdown()
+        main.removeCallbacksAndMessages(null)
+        // Ends the input in progress (onFinishInput): the engine must still be there.
+        super.onDestroy()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
-        super.onDestroy()
+        engine.shutdown()
     }
 
     override fun onCreateInputView(): View {
@@ -198,8 +216,15 @@ class KibordeImeService : InputMethodService(),
         applySettingsToViews()
     }
 
+    override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
+        super.onStartInput(info, restarting)
+        // Only true at this moment: the info is not updated when the keyboard is shown again later.
+        inputLogic.setInitialSelection(info?.initialSelStart ?: -1, info?.initialSelEnd ?: -1)
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        clipboard.refresh()
         field = FieldConfig.from(info)
         reloadSettings()
         if (!restarting) {
@@ -207,10 +232,12 @@ class KibordeImeService : InputMethodService(),
             ui.toolbarRequested = false
             ui.pendingRemoval = null
         }
+        // An app may restart the input at every key: the page of symbols stays open then.
+        if (!restarting || baseMode != field.keyboardMode) mode = field.keyboardMode
         baseMode = field.keyboardMode
-        mode = baseMode
-        inputLogic.startInput(field)
+        inputLogic.startInput(field, restarting)
         ui.suggestionsEnabled = field.suggestionsAllowed && prefs.showSuggestions
+        main.removeCallbacks(resumeClipboard)
         clipboard.suppressRecording = field.isPassword
         refreshRecentClip()
         keyboardView?.apply {
@@ -225,11 +252,16 @@ class KibordeImeService : InputMethodService(),
         super.onFinishInputView(finishingInput)
         keyboardView?.cancelAllPointers()
         if (voice.isListening) voice.cancel()
+        // Not at once: the password itself may be copied from another app right now.
+        if (clipboard.suppressRecording) main.postDelayed(resumeClipboard, CLIPBOARD_RESUME_MS)
         inputLogic.finishInput()
+        // Nothing goes on behind a hidden keyboard (web page, video, search in progress).
+        closePanelInternal()
     }
 
     override fun onFinishInput() {
         super.onFinishInput()
+        inputSession++
         inputLogic.finishInput()
     }
 
@@ -251,9 +283,7 @@ class KibordeImeService : InputMethodService(),
     // ============================================================================== settings
 
     private fun reloadSettings() {
-        settingsVersion++
-        layoutId = prefs.layout.takeIf { it in KeyboardLayouts.LAYOUT_IDS } ?: KeyboardLayouts.DEFAULT_LAYOUT
-        val language = KeyboardLayouts.language(layoutId)
+        layoutId = validLayout()
         inputLogic.settings = TypingSettings(
             autoCapitalization = prefs.autoCapitalization,
             doubleSpacePeriod = prefs.doubleSpacePeriod,
@@ -265,27 +295,29 @@ class KibordeImeService : InputMethodService(),
             autoSpaceAfterPunctuation = prefs.autoSpaceAfterPunctuation,
             typographicApostrophe = prefs.typographicApostrophe,
             learning = prefs.learnWords && !prefs.incognito,
-            language = language,
+            language = KeyboardLayouts.language(layoutId),
         )
-        engine.setConfig(
-            EngineConfig(
-                autocorrectStrength = prefs.autocorrectStrength,
-                nextWordPrediction = prefs.nextWordPrediction,
-                emojiSuggestions = prefs.emojiSuggestions,
-                learning = prefs.learnWords && !prefs.incognito,
-                // The current layout's language is the primary one (highest prior in the engine).
-                languages = (listOf(language) + prefs.languages.split(',').map { it.trim() }.filter { it.isNotEmpty() }).distinct(),
-            ),
-        )
+        engine.setConfig(engineConfig())
         feedback.reload()
         val theme = KeyboardTheme.resolve(this, prefs.theme)
         themeState.value = theme
         ui.theme = theme
         ui.toolbarItems = ToolbarAction.parse(prefs.toolbarItems).filter { it != ToolbarAction.VOICE || prefs.voiceInput }
-        ui.voiceAvailable = prefs.voiceInput
         ui.oneHanded = prefs.oneHandedMode
         ui.suggestionsEnabled = field.suggestionsAllowed && prefs.showSuggestions
     }
+
+    private fun validLayout() = prefs.layout.takeIf { it in KeyboardLayouts.LAYOUT_IDS } ?: KeyboardLayouts.DEFAULT_LAYOUT
+
+    private fun engineConfig() = EngineConfig(
+        autocorrectStrength = prefs.autocorrectStrength,
+        nextWordPrediction = prefs.nextWordPrediction,
+        emojiSuggestions = prefs.emojiSuggestions,
+        learning = prefs.learnWords && !prefs.incognito,
+        // The current layout's language is the primary one (highest prior in the engine).
+        languages = (listOf(KeyboardLayouts.language(layoutId)) + prefs.languages.split(',').map { it.trim() }.filter { it.isNotEmpty() }).distinct(),
+        gestureTyping = prefs.gestureTyping,
+    )
 
     private fun enabledLayouts(): List<String> {
         val list = prefs.enabledLayouts.split(',').map { it.trim() }.filter { it in KeyboardLayouts.LAYOUT_IDS }
@@ -311,6 +343,10 @@ class KibordeImeService : InputMethodService(),
         return (base * percent * resources.displayMetrics.density).toInt()
     }
 
+    /** In landscape, a panel shown with the keys takes the place of the digits: it would have no room. */
+    private fun givesNumberRowToPanel() = prefs.numberRow && ui.panel != PanelId.KEYBOARD &&
+        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     private fun currentKeyboard(): Keyboard {
         val m = mode
         // The letters behind a symbol page: both must have the same height.
@@ -319,7 +355,7 @@ class KibordeImeService : InputMethodService(),
             LayoutRequest(
                 layoutId = layoutId,
                 mode = m,
-                numberRow = prefs.numberRow && letters == KeyboardMode.TEXT,
+                numberRow = prefs.numberRow && letters == KeyboardMode.TEXT && !givesNumberRowToPanel(),
                 showLanguageKey = enabledLayouts().size > 1,
                 showEmojiKey = ui.internalEditor == null,
                 voiceOnComma = prefs.voiceInput && ui.internalEditor == null,
@@ -420,8 +456,11 @@ class KibordeImeService : InputMethodService(),
             side.visibility = View.VISIBLE
             (side.layoutParams as LinearLayout.LayoutParams).weight = 0.2f
             (column.layoutParams as LinearLayout.LayoutParams).weight = 0.8f
-            row.removeView(side)
-            row.addView(side, if (mode == "left") 1 else 0)
+            val wanted = if (mode == "left") 1 else 0
+            if (row.indexOfChild(side) != wanted) {
+                row.removeView(side)
+                row.addView(side, wanted)
+            }
         }
         row.requestLayout()
     }
@@ -433,6 +472,7 @@ class KibordeImeService : InputMethodService(),
             KeyboardLayouts.build(LayoutRequest(layoutId, KeyboardMode.TEXT, numberRow = prefs.numberRow, showLanguageKey = enabledLayouts().size > 1)),
         )
         val lp = panel.layoutParams
+        val extraHeight = if (givesNumberRowToPanel()) lettersHeight - kv.heightFor(currentKeyboard()) else 0
         val aboveKeys = ui.panel != PanelId.KEYBOARD && PanelRegistry[ui.panel]?.aboveKeys == true
         // A panel above the keys goes on top of the strip; the others sit between strip and keys.
         mainColumn?.let { col ->
@@ -448,12 +488,12 @@ class KibordeImeService : InputMethodService(),
                 kv.visibility = View.VISIBLE
             }
             aboveKeys -> {
-                lp.height = (resources.displayMetrics.heightPixels * if (ui.internalEditor?.compactPanel == true) 0.22f else 0.32f).toInt()
+                lp.height = (resources.displayMetrics.heightPixels * if (ui.internalEditor?.compactPanel == true) 0.22f else 0.32f).toInt() + extraHeight
                 panel.visibility = View.VISIBLE
                 kv.visibility = View.VISIBLE
             }
             ui.internalEditor != null -> {
-                lp.height = (kv.rowHeightPx * 3.2f).toInt()
+                lp.height = (kv.rowHeightPx * 3.2f).toInt() + extraHeight
                 panel.visibility = View.VISIBLE
                 kv.visibility = View.VISIBLE
             }
@@ -477,13 +517,13 @@ class KibordeImeService : InputMethodService(),
     // ============================================================================== panels
 
     fun openPanel(id: PanelId) {
+        voice.cancel()
         if (id == PanelId.KEYBOARD) {
             closePanel()
             return
         }
         inputLogic.finishComposing()
-        if (voice.isListening) voice.cancel()
-        ui.internalEditor = null
+        leaveInternalEditor()
         ui.pendingRemoval = null
         ui.panel = id
         applyPanelLayout()
@@ -496,10 +536,18 @@ class KibordeImeService : InputMethodService(),
     }
 
     private fun closePanelInternal() {
-        ui.internalEditor = null
+        leaveInternalEditor()
         ui.panel = PanelId.KEYBOARD
         applyPanelLayout()
         keyboardView?.setKeyboard(currentKeyboard())
+    }
+
+    /** Back to the keyboard of the app's field, if a panel's own field was being typed into. */
+    private fun leaveInternalEditor() {
+        if (ui.internalEditor == null) return
+        ui.internalEditor = null
+        mode = baseMode
+        inputLogic.updateAutoCaps()
     }
 
     fun setInternalEditor(editor: InternalEditor?) {
@@ -538,6 +586,7 @@ class KibordeImeService : InputMethodService(),
             if (key.isLetter) inputLogic.shift.onLetterTyped()
             return
         }
+        voice.cancel()
         val touch = if (!x.isNaN() && (key.isLetter || key.output == "'")) TouchPoint(x, y) else TouchPoint.NONE
         if (ui.toolbarRequested && key.isLetter) ui.toolbarRequested = false
         inputLogic.onCharacter(text, touch)
@@ -545,6 +594,7 @@ class KibordeImeService : InputMethodService(),
 
     override fun onSpecialKey(key: Key) {
         val editor = ui.internalEditor
+        if (key.type == KeyType.SPACE || key.type == KeyType.ENTER) voice.cancel()
         when (key.type) {
             KeyType.SPACE -> {
                 if (editor != null) editor.insert(" ") else inputLogic.onSpace()
@@ -604,6 +654,7 @@ class KibordeImeService : InputMethodService(),
 
     override fun onDelete(repeat: Boolean) {
         val editor = ui.internalEditor
+        voice.cancel()
         if (editor != null) editor.deleteBackward() else inputLogic.onDelete(repeat)
     }
 
@@ -668,6 +719,7 @@ class KibordeImeService : InputMethodService(),
         ui.contextEmpty = update.typed.isEmpty() && update.contextEmpty
         if (update.typed.isNotEmpty()) {
             ui.toolbarRequested = false
+            ui.pendingRemoval = null
             ui.recentClip = null
         }
     }
@@ -675,6 +727,8 @@ class KibordeImeService : InputMethodService(),
     override fun onShiftStateChanged(state: ShiftState) {
         keyboardView?.setShiftState(state)
     }
+
+    override fun onVoiceInterrupted() = voice.abort()
 
     // ============================================================================== TopBarActions
 
@@ -753,6 +807,8 @@ class KibordeImeService : InputMethodService(),
     companion object {
         /** The clipboard chip only offers text copied within the last minute. */
         private const val RECENT_CLIP_MAX_AGE_MS = 60_000L
+        /** Copies are ignored in a password field and for this long after it. */
+        private const val CLIPBOARD_RESUME_MS = 60_000L
         private val SYMBOL_MODES = setOf(KeyboardMode.SYMBOLS, KeyboardMode.SYMBOLS_MORE)
         private val LETTER_MODES = setOf(KeyboardMode.TEXT, KeyboardMode.EMAIL, KeyboardMode.URL)
     }

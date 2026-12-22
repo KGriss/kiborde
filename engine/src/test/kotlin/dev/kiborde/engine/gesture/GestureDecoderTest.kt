@@ -1,6 +1,7 @@
 package dev.kiborde.engine.gesture
 
 import dev.kiborde.engine.CapsMode
+import dev.kiborde.engine.EngineConfig
 import dev.kiborde.engine.GestureRequest
 import dev.kiborde.engine.KeyboardGeometry
 import dev.kiborde.engine.KibordeEngine
@@ -120,6 +121,10 @@ class GestureDecoderTest {
         assertEquals("maison", engine.decodeGesture(perfect("maison")).suggestions.first().text)
         engine.blacklistWord("maison")
         assertTrue(engine.decodeGesture(perfect("maison")).suggestions.none { it.text == "maison" })
+        // A refused elided form too: "loin" stays, "c'est" goes.
+        assertTrue(engine.decodeGesture(perfect("cest")).suggestions.any { it.text == "c'est" })
+        engine.blacklistWord("c'est")
+        assertTrue(engine.decodeGesture(perfect("cest")).suggestions.none { it.text == "c'est" })
         // A personal word becomes swipeable.
         assertTrue(engine.decodeGesture(perfect("kiborde")).suggestions.none { it.text == "Kiborde" })
         engine.addUserWord("Kiborde")
@@ -127,6 +132,15 @@ class GestureDecoderTest {
         // No geometry yet: the default AZERTY layout is assumed.
         val fresh = KibordeEngine.create(listOf(dict), Files.createTempDirectory("kiborde-gesture").toFile())
         assertEquals("bonjour", fresh.decodeGesture(perfect("bonjour")).suggestions.first().text)
+    }
+
+    @Test
+    fun gesturesWorkWithoutPreparation() {
+        val engine = KibordeEngine.create(listOf(dict), Files.createTempDirectory("kiborde-gesture").toFile(), config = EngineConfig(gestureTyping = false))
+        engine.setKeyboardGeometry(geometry)
+        assertEquals("maison", engine.decodeGesture(perfect("maison")).suggestions.first().text)
+        engine.updateConfig(EngineConfig())
+        assertEquals("bonjour", engine.decodeGesture(perfect("bonjour")).suggestions.first().text)
     }
 
     @Test

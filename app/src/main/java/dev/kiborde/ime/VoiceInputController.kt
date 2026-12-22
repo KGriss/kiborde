@@ -5,10 +5,13 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
+import dev.kiborde.R
 
 /**
  * Voice typing through the system [SpeechRecognizer]: partial results are shown live as composing
@@ -24,6 +27,8 @@ class VoiceInputController(private val context: Context, private val callbacks: 
         fun onVoiceMessage(resId: Int)
     }
 
+    private val handler = Handler(Looper.getMainLooper())
+    private val giveUp = Runnable { cancel() }
     private var recognizer: SpeechRecognizer? = null
     private var lastPartial = ""
     var isListening = false
@@ -46,18 +51,18 @@ class VoiceInputController(private val context: Context, private val callbacks: 
         }
         if (!hasPermission()) {
             PermissionActivity.requestMicrophone(context)
-            callbacks.onVoiceMessage(dev.kiborde.R.string.kb_voice_permission)
+            callbacks.onVoiceMessage(R.string.kb_voice_permission)
             return
         }
         if (!isAvailable()) {
-            callbacks.onVoiceMessage(dev.kiborde.R.string.kb_voice_unavailable)
+            callbacks.onVoiceMessage(R.string.kb_voice_unavailable)
             return
         }
         val r = try {
             SpeechRecognizer.createSpeechRecognizer(context)
         } catch (e: RuntimeException) {
             Log.w(TAG, "createSpeechRecognizer failed", e)
-            callbacks.onVoiceMessage(dev.kiborde.R.string.kb_voice_unavailable)
+            callbacks.onVoiceMessage(R.string.kb_voice_unavailable)
             return
         }
         recognizer = r
@@ -77,31 +82,39 @@ class VoiceInputController(private val context: Context, private val callbacks: 
         } catch (e: RuntimeException) {
             Log.w(TAG, "startListening failed", e)
             release()
-            callbacks.onVoiceMessage(dev.kiborde.R.string.kb_voice_error)
+            callbacks.onVoiceMessage(R.string.kb_voice_error)
         }
     }
 
-    /** Stops listening; the recognizer still delivers its final result. */
+    /** Stops listening; the recognizer still delivers its final result (some never do: see [giveUp]). */
     fun stop() {
         try {
             recognizer?.stopListening()
+            handler.postDelayed(giveUp, FINAL_RESULT_TIMEOUT_MS)
         } catch (_: RuntimeException) {
-            release()
+            cancel()
         }
     }
 
-    /** Cancels without committing anything more than what was already shown. */
+    /** Ends the dictation now, keeping the words already shown. Does nothing when not listening. */
     fun cancel() {
-        if (!isListening && recognizer == null) return
+        if (recognizer == null) return
+        val shown = lastPartial
+        abort()
+        if (shown.isNotBlank()) callbacks.onVoiceFinal(shown) else callbacks.onVoiceCancelled()
+    }
+
+    /** Ends the dictation now without touching the text. */
+    fun abort() {
         try {
             recognizer?.cancel()
         } catch (_: RuntimeException) {
         }
-        if (lastPartial.isNotBlank()) callbacks.onVoiceFinal(lastPartial) else callbacks.onVoiceCancelled()
         release()
     }
 
     private fun release() {
+        handler.removeCallbacks(giveUp)
         try {
             recognizer?.destroy()
         } catch (_: RuntimeException) {
@@ -133,31 +146,33 @@ class VoiceInputController(private val context: Context, private val callbacks: 
         override fun onResults(results: Bundle?) {
             val text = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty()
             val final = text.ifBlank { lastPartial }
-            if (final.isNotBlank()) callbacks.onVoiceFinal(final) else callbacks.onVoiceCancelled()
             release()
+            if (final.isNotBlank()) callbacks.onVoiceFinal(final) else callbacks.onVoiceCancelled()
         }
 
         override fun onError(error: Int) {
             Log.i(TAG, "Recognition error $error")
-            if (lastPartial.isNotBlank()) {
-                callbacks.onVoiceFinal(lastPartial)
+            val shown = lastPartial
+            release()
+            if (shown.isNotBlank()) {
+                callbacks.onVoiceFinal(shown)
             } else {
                 callbacks.onVoiceCancelled()
                 callbacks.onVoiceMessage(
                     if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                        dev.kiborde.R.string.kb_voice_no_match
+                        R.string.kb_voice_no_match
                     } else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-                        dev.kiborde.R.string.kb_voice_permission
+                        R.string.kb_voice_permission
                     } else {
-                        dev.kiborde.R.string.kb_voice_error
+                        R.string.kb_voice_error
                     },
                 )
             }
-            release()
         }
     }
 
     companion object {
         private const val TAG = "KibordeVoice"
+        private const val FINAL_RESULT_TIMEOUT_MS = 4_000L
     }
 }

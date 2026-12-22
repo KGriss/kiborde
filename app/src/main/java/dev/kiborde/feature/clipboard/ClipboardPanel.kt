@@ -68,7 +68,10 @@ object ClipboardPanel : KeyboardPanel {
     @Composable
     override fun Content(host: PanelHost, compact: Boolean) {
         val repo = remember { ClipboardRepository.get(host.context) }
-        LaunchedEffect(repo) { repo.start() } // idempotent; the IME normally already started it
+        LaunchedEffect(repo) {
+            repo.start() // idempotent; the IME normally already started it
+            repo.refresh()
+        }
         val items by repo.items.collectAsState()
         val prefChanges by host.prefs.changes.collectAsState()
         val historyOn = remember(prefChanges) { host.prefs.clipboardHistory }

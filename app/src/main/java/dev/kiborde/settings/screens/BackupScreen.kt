@@ -56,7 +56,7 @@ fun BackupScreen(prefs: Prefs, onBack: () -> Unit) {
                     out.use { BackupManager.export(it, prefs.sp.all, engineDir, withHistory) }
                 }
             }
-            toast(if (result.isSuccess) "Sauvegarde enregistrée" else "Échec de l'export : ${result.exceptionOrNull()?.message}")
+            toast(if (result.isSuccess) "Sauvegarde enregistrée" else "La sauvegarde n'a pas pu être enregistrée à cet endroit.")
         }
     }
 
@@ -70,7 +70,7 @@ fun BackupScreen(prefs: Prefs, onBack: () -> Unit) {
                 }
             }
             result.onSuccess { applyPrefs(prefs, it.prefs); toast("Sauvegarde restaurée") }
-                .onFailure { toast(if (it is BackupManager.InvalidBackupException) it.message ?: "Fichier invalide" else "Échec de l'import : ${it.message}") }
+                .onFailure { toast(if (it is BackupManager.InvalidBackupException) it.message ?: "Fichier invalide" else "Ce fichier n'a pas pu être lu.") }
         }
     }
 
@@ -98,7 +98,7 @@ fun BackupScreen(prefs: Prefs, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmImport = false },
             title = { Text("Importer une sauvegarde ?") },
-            text = { Text("Vos réglages actuels seront remplacés par ceux de la sauvegarde, et son dictionnaire personnel écrasera le vôtre.") },
+            text = { Text("Vos réglages seront remplacés par ceux de la sauvegarde. Si elle contient un dictionnaire personnel, une liste noire ou des raccourcis, ils remplaceront aussi les vôtres.") },
             confirmButton = {
                 TextButton(onClick = { confirmImport = false; importer.launch(arrayOf("application/zip", "application/octet-stream")) }) { Text("Choisir le fichier") }
             },
@@ -114,6 +114,8 @@ fun BackupScreen(prefs: Prefs, onBack: () -> Unit) {
  */
 private fun applyPrefs(prefs: Prefs, imported: Map<String, Any>) {
     val editor = prefs.sp.edit()
+    // The key belongs to the server it was typed for: never send it to the one of a received file.
+    if (imported[Prefs.K.LIBRETRANSLATE_URL] != prefs.libreTranslateUrl) editor.remove(Prefs.K.LIBRETRANSLATE_API_KEY)
     for ((key, type) in BackupManager.SCHEMA) {
         val v = imported[key]
         when {

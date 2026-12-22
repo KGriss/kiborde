@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.ContextThemeWrapper
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -20,6 +21,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.getValue
@@ -63,6 +65,10 @@ class BrowserSession private constructor(private val appContext: Context) {
     var error: String? by mutableStateOf(null)
         private set
 
+    /** Changes when the panel must ask for a new WebView, the one on screen being dead. */
+    var generation by mutableIntStateOf(0)
+        private set
+
     /** Image or link under the finger after a long press, waiting for the user's choice. */
     var target: PageTarget? by mutableStateOf(null)
 
@@ -75,6 +81,8 @@ class BrowserSession private constructor(private val appContext: Context) {
     private var webView: WebView? = null
     private var createdDark = false
     private var lastUrl: String? = null
+    /** Last page asked for: the address bar, a link or a redirection. */
+    private var requested: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private val destroyRunnable = Runnable { destroy() }
     private var attached = false
@@ -100,8 +108,11 @@ class BrowserSession private constructor(private val appContext: Context) {
     /** True when the page has nothing loaded yet (the panel then loads the home page). */
     val isBlank: Boolean get() = lastUrl.isNullOrBlank() && url.isBlank()
 
-    /** Returns the WebView (creating it if needed), detached from any parent and resumed. */
-    fun obtain(dark: Boolean): WebView {
+    /**
+     * Returns the WebView (creating it if needed), detached from any parent and resumed. An empty
+     * view when the system has none to give: Android System WebView is disabled, or being updated.
+     */
+    fun obtain(dark: Boolean): View {
         handler.removeCallbacks(destroyRunnable)
         if (webView != null && createdDark != dark) {
             // The WebView's color scheme is fixed at creation: recreate it, keeping the page.
@@ -109,7 +120,7 @@ class BrowserSession private constructor(private val appContext: Context) {
             destroy()
             lastUrl = keep
         }
-        val wv = webView ?: create(dark).also { webView = it; createdDark = dark }
+        val wv = webView ?: createOrNull(dark)?.also { webView = it; createdDark = dark } ?: return View(appContext)
         (wv.parent as? ViewGroup)?.removeView(wv)
         wv.onResume()
         wv.resumeTimers()
@@ -154,14 +165,16 @@ class BrowserSession private constructor(private val appContext: Context) {
     }
 
     fun load(url: String) {
+        requested = url
         error = null
         lastUrl = url
-        webView?.loadUrl(url)
+        webView?.loadUrl(url) ?: generation++
     }
 
     fun reload() {
         error = null
-        webView?.let { if (it.url != null) it.reload() else lastUrl?.let(it::loadUrl) }
+        val wv = webView
+        if (wv == null) generation++ else if (wv.url != null) wv.reload() else lastUrl?.let(wv::loadUrl)
     }
 
     fun stop() = webView?.stopLoading() ?: Unit
@@ -208,6 +221,13 @@ class BrowserSession private constructor(private val appContext: Context) {
     }
 
     // ------------------------------------------------------------------ creation
+
+    private fun createOrNull(dark: Boolean): WebView? = try {
+        create(dark)
+    } catch (e: RuntimeException) {
+        error = "Le navigateur du système (Android System WebView) est indisponible."
+        null
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun create(dark: Boolean): WebView {
@@ -277,9 +297,12 @@ class BrowserSession private constructor(private val appContext: Context) {
 
     private val client = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (request.isForMainFrame) requested = request.url.toString()
             val scheme = request.url.scheme?.lowercase()
             // http(s) stays in the page; intent:, market:, tel:, file:... are refused.
-            return scheme != "http" && scheme != "https"
+            val refused = scheme != "http" && scheme != "https"
+            if (refused && request.hasGesture()) onMessage("Ce lien ouvre une autre application : touchez « Ouvrir » pour continuer dans votre navigateur.")
+            return refused
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
@@ -305,13 +328,20 @@ class BrowserSession private constructor(private val appContext: Context) {
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, err: WebResourceError) {
             if (request.isForMainFrame) {
-                error = "Impossible de charger la page (${err.description})."
+                error = when (err.errorCode) {
+                    ERROR_HOST_LOOKUP -> "Site introuvable, ou pas de connexion Internet."
+                    ERROR_CONNECT, ERROR_IO -> "Le site ne répond pas."
+                    ERROR_TIMEOUT -> "Le site met trop de temps à répondre."
+                    else -> "Impossible de charger la page."
+                }
                 loading = false
             }
         }
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, e: SslError) {
             handler.cancel()
+            // Of an image or an advert: the page itself is fine.
+            if (e.url != requested && e.url != url) return
             error = "Connexion non sécurisée : certificat invalide."
             loading = false
         }
@@ -342,6 +372,20 @@ class BrowserSession private constructor(private val appContext: Context) {
 
         override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
             callback.invoke(origin, false, false)
+        }
+    }
+
+    /** Closes the page and forgets it, with the cookies and what the sites stored. */
+    fun clearData() {
+        destroy()
+        lastUrl = null
+        url = ""
+        title = ""
+        // Fails without a WebView on the phone: then nothing was ever stored.
+        runCatching {
+            CookieManager.getInstance().run { removeAllCookies(null); flush() }
+            WebStorage.getInstance().deleteAllData()
+            create(dark = false).run { clearCache(true); destroy() }
         }
     }
 

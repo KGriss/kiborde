@@ -4,8 +4,11 @@ import dev.kiborde.engine.correction.AutocorrectPolicy
 import dev.kiborde.engine.correction.CandidateList
 import dev.kiborde.engine.correction.CorrectionParams
 import dev.kiborde.engine.correction.Corrector
-import dev.kiborde.engine.correction.Reviser
+import dev.kiborde.engine.correction.FrenchRules
 import dev.kiborde.engine.correction.LanguageSlot
+import dev.kiborde.engine.correction.ReflexiveRule
+import dev.kiborde.engine.correction.Reviser
+import dev.kiborde.engine.correction.ShortenedJe
 import dev.kiborde.engine.dict.Dictionary
 import dev.kiborde.engine.emoji.EmojiData
 import dev.kiborde.engine.emoji.EmojiSuggester
@@ -13,6 +16,7 @@ import dev.kiborde.engine.gesture.GestureDecoder
 import dev.kiborde.engine.multilang.LanguageMixer
 import dev.kiborde.engine.prediction.Predictor
 import dev.kiborde.engine.shortcuts.Shortcuts
+import dev.kiborde.engine.shortcuts.SpokenFrench
 import dev.kiborde.engine.spatial.SpatialModel
 import dev.kiborde.engine.spatial.StandardLayouts
 import dev.kiborde.engine.spatial.TouchAdaptation
@@ -43,7 +47,7 @@ class KibordeEngine private constructor(
     userDataDir: File,
     emojiData: EmojiData?,
     private var config: EngineConfig,
-    private var params: CorrectionParams,
+    private val params: CorrectionParams,
 ) : SuggestionEngine {
 
     private val userData = UserData(userDataDir).also { it.load() }
@@ -75,11 +79,13 @@ class KibordeEngine private constructor(
     }
 
     // Gesture typing: see dev.kiborde.engine.gesture.GestureDecoder.
-    private val gestureDecoder = GestureDecoder().also { it.prepareAsync(dictionaries, DEFAULT_GEOMETRY) }
+    private var gestureDecoder = newGestureDecoder()
+
+    private fun newGestureDecoder() = GestureDecoder().also { if (config.gestureTyping) it.prepareAsync(dictionaries, activeGeometry) }
 
     override fun decodeGesture(request: GestureRequest): SuggestionResult {
         for (slot in slots) slot.neuralWeight = neuralWeight()
-        return gestureDecoder.decode(request, if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, slots, userLexicon)
+        return gestureDecoder.decode(request, if (geometry.keys.isEmpty()) DEFAULT_GEOMETRY else geometry, slots, userLexicon, ::isBlocked)
     }
 
     /** Weight of the neural model in this request's scores (0 when disabled). */
@@ -90,24 +96,11 @@ class KibordeEngine private constructor(
 
     /** Applies new user settings (cheap: no dictionary reload). */
     fun updateConfig(config: EngineConfig) {
+        val gesturesChanged = config.gestureTyping != this.config.gestureTyping
         this.config = config
         applyConfig()
+        if (gesturesChanged) gestureDecoder = newGestureDecoder()
     }
-
-    /** Replaces the tuning parameters (benchmarks and experiments). */
-    fun updateParams(params: CorrectionParams) {
-        this.params = params
-        corrector.updateParams(params)
-        predictor.updateParams(params)
-        policy.updateParams(params)
-        reviser.updateParams(params.revision)
-        mixer.setRates(params.languageEvidenceWeight, params.languageEvidenceDecay)
-        rebuildSpatial()
-        rebuildUserLexicon()
-    }
-
-    /** Languages actually used, primary first (enabled languages that have a dictionary). */
-    val activeLanguages: List<String> get() = slots.map { it.dict.language }
 
     override fun setKeyboardGeometry(geometry: KeyboardGeometry) {
         this.geometry = geometry
@@ -152,25 +145,15 @@ class KibordeEngine private constructor(
     private fun recordTouches(typed: TypedWord, word: String) {
         val g = activeGeometry
         val layout = TouchAdaptation.layoutId(g)
-        val keys = touchKeys(g)
         for (i in word.indices) {
             val t = typed.touches[i]
             if (!t.isValid) continue
-            val k = keys[CharFolding.fold(word[i])] ?: continue
+            // An accent added by the correction was not tapped: "é" typed as "e" is a tap on "e".
+            val tapped = typed.text[i].takeIf { CharFolding.fold(it) == CharFolding.fold(word[i]) } ?: word[i]
+            val k = g.keys.getOrNull(spatial.keyIndex(tapped)) ?: continue
             userData.touch.record(layout, k.char, (t.x - k.centerX) / g.mostCommonKeyWidth, (t.y - k.centerY) / g.mostCommonKeyHeight)
         }
         if (userData.touch.samples - touchSamplesAtBuild >= TOUCH_REBUILD_EVERY) rebuildSpatial()
-    }
-
-    private var touchKeysFor: KeyboardGeometry? = null
-    private var touchKeysMap: Map<Char, KeyBox> = emptyMap()
-
-    private fun touchKeys(g: KeyboardGeometry): Map<Char, KeyBox> {
-        if (touchKeysFor !== g) {
-            touchKeysMap = g.keys.associateBy { CharFolding.fold(it.char) }
-            touchKeysFor = g
-        }
-        return touchKeysMap
     }
 
     override fun suggest(request: SuggestionRequest): SuggestionResult {
@@ -206,13 +189,15 @@ class KibordeEngine private constructor(
         val ownExpansion = shortcuts.userExpansion(typed)
         val typedBlocked = isBlocked(typed)
         val protected = AutocorrectPolicy.isProtected(typed, caps, ::isKnownWord) || (userData.history.isReverted(typed) && !typedBlocked) ||
-            (shortcuts.isShortcut(typed) && !typedBlocked) || corrector.literalIsUserWord
+            (shortcuts.isShortcut(typed) && !typedBlocked) || corrector.literalIsUserWord ||
+            (writesFrench && !typedBlocked && SpokenFrench.isMeant(typed, context.lastOrNull()))
         val sentenceStart = ngramContext.lastOrNull().let { it == null || it == Tokenizer.SENTENCE_START }
         val capitalizedName = !sentenceStart && typed[0].isUpperCase() && caps != CapsMode.ALL
         val variant = if (typedBlocked) blockedWordVariant(typed, ranked) else -1
         val ac = when {
             !config.autocorrectEnabled || protected || ownExpansion != null -> -1
             variant >= 0 -> variant
+            !typedBlocked && ShortenedJe.isMeant(typed) -> -1
             // A real word, refused as a suggestion but typed on purpose. (A refused typo is still corrected.)
             typedBlocked && inDictionaries(typed) -> -1
             // "ca" with "ça" blacklisted: the right answer was refused, any other one is wrong.
@@ -231,12 +216,16 @@ class KibordeEngine private constructor(
         } else if (ac >= 0) {
             autoCorrection = Suggestion(applyCaps(textOf(ac), caps), SuggestionKind.CORRECTION, candidates.score[ac], fromHistory(ac))
         }
-        if (autoCorrection != null) {
-            out += autoCorrection
-            seen += CharFolding.lower(autoCorrection.text)
+        if (config.autocorrectEnabled && !protected && !typedBlocked && ownExpansion == null) {
+            frenchRule(typed, context, autoCorrection?.text ?: typed)?.let { autoCorrection = Suggestion(applyCaps(it, caps), SuggestionKind.CORRECTION, literalScore) }
+        }
+        autoCorrection?.let {
+            out += it
+            seen += CharFolding.lower(it.text)
             out += Suggestion(typed, SuggestionKind.TYPED, literalScore)
             seen += CharFolding.lower(typed)
-        } else if (corrector.literalKnown) {
+        }
+        if (autoCorrection == null && corrector.literalKnown) {
             out += Suggestion(typed, SuggestionKind.TYPED, literalScore)
             seen += CharFolding.lower(typed)
         }
@@ -259,6 +248,13 @@ class KibordeEngine private constructor(
             for (e in emoji.suggest(autoCorrection?.text ?: typed, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
         }
         return SuggestionResult(out, autoCorrection, corrector.literalKnown || corrector.literalKnownAnyCase)
+    }
+
+    /** What [FrenchRules] make of [word], the text about to replace [typed] (or [typed] itself), or null. */
+    private fun frenchRule(typed: String, context: List<String>, word: String): String? {
+        val french = slots.firstOrNull()?.takeIf { it.dict.language == "fr" } ?: return null
+        return FrenchRules.onWord(context, word, french.dict::contains)
+            ?.takeUnless { isBlocked(it) || userData.history.isRevertedPair(typed, it) }
     }
 
     /** Result for a word the corrector does not handle (digits, symbols, too long). */
@@ -414,7 +410,7 @@ class KibordeEngine private constructor(
                 val row = history.successors(p2, p1)
                 val next = row.maxByOrNull { it.value }?.key ?: break
                 if (next.endsWith('\'') || Tokenizer.isBoundary(next) || isBlocked(next) || !isPhraseStep(row, next)) break
-                words += history.formOf(next) ?: next
+                words += displayForm(next)
                 p2 = p1
                 p1 = next
             }
@@ -422,6 +418,12 @@ class KibordeEngine private constructor(
             val phrase = words.joinToString(" ")
             if (!isBlocked(phrase) && out.none { it.text.equals(phrase, ignoreCase = true) }) out[j] = s.copy(text = phrase, fromUserHistory = false)
         }
+    }
+
+    /** A learned word as it is written: "soir", even if last seen in "Soir de match". */
+    private fun displayForm(lower: String): String {
+        val form = userData.history.formOf(lower) ?: lower
+        return slots.firstNotNullOfOrNull { s -> s.dict.tokenId(form).takeIf { it >= 0 }?.let(s.vocab::text) } ?: form
     }
 
     private fun isPhraseStep(row: Map<String, Float>, word: String): Boolean {
@@ -443,26 +445,32 @@ class KibordeEngine private constructor(
         val history = userData.history
         for (token in tokens) {
             if (token.length > MAX_LEARNED_LENGTH) return
+            val form = history.formOf(CharFolding.lower(token))
             val before = history.count(token)
-            history.recordCommit(previous, token, previous2 = previous2)
-            for (slot in slots) slot.recordCommit(previous, token, 1f, previous2)
+            if (history.recordCommit(previous, token, previous2 = previous2)) {
+                for (slot in slots) slot.rebuildHistory(history)
+                lexiconChanged = true
+            } else {
+                for (slot in slots) slot.recordCommit(previous, token, 1f, previous2)
+            }
             if (before < LEARN_THRESHOLD && history.count(token) >= LEARN_THRESHOLD && !inDictionaries(token)) lexiconChanged = true
             previous2 = previous
             previous = token
+            if (form != null && form != history.formOf(CharFolding.lower(token))) lexiconChanged = true
         }
         userData.markHistoryDirty()
         if (lexiconChanged) rebuildUserLexicon()
     }
 
-    override fun onAutocorrectReverted(typed: String, corrected: String) {
+    override fun onAutocorrectReverted(typed: String, corrected: String, learningAllowed: Boolean) {
         pendingTouches = null
         // One undo must not cancel an explicit order for good (blacklist, own shortcut).
         if (isBlocked(typed) || shortcuts.userExpansion(typed) != null) return
-        val history = userData.history
         // Only the refusal is recorded here: the restored word is learned when the IME reports
         // its commit, so that one use is not counted twice.
-        history.recordRevert(typed, corrected)
-        userData.markHistoryDirty()
+        val keep = learningAllowed && config.learningEnabled
+        userData.history.recordRevert(typed, corrected, keep)
+        if (keep) userData.markHistoryDirty()
     }
 
     override fun addUserWord(word: String) {
@@ -506,6 +514,16 @@ class KibordeEngine private constructor(
         val slot = slots.firstOrNull() ?: return null
         val dict = slot.dict
         val prev = request.previousTokens
+        val following = request.nextTokens.firstOrNull()?.takeUnless(Tokenizer::isBoundary)
+        if (dict.language == "fr" && following != null && ReflexiveRule.applies(prev, lower, following) &&
+            !userData.history.isRevertedPair("c'est", "s'est")
+        ) {
+            return Revision(word, RULE_MARGIN, elision = "s'")
+        }
+        if (dict.language == "fr" && following != null) {
+            FrenchRules.onNextWord(prev, lower, following)?.takeUnless { isBlocked(it) || userData.history.isRevertedPair(word, it) }
+                ?.let { return Revision(inCaseOf(word, it), RULE_MARGIN) }
+        }
         val v = dict.tokenId(prev.lastOrNull())
         val u = if (v >= 0 && !Tokenizer.isBoundary(prev.lastOrNull())) dict.tokenId(prev.getOrNull(prev.size - 2)) else -1
         // Following words only: a boundary marker is not a word to score. Without any word, the
@@ -521,12 +539,13 @@ class KibordeEngine private constructor(
             previousTokens = prev.takeLast(Tokenizer.MAX_CONTEXT),
             nextWords = next,
         ) ?: return null
-        val text = when {
-            word.length > 1 && word.all { !it.isLetter() || it.isUpperCase() } -> r.text.uppercase()
-            word[0].isUpperCase() -> CharFolding.capitalizeFirst(r.text)
-            else -> r.text
-        }
-        return Revision(text, r.margin)
+        return Revision(inCaseOf(word, r.text), r.margin)
+    }
+
+    private fun inCaseOf(word: String, text: String): String = when {
+        word.length > 1 && word.all { !it.isLetter() || it.isUpperCase() } -> text.uppercase()
+        word[0].isUpperCase() -> CharFolding.capitalizeFirst(text)
+        else -> text
     }
 
     override fun clearLearnedData() {
@@ -570,15 +589,19 @@ class KibordeEngine private constructor(
     private fun rebuildUserLexicon() {
         val entries = ArrayList<UserLexicon.Entry>()
         for (w in userData.userWords) {
-            if (!isBlocked(w)) entries += UserLexicon.Entry(w, params.userWordLogProb, true)
+            if (!isBlocked(w)) entries += UserLexicon.Entry(w, params.userWordLogProb)
         }
         for ((form, count) in userData.history.frequentForms(LEARN_THRESHOLD)) {
             val lower = CharFolding.lower(form)
             if (isBlocked(lower) || inDictionaries(lower) || !form.all { it.isLetter() || it == '\'' || it == '-' }) continue
-            entries += UserLexicon.Entry(form, params.userWordLogProb - 1f + min(2f, 0.5f * ln(count)), false)
+            entries += UserLexicon.Entry(form, params.userWordLogProb - 1f + min(2f, 0.5f * ln(count)))
         }
+        // Even those a dictionary has, as a brand ("TikTok") or as English ("fail"): words like any other here.
+        if (writesFrench) SpokenFrench.WORDS.filterNot(::isBlocked).mapTo(entries) { UserLexicon.Entry(it, SPOKEN_LOG_PROB, builtIn = true) }
         userLexicon = UserLexicon.build(entries)
     }
+
+    private val writesFrench: Boolean get() = slots.any { it.dict.language == "fr" }
 
     /**
      * Multilingual: the languages that explain the previous word badly (rare or unknown there)
@@ -652,7 +675,8 @@ class KibordeEngine private constructor(
     private fun fromHistory(i: Int): Boolean {
         val c = activeCandidates
         val source = c.source[i].toInt()
-        return source == CandidateList.SOURCE_USER || slotBySource[source]!!.inHistory(c.word[i])
+        if (source == CandidateList.SOURCE_USER) return !userLexicon.isBuiltIn(c.word[i])
+        return slotBySource[source]!!.inHistory(c.word[i])
     }
 
     companion object {
@@ -660,10 +684,14 @@ class KibordeEngine private constructor(
         private const val MAX_RANKED = 40
         private const val MAX_EMOJI = 2
         /** Cap of [weighLanguagesByContext]'s evidence (ln units, before its weight). */
-        private const val MAX_CONTEXT_LANGUAGE_EVIDENCE = 8f
+        private const val MAX_CONTEXT_LANGUAGE_EVIDENCE = 8f        /** Margin reported for the corrections of [FrenchRules], which have no score. */
+        private const val RULE_MARGIN = 10f
         /** Words of a phrase suggestion (the predicted word included). */
         private const val MAX_PHRASE_WORDS = 3
         private const val MAX_LEARNED_LENGTH = 40
+
+        /** ln P of the words of [SpokenFrench]: rare, but known. */
+        private const val SPOKEN_LOG_PROB = -12f
 
         /** Count (with decay) from which a word typed by the user becomes known. */
         private const val LEARN_THRESHOLD = 1.5f

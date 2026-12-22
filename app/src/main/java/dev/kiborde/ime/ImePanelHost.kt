@@ -2,9 +2,7 @@ package dev.kiborde.ime
 
 import android.content.ClipDescription
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import androidx.compose.runtime.State
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
@@ -27,6 +25,8 @@ class ImePanelHost(
     private val logic get() = service.inputLogic
     private val connector get() = service.connector
 
+    override val inputSession: Int get() = service.inputSession
+
     override fun commitText(text: String) {
         if (text.isEmpty()) return
         logic.commitExternalText(text)
@@ -40,12 +40,7 @@ class ImePanelHost(
         val accepted = EditorInfoCompat.getContentMimeTypes(info)
         if (accepted.none { ClipDescription.compareMimeTypes(mimeType, it) }) return false
         val content = InputContentInfoCompat(uri, ClipDescription(description, arrayOf(mimeType)), null)
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
-            InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION
-        } else {
-            service.grantUriPermission(info.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            0
-        }
+        val flags = InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION
         logic.finishComposing()
         return try {
             InputConnectionCompat.commitContent(ic, info, content, flags, null)
@@ -64,6 +59,8 @@ class ImePanelHost(
     override fun selectedText(): String? = connector.getSelectedText()?.toString()
     override fun fullText(): String? = connector.getExtractedText()?.toString()
 
+    override val isPasswordField: Boolean get() = service.isPasswordField
+
     override fun replaceFullText(text: String) {
         logic.finishComposing()
         val current = connector.getExtractedText()
@@ -75,6 +72,8 @@ class ImePanelHost(
         }
         connector.commitText(text)
         connector.endBatchEdit()
+        // The cursor may not move, and then nothing says that the text changed.
+        logic.reloadText()
     }
 
     override fun sendKey(keyCode: Int, metaState: Int) {

@@ -69,15 +69,24 @@ object TextHelpers {
         return len
     }
 
-    /** Length of the first grapheme cluster of [text]. */
-    fun firstGraphemeLength(text: CharSequence): Int {
-        if (text.isEmpty()) return 0
-        if (text.length == 1) return 1
-        val s = text.toString()
+    /** Chars in the last [n] characters of [text] (an emoji or an accented letter counts as one). */
+    fun charsBack(text: CharSequence, n: Int): Int = steps(text, n, back = true)
+
+    /** Chars in the first [n] characters of [text]. */
+    fun charsForward(text: CharSequence, n: Int): Int = steps(text, n, back = false)
+
+    private fun steps(text: CharSequence, n: Int, back: Boolean): Int {
+        val s = if (back) text.takeLast(n * 12).toString() else text.toString()
         val it = BreakIterator.getCharacterInstance()
         it.setText(s)
-        val next = it.next()
-        return if (next == BreakIterator.DONE || next <= 0) 1 else next
+        if (back) it.last() else it.first()
+        var pos = it.current()
+        repeat(n) { _ ->
+            val next = if (back) it.previous() else it.next()
+            if (next == BreakIterator.DONE) return@repeat
+            pos = next
+        }
+        return if (back) s.length - pos else pos
     }
 
     /**

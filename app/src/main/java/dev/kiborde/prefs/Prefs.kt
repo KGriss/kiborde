@@ -32,6 +32,7 @@ class Prefs private constructor(context: Context) {
      * delayed or dropped, which left the settings screens showing stale values until reopened.
      */
     fun notifyChanged(key: String) {
+        if (key in HISTORIES) return
         synchronized(_changes) { _changes.value = (_changes.value.first + 1) to key }
     }
 
@@ -214,6 +215,9 @@ class Prefs private constructor(context: Context) {
 
     companion object {
         const val FILE_NAME = "kiborde_prefs"
+
+        /** Stored here too, but not settings: nobody has to rebuild the keyboard for them. */
+        private val HISTORIES = setOf("emoji_recents", "kaomoji_recents", K.MEME_RECENT_SEARCHES)
         const val DEFAULT_MEME_SUBREDDITS = "rance,FrenchMemes,MemesFR,moi_dlvv,memes,me_irl,dankmemes,wholesomememes"
 
         @Volatile

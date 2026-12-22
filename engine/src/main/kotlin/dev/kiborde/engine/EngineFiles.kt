@@ -13,8 +13,6 @@ object EngineFiles {
     /** Where the user taps each key. */
     const val TOUCH = "touch_offsets.tsv"
 
-    /** Files written by the user (kept when learned data is cleared). */
-    val EDITABLE = listOf(USER_WORDS, BLACKLIST, SHORTCUTS)
     /** Files learned from typing (cleared by "clear learned data", optional in backups). */
     val LEARNED = listOf(HISTORY, TOUCH)
 }

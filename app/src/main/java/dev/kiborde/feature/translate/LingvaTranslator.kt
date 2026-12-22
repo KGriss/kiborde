@@ -3,6 +3,7 @@ package dev.kiborde.feature.translate
 import dev.kiborde.feature.net.NetError
 import dev.kiborde.feature.net.NetException
 import dev.kiborde.feature.net.fetchRaw
+import dev.kiborde.feature.net.private
 import kotlinx.coroutines.CancellationException
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -34,7 +35,7 @@ class LingvaTranslator(
                     .addPathSegment(code(target))
                     .addPathSegment(text)
                     .build()
-                val resp = client.fetchRaw(Request.Builder().url(url).build())
+                val resp = client.fetchRaw(Request.Builder().url(url).private().build())
                 if (!resp.isSuccessful) throw NetException.fromHttpStatus(resp.code)
                 return parse(resp.body)
             } catch (e: CancellationException) {

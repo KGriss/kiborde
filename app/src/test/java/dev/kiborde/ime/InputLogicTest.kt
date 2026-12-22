@@ -22,7 +22,6 @@ class InputLogicTest {
     private val textField = FieldConfig.from(
         InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
         EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION,
-        0, 0,
     )
 
     @Before
@@ -38,9 +37,10 @@ class InputLogicTest {
         start(textField)
     }
 
-    private fun start(field: FieldConfig, settings: TypingSettings = TypingSettings()) {
+    private fun start(field: FieldConfig, settings: TypingSettings = TypingSettings(autoSpaceAfterPunctuation = false)) {
         logic.settings = settings
-        logic.startInput(field.copy(initialSelStart = editor.selStart, initialSelEnd = editor.selEnd))
+        logic.setInitialSelection(editor.selStart, editor.selEnd)
+        logic.startInput(field)
     }
 
     /** Types [s] key by key (no shift handling: letters are given already cased). */
@@ -113,6 +113,14 @@ class InputLogicTest {
     }
 
     @Test
+    fun endOfANumberOrOfANameIsNotLearnedAsAWord() {
+        type("la 2eme fois ")
+        assertEquals(listOf("eme"), backend.commits.filterNot { it.learningAllowed }.map { it.committed })
+        assertEquals("fois", backend.commits.last().committed)
+        assertTrue(backend.commits.last().learningAllowed)
+    }
+
+    @Test
     fun revertedWordIsReportedOnceWhenTheSpaceIsTypedAgain() {
         correction("bonjoru", "bonjour")
         type("bonjoru <")
@@ -174,7 +182,7 @@ class InputLogicTest {
         type("je pense à la ")
         assertEquals("je pense à la ", editor.toString())
         backend.revisions["mange une"] = "manger"
-        start(textField, TypingSettings(autocorrect = false))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, autocorrect = false))
         type("je vais mange une ")
         assertEquals("je pense à la je vais mange une ", editor.toString())
     }
@@ -235,7 +243,7 @@ class InputLogicTest {
     @Test
     fun noAutocorrectionInEmailField() {
         correction("bonjoru", "bonjour")
-        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0, 0, 0))
+        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0))
         type("bonjoru ")
         assertEquals("bonjoru ", editor.toString())
     }
@@ -243,7 +251,7 @@ class InputLogicTest {
     @Test
     fun noAutocorrectionWhenDisabled() {
         correction("bonjoru", "bonjour")
-        start(textField, TypingSettings(autocorrect = false))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, autocorrect = false))
         type("bonjoru ")
         assertEquals("bonjoru ", editor.toString())
     }
@@ -261,7 +269,7 @@ class InputLogicTest {
 
     @Test
     fun phantomSpaceNotDoubledBySpaceWithoutDoubleSpacePeriod() {
-        start(textField, TypingSettings(doubleSpacePeriod = false))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, doubleSpacePeriod = false))
         type("bonj")
         logic.pickSuggestion(Suggestion("bonjour", SuggestionKind.COMPLETION, 1f))
         editor.flushUpdates()
@@ -271,7 +279,7 @@ class InputLogicTest {
 
     @Test
     fun frenchSpacingBeforeQuestionMarkAfterPick() {
-        start(textField, TypingSettings(frenchPunctuationSpacing = true))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, frenchPunctuationSpacing = true))
         type("quoi")
         logic.pickSuggestion(Suggestion("quoi", SuggestionKind.TYPED, 1f))
         editor.flushUpdates()
@@ -281,7 +289,7 @@ class InputLogicTest {
 
     @Test
     fun frenchSpacingWhenTypingDirectly() {
-        start(textField, TypingSettings(frenchPunctuationSpacing = true))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, frenchPunctuationSpacing = true))
         type("quoi?")
         assertEquals("quoi ?", editor.toString())
         editor.setTextExternally("")
@@ -292,14 +300,14 @@ class InputLogicTest {
 
     @Test
     fun frenchGuillemets() {
-        start(textField, TypingSettings(frenchPunctuationSpacing = true))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, frenchPunctuationSpacing = true))
         type("«oui»")
         assertEquals("« oui »", editor.toString())
     }
 
     @Test
     fun noFrenchSpacingInTimes() {
-        start(textField, TypingSettings(frenchPunctuationSpacing = true))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, frenchPunctuationSpacing = true))
         type("12:30")
         assertEquals("12:30", editor.toString())
     }
@@ -314,7 +322,7 @@ class InputLogicTest {
 
     @Test
     fun elisionWithTypographicApostrophe() {
-        start(textField, TypingSettings(typographicApostrophe = true))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, typographicApostrophe = true))
         type("qu'il ")
         assertEquals("qu’il ", editor.toString())
         assertEquals(listOf("qu'", "il"), backend.commits.map { it.committed })
@@ -357,7 +365,7 @@ class InputLogicTest {
 
     @Test
     fun doubleSpaceDisabled() {
-        start(textField, TypingSettings(doubleSpacePeriod = false))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, doubleSpacePeriod = false))
         type("salut  ")
         assertEquals("salut  ", editor.toString())
     }
@@ -434,7 +442,7 @@ class InputLogicTest {
     fun enterPerformsActionOrNewline() {
         type("salut\n")
         assertEquals("salut\n", editor.toString())
-        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEND, 0, 0))
+        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEND))
         type("ok")
         logic.onEnter()
         assertEquals(listOf(EditorInfo.IME_ACTION_SEND), editor.actions)
@@ -459,7 +467,7 @@ class InputLogicTest {
 
     @Test
     fun noAutoCapsWhenDisabled() {
-        start(textField, TypingSettings(autoCapitalization = false))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, autoCapitalization = false))
         assertEquals(ShiftState.OFF, logic.shift.state)
     }
 
@@ -595,8 +603,269 @@ class InputLogicTest {
         type("?")
         assertEquals("?", editor.toString())
         editor.setTextExternally("")
-        start(textField, TypingSettings(language = "en"))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, language = "en"))
         type("what?")
         assertEquals("what?", editor.toString())
+    }
+
+    // ------------------------------------------------------------------ with the shipped settings
+
+    /** A field with the settings a new user has. */
+    private fun startShipped(field: FieldConfig = textField) = start(field, TypingSettings())
+
+    // Passwords and codes
+
+    @Test
+    fun passwordsAreTypedExactly() {
+        for (variation in listOf(InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) {
+            editor.setTextExternally("")
+            startShipped(FieldConfig.from(InputType.TYPE_CLASS_TEXT or variation, 0))
+            logic.settings = TypingSettings(typographicApostrophe = true, frenchPunctuationSpacing = true)
+            type("Passw0rd!x.y  z'a?b ,c")
+            assertEquals("Passw0rd!x.y  z'a?b ,c", editor.toString())
+        }
+    }
+
+    @Test
+    fun fieldsWithoutSuggestionsAreTypedExactly() {
+        startShipped(FieldConfig.from(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 0))
+        type("jean.dupont ab,c ")
+        assertEquals("jean.dupont ab,c ", editor.toString())
+    }
+
+    // What may be learned
+
+    @Test
+    fun fieldsWithoutSuggestionsAreNotLearned() {
+        startShipped(FieldConfig.from(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 0))
+        type("jdupont42 ab ")
+        assertTrue(backend.commits.none { it.learningAllowed })
+    }
+
+    // Incognito
+
+    @Test
+    fun undoneCorrectionIsNotLearnedInIncognito() {
+        start(textField, TypingSettings(learning = false))
+        correction("bonjoru", "bonjour")
+        type("bonjoru <")
+        assertEquals(listOf(false), backend.revertLearning)
+    }
+
+    // Smileys
+
+    @Test
+    fun smileysStayWhole() {
+        for (smiley in listOf(":)", ":(", ";)", ":/", ":D", ":p", ":P", ":o", ":*", ":|", ":-)", ":'(")) {
+            editor.setTextExternally("")
+            startShipped()
+            type("salut $smiley ok")
+            assertEquals("salut $smiley ok", editor.toString())
+        }
+    }
+
+    @Test
+    fun aWordAfterAColonKeepsItsSpace() {
+        startShipped()
+        type("exemple:pomme")
+        assertEquals("exemple: pomme", editor.toString())
+        type(" et:D'accord")
+        assertEquals("exemple: pomme et: D'accord", editor.toString())
+    }
+
+    // Addresses
+
+    @Test
+    fun addressesStayWhole() {
+        for (address in listOf(
+            "google.com", "www.youtube.com", "https://github.com/a?b=c", "jean.dupont@gmail.com", "exemple.fr/page?x", "http://a.b.org",
+        )) {
+            editor.setTextExternally("")
+            startShipped()
+            type("va sur $address ")
+            assertEquals("va sur $address ", editor.toString())
+        }
+    }
+
+    @Test
+    fun aSentenceAfterAPeriodIsNotAnAddress() {
+        startShipped()
+        type("fini.Comme ça")
+        assertEquals("fini. Comme ça", editor.toString())
+        // A space typed by hand is never taken back.
+        type(". com ")
+        assertEquals("fini. Comme ça. com ", editor.toString())
+    }
+
+    // Automatic space after a suggestion
+
+    @Test
+    fun spaceAfterAPickedSuggestionIsAbsorbedEvenRightAfterAnotherOne() {
+        startShipped()
+        type("je ")
+        now += 100
+        logic.pickSuggestion(Suggestion("suis", SuggestionKind.PREDICTION, 1f))
+        editor.flushUpdates()
+        now -= 100
+        type(" ")
+        assertEquals("je suis ", editor.toString())
+        type(" ")
+        assertEquals("je suis. ", editor.toString())
+    }
+
+    // Swipes
+
+    @Test
+    fun backspaceSwipeSelectsMoreWordsAsItGoes() {
+        type("un deux trois quatre")
+        for (words in 1..3) {
+            logic.selectWordsBackward(words)
+            editor.flushUpdates()
+        }
+        assertEquals(3, editor.selStart)
+        logic.selectWordsBackward(2)
+        editor.flushUpdates()
+        logic.endBackspaceSwipe()
+        editor.flushUpdates()
+        assertEquals("un deux ", editor.toString())
+        type("fin")
+        assertEquals("un deux fin", editor.toString())
+    }
+
+    // Swipe on the space bar
+
+    @Test
+    fun fastSpaceSwipeLosesNoStep() {
+        type("abc \uD83D\uDE00 def ")
+        logic.setCursorGestureActive(true)
+        repeat(5) { logic.moveCursor(-1) } // No report from the editor in between.
+        editor.flushUpdates()
+        assertEquals("abc \uD83D\uDE00".length, editor.selStart)
+        logic.moveCursor(-1)
+        assertEquals(4, editor.selStart)
+        logic.moveCursor(1)
+        logic.moveCursor(1)
+        editor.flushUpdates()
+        assertEquals("abc \uD83D\uDE00 ".length, editor.selStart)
+    }
+
+    // Keyboard hidden and shown again
+
+    @Test
+    fun keyboardShownAgainUsesTheCurrentCursor() {
+        type("bonjour tout le monde")
+        logic.finishInput()
+        editor.userMoveCursor(7)
+        logic.startInput(textField)
+        type("a")
+        assertEquals("bonjoura tout le monde", editor.toString())
+        editor.flushUpdates()
+        assertEquals(8, logic.selStart)
+    }
+
+    @Test
+    fun wordInProgressSurvivesARestart() {
+        type("bonj")
+        logic.setInitialSelection(4, 4)
+        logic.startInput(textField)
+        type("our ")
+        assertEquals("bonjour ", editor.toString())
+    }
+
+    // Input restarted by the app
+
+    @Test
+    fun capsLockSurvivesARestart() {
+        logic.onShiftLongPress()
+        logic.startInput(textField, restarting = true)
+        assertEquals(ShiftState.LOCKED, logic.shift.state)
+        logic.startInput(textField)
+        assertEquals(ShiftState.AUTO, logic.shift.state)
+    }
+
+    // Selection
+
+    @Test
+    fun reversedSelectionIsReplaced() {
+        type("un deux trois")
+        editor.userMoveCursor(3, 7)
+        logic.onUpdateSelection(7, 3, -1, -1)
+        assertEquals(3, logic.selStart)
+        assertEquals(7, logic.selEnd)
+        type("<")
+        assertEquals("un  trois", editor.toString())
+    }
+
+    // Dictation
+
+    @Test
+    fun dictationReplacesNothingAroundIt() {
+        startShipped()
+        type("je pense que")
+        logic.setVoiceComposing("tu as")
+        logic.setVoiceComposing("tu as raison")
+        editor.flushUpdates()
+        logic.commitVoice("tu as raison")
+        editor.flushUpdates()
+        assertEquals("je pense que tu as raison ", editor.toString())
+        type(". ")
+        assertEquals("je pense que tu as raison. ", editor.toString())
+        logic.setVoiceComposing("bonjour")
+        logic.cancelVoiceComposing()
+        editor.flushUpdates()
+        assertEquals("je pense que tu as raison. ", editor.toString())
+    }
+
+    @Test
+    fun movingTheCursorEndsTheDictation() {
+        var interrupted = 0
+        logic.listener = object : InputLogic.Listener {
+            override fun onSuggestions(update: SuggestionsUpdate) = Unit
+            override fun onShiftStateChanged(state: ShiftState) = Unit
+            override fun onVoiceInterrupted() { interrupted++ }
+        }
+        type("un deux ")
+        logic.setVoiceComposing("trois")
+        editor.flushUpdates()
+        assertEquals(0, interrupted)
+        editor.userMoveCursor(2)
+        assertEquals(1, interrupted)
+        assertEquals("un deux trois", editor.toString())
+    }
+
+    // Capitals of the dictation
+
+    @Test
+    fun dictationStartsSentencesWithACapital() {
+        startShipped()
+        logic.commitVoice("bonjour à tous")
+        assertEquals("Bonjour à tous ", editor.toString())
+    }
+
+    // End of a message: button of the app
+
+    @Test
+    fun lastWordOfAMessageSentByTheAppIsLearned() {
+        type("salut mdr")
+        editor.setTextExternally("")
+        editor.flushUpdates()
+        assertEquals("mdr", backend.commits.last().committed)
+        // Moving the cursor to the start is not sending.
+        type("coucou toi")
+        val count = backend.commits.size
+        editor.userMoveCursor(0)
+        assertEquals(count, backend.commits.size)
+    }
+
+    // End of a message: Enter
+
+    @Test
+    fun enterLooksAtTheLastWordAgain() {
+        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEND))
+        backend.revisions["parti <s>"] = "parties"
+        type("elles sont parti")
+        logic.onEnter()
+        assertEquals("elles sont parties", editor.toString())
+        assertEquals(EditorInfo.IME_ACTION_SEND, editor.actions.single())
     }
 }

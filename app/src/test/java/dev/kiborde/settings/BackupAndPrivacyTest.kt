@@ -87,6 +87,15 @@ class BackupAndPrivacyTest {
         assertFalse(File(tmp.root, "evil.txt").exists())
     }
 
+    @Test(expected = BackupManager.InvalidBackupException::class)
+    fun refusesAnArchiveOfManyFiles() {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(out).use { zip ->
+            for (i in 0..60) { zip.putNextEntry(java.util.zip.ZipEntry("photo$i.jpg")); zip.closeEntry() }
+        }
+        BackupManager.import(ByteArrayInputStream(out.toByteArray()), File(tmp.root, "many"))
+    }
+
     @Test fun clearLearnedDataKeepsUserFiles() {
         val files = File(tmp.root, "files").also { it.mkdirs() }
         val eng = File(files, "engine").also { it.mkdirs() }
@@ -96,13 +105,5 @@ class BackupAndPrivacyTest {
         assertEquals(2, PrivacyCleaner.clearLearnedData(files))
         assertTrue(File(eng, "user_words.txt").exists())
         assertEquals(listOf("user_words.txt"), eng.list()!!.toList())
-    }
-
-    @Test fun clearClipboardRemovesMatchingFilesOnly() {
-        val files = File(tmp.root, "files2").also { it.mkdirs() }
-        File(files, "clipboard.json").writeText("[]"); File(files, "clipboard_pinned.json").writeText("[]")
-        File(files, "other.json").writeText("[]")
-        assertEquals(2, PrivacyCleaner.clearClipboardHistory(files))
-        assertTrue(File(files, "other.json").exists())
     }
 }

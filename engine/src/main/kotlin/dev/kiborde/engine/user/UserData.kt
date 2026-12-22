@@ -80,7 +80,7 @@ internal class UserData(private val dir: File) {
 
     /** Reloads the files the settings screen may edit. */
     fun reloadEditableFiles() {
-        userWords = AtomicFiles.readLines(userWordsFile).toCollection(LinkedHashSet())
+        userWords = AtomicFiles.readLines(userWordsFile).mapTo(LinkedHashSet(), Tokenizer::normalizeApostrophes)
         blacklist = AtomicFiles.readLines(blacklistFile).map(::blacklistKey).toHashSet()
         shortcuts = AtomicFiles.readLines(shortcutsFile).mapNotNull { line ->
             val tab = line.indexOf('\t')
@@ -119,9 +119,12 @@ internal class UserData(private val dir: File) {
     fun flush() {
         if (touch.dirty) runCatching { touch.save(touchFile); touchStamp = touchFile.lastModified() }
         if (!historyDirty) return
-        history.save(historyFile)
-        historyStamp = historyFile.lastModified()
-        historyDirty = false
+        // A full disk must not cost what is still in memory: kept for the next flush.
+        runCatching {
+            history.save(historyFile)
+            historyStamp = historyFile.lastModified()
+            historyDirty = false
+        }
     }
 
     private fun writeLines(file: File, lines: Collection<String>) =

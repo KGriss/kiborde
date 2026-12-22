@@ -69,7 +69,6 @@ class ImeUiState {
     /** Nothing typed before the cursor: the toolbar is shown instead of an empty strip. */
     var contextEmpty by mutableStateOf(true)
     var toolbarItems by mutableStateOf(ToolbarAction.parse("EMOJI,CLIPBOARD,TRANSLATE,MEMES,BROWSER,TEXT_EDIT,VOICE"))
-    var voiceAvailable by mutableStateOf(true)
     var panel by mutableStateOf(PanelId.KEYBOARD)
     var internalEditor by mutableStateOf<InternalEditor?>(null)
     var voiceListening by mutableStateOf(false)

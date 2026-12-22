@@ -29,4 +29,6 @@ data class EngineConfig(
     val blockOffensiveWords: Boolean = true,
     /** Enabled languages, primary first. Languages without a loaded dictionary are ignored. */
     val languages: List<LanguageConfig> = listOf(LanguageConfig("fr", 1f)),
+    /** Prepare gesture typing in advance (about 7 MB per language); otherwise on the first gesture. */
+    val gestureTyping: Boolean = true,
 )

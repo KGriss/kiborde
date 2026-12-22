@@ -30,7 +30,8 @@ class EmojiCatalog(
  */
 class EmojiRepository private constructor(context: Context) {
     private val appContext = context.applicationContext
-    private val sp = Prefs.get(appContext).sp
+    private val prefs = Prefs.get(appContext)
+    private val sp get() = prefs.sp
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     private val _catalog = MutableStateFlow<EmojiCatalog?>(null)
@@ -87,6 +88,7 @@ class EmojiRepository private constructor(context: Context) {
     }
 
     fun addRecent(baseEmoji: String) {
+        if (prefs.incognito) return
         val updated = RecentList.push(_recents.value, baseEmoji, MAX_RECENTS)
         _recents.value = updated
         sp.edit().putString(KEY_RECENTS, updated.joinToString("\n")).apply()

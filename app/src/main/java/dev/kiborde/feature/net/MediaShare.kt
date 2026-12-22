@@ -4,8 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.core.content.FileProvider
+import dev.kiborde.feature.memes.MemeRenderer
 import dev.kiborde.panel.PanelHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -83,6 +83,9 @@ object SharedMedia {
 /** Sends images to the app (or falls back gracefully). */
 object ImageSender {
 
+    /** The image arrived after a change of conversation: it is not sent there. */
+    const val FIELD_CHANGED = "Vous avez changé de champ : l'image n'a pas été envoyée."
+
     /**
      * Downloads (http/https URL) or copies (absolute file path) an image into cache/shared_media
      * under a unique name, detecting its real type. Failures are [NetException]s.
@@ -110,7 +113,8 @@ object ImageSender {
         val n = tmp.inputStream().use { it.read(header) }
         val mime = MimeTypes.sniff(header.copyOf(maxOf(n, 0)))
             ?: contentType?.takeIf { it.startsWith("image/") }
-            ?: MimeTypes.fromExtension(name)
+            // The name only counts for a file: a server that announces a web page did not send the image.
+            ?: MimeTypes.fromExtension(name).takeIf { contentType == null }
             ?: run {
                 tmp.delete()
                 throw NetException(NetError.BAD_RESPONSE, "Ce fichier n'est pas une image.")
@@ -123,10 +127,13 @@ object ImageSender {
         return SharedImage(dest, mime)
     }
 
+    private const val TRANSCODE_SIDE = 2048
+
     /** Re-encodes a still image as PNG (for editors that accept PNG but not the original type). */
     fun transcodeToPng(context: Context, img: SharedImage): SharedImage? {
         if (img.mime == "image/gif") return null // would lose the animation
-        val bmp = BitmapFactory.decodeFile(img.file.path) ?: return null
+        // Bounded: a photo of 50 megapixels does not fit in memory.
+        val bmp = MemeRenderer.decode(img.file, TRANSCODE_SIDE) ?: return null
         val dest = SharedMedia.newFile(context, "png")
         dest.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bmp.recycle()
@@ -140,12 +147,12 @@ object ImageSender {
      * Fallbacks when the field refuses images: web images are inserted as a link; images that
      * only exist locally (gallery import, generated meme) are copied to the clipboard.
      */
-    fun deliver(host: PanelHost, image: SharedImage, description: String, remoteUrl: String?): String? {
+    suspend fun deliver(host: PanelHost, image: SharedImage, description: String, remoteUrl: String?): String? {
         val ctx = host.context
         val accepted = host.acceptedMimeTypes()
         var toSend = image
         if (!MimeTypes.accepts(accepted, image.mime) && MimeTypes.accepts(accepted, "image/png")) {
-            transcodeToPng(ctx, image)?.let { toSend = it }
+            withContext(Dispatchers.Default) { transcodeToPng(ctx, image) }?.let { toSend = it }
         }
         if (MimeTypes.accepts(accepted, toSend.mime)) {
             val uri = SharedMedia.uriFor(ctx, toSend.file)

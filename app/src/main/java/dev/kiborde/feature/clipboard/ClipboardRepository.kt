@@ -63,7 +63,7 @@ class ClipboardRepository private constructor(context: Context) {
     private val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
     private val settings = object : ClipSettings {
-        override val historyEnabled get() = prefs.clipboardHistory
+        override val historyEnabled get() = prefs.clipboardHistory && !prefs.incognito
         override val retentionMinutes get() = prefs.clipboardRetentionMinutes
     }
 
@@ -114,6 +114,9 @@ class ClipboardRepository private constructor(context: Context) {
         clipboard.removePrimaryClipChangedListener(listener)
     }
 
+    /** Drops what is older than the retention time (nothing else does until the next copy). */
+    fun refresh() = publish()
+
     /** The latest copied text if copied at most [maxAgeMillis] ago (for the "paste" suggestion chip). */
     @Synchronized
     fun recentClip(maxAgeMillis: Long): ClipItem? =
@@ -132,6 +135,12 @@ class ClipboardRepository private constructor(context: Context) {
     @Synchronized
     fun clearUnpinned() {
         store.clearUnpinned(); publish()
+    }
+
+    /** Forgets the whole history, pinned items included, in memory and on disk. */
+    @Synchronized
+    fun clearAll() {
+        store.clearAll(); publish()
     }
 
     /** Puts [text] back on the system clipboard (it is then moved to the top of the history). */

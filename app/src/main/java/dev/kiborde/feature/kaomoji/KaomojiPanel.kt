@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -78,9 +79,10 @@ object KaomojiPanel : KeyboardPanel {
         val tab = selectedTab.intValue
         val tabs = remember { listOf("Récents") + KaomojiData.categories.map { it.label } }
 
-        val onPick: (String) -> Unit = { k ->
+        val onPick: (String) -> Unit = pick@{ k ->
             host.keyFeedback()
             host.commitText(k)
+            if (host.prefs.incognito) return@pick
             val updated = RecentList.push(recentFlow.value, k, MAX_RECENTS)
             recentFlow.value = updated
             sp.edit().putString(KEY_RECENTS, updated.joinToString("\n")).apply()
@@ -125,7 +127,7 @@ object KaomojiPanel : KeyboardPanel {
                 } else {
                     // A category holds < 60 short chips: a scrollable FlowRow is cheap and lays chips out by width.
                     FlowRow(
-                        Modifier.fillMaxSize().verticalScroll(rememberScrollState(), enabled = true).padding(8.dp),
+                        Modifier.fillMaxSize().verticalScroll(key(tab) { rememberScrollState() }).padding(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {

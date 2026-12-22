@@ -21,6 +21,7 @@ data class EngineConfig(
     val learning: Boolean = true,
     /** Language codes used simultaneously ("fr", "en"...). */
     val languages: List<String> = listOf("fr"),
+    val gestureTyping: Boolean = true,
 )
 
 /**
@@ -43,9 +44,9 @@ interface SuggestionBackend {
     fun decodeGesture(request: GestureRequest, callback: (SuggestionResult) -> Unit)
     fun setGeometry(geometry: KeyboardGeometry)
     fun onWordCommitted(event: CommitEvent)
-    fun onAutocorrectReverted(typed: String, corrected: String)
+    /** The user undid a correction; only remembered for this session without [learningAllowed]. */
+    fun onAutocorrectReverted(typed: String, corrected: String, learningAllowed: Boolean)
     fun blacklistWord(word: String)
-    fun addUserWord(word: String)
     fun setConfig(config: EngineConfig)
 
     /** The settings screens edited the user's dictionary files: reload them. */

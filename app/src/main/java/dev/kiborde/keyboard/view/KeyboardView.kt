@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Handler
@@ -13,6 +14,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import androidx.core.view.ViewCompat
 import dev.kiborde.engine.KeyBox
 import dev.kiborde.engine.KeyboardGeometry
 import dev.kiborde.engine.TouchPoint
@@ -128,7 +130,6 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         var downY = 0f
         var tapX = 0f
         var tapY = 0f
-        var downTime = 0L
         var consumed = false
         var anchorX = 0f
         var swipeWords = 0
@@ -138,6 +139,12 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         var repeatStart = 0L
         var visited = BooleanArray(0)
         var visitedCount = 0
+        /** Last known position, and the one when the popup opened. */
+        var lastX = 0f
+        var lastY = 0f
+        var popupX = 0f
+        var popupY = 0f
+        var popupMoved = false
         val longPress = Runnable { onLongPressTimeout(this) }
         val repeat = Runnable { onRepeat(this) }
 
@@ -187,6 +194,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         keys = kb.rows.flatMap { it.keys }
         pressed = BooleanArray(keys.size)
         for (p in pointers) p.reset()
+        accessibility.invalidateRoot()
         geometryValid = false
         requestLayout()
         invalidate()
@@ -214,6 +222,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
     fun setShiftState(s: ShiftState) {
         if (s == shiftState) return
         shiftState = s
+        accessibility.invalidateRoot()
         invalidate()
     }
 
@@ -231,9 +240,11 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
     fun cancelAllPointers() {
         var hadSwipe = false
         var hadCursor = false
+        var hadShift = false
         for (p in pointers) {
             if (p.state == PState.DELETE_SWIPE) hadSwipe = true
             if (p.state == PState.SPACE_SWIPE) hadCursor = true
+            if (p.state != PState.IDLE && keys.getOrNull(p.downKeyIndex)?.type == KeyType.SHIFT) hadShift = true
             p.reset()
         }
         pressed.fill(false)
@@ -241,8 +252,12 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         gestureTracking = false
         trailVisible = false
         overlay.hideAll()
-        if (hadSwipe) listener?.onBackspaceSwipeEnd()
+        if (hadSwipe) {
+            listener?.onBackspaceSwipe(0) // Interrupted: nothing is deleted.
+            listener?.onBackspaceSwipeEnd()
+        }
         if (hadCursor) listener?.onCursorGesture(false)
+        if (hadShift) listener?.onShiftUp()
         invalidate()
     }
 
@@ -327,7 +342,9 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         computeLabelSizes()
         geometryValid = true
         for (p in pointers) if (p.visited.size != n) p.visited = BooleanArray(n)
-        listener?.onGeometryChanged(buildGeometry())
+        // The symbol pages have no letters: the engine keeps the geometry of the letter keys, which
+        // the word being composed was typed on.
+        if (kb.isAlphabetic) listener?.onGeometryChanged(buildGeometry(kb))
         invalidate()
     }
 
@@ -345,9 +362,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         }
     }
 
-    private fun buildGeometry(): KeyboardGeometry {
-        val kb = keyboard ?: return KeyboardGeometry.EMPTY
-        if (!kb.isAlphabetic) return KeyboardGeometry.EMPTY
+    private fun buildGeometry(kb: Keyboard): KeyboardGeometry {
         val boxes = ArrayList<KeyBox>()
         for (i in keys.indices) {
             val k = keys[i]
@@ -364,7 +379,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
     }
 
     /** Index of the key under (x, y), the nearest one if in a gap; -1 if none. */
-    private fun keyAt(x: Float, y: Float): Int {
+    internal fun keyAt(x: Float, y: Float): Int {
         val kb = keyboard ?: return -1
         if (!geometryValid || kb.rows.isEmpty()) return -1
         var r = 0
@@ -384,6 +399,12 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             }
         }
         return best
+    }
+
+    /** How far (x, y) is outside the touch area of key [ki], 0 inside. */
+    private fun outsideDistance(ki: Int, x: Float, y: Float): Float {
+        val h = hits[ki]
+        return hypot(maxOf(h.left - x, x - h.right, 0f), maxOf(h.top - y, y - h.bottom, 0f))
     }
 
     // =============================================================================== drawing
@@ -560,6 +581,43 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         if (any) postInvalidateOnAnimation() else if (trailFadeStart > 0) trailVisible = false
     }
 
+    // =============================================================================== accessibility
+
+    private val accessibility = KeyAccessibility(this).also { ViewCompat.setAccessibilityDelegate(this, it) }
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        accessibility.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
+
+    internal fun touchableKeys(): List<Int> = if (geometryValid) keys.indices.filter { keys[it].type != KeyType.SPACER } else emptyList()
+
+    /** The key of index [i] and its area in [bounds]; null when the keyboard changed meanwhile. */
+    internal fun keyWithBounds(i: Int, bounds: Rect): Key? {
+        if (!geometryValid || i !in keys.indices) return null
+        hits[i].roundOut(bounds)
+        return keys[i]
+    }
+
+    /** What the key shows and types: capital letters when shift is on. */
+    internal fun shownLabel(key: Key): String =
+        if (shiftState.isUpper && keyboard?.isAlphabetic == true) key.labelUpper else key.label
+
+    /** Presses a key without a finger, for a screen reader. */
+    internal fun press(i: Int) {
+        val key = keys.getOrNull(i) ?: return
+        val l = listener ?: return
+        l.onKeyDown(key)
+        when (key.type) {
+            KeyType.CHARACTER -> {
+                val upper = shiftState.isUpper && keyboard?.isAlphabetic == true
+                l.onCharacter(key, if (upper) key.outputUpper else key.output, Float.NaN, Float.NaN)
+            }
+            KeyType.DELETE -> l.onDelete(false)
+            KeyType.SHIFT -> { l.onShiftDown(); l.onShiftUp() }
+            KeyType.SPACER -> Unit
+            else -> l.onSpecialKey(key)
+        }
+    }
+
     // =============================================================================== touch
 
     @SuppressLint("ClickableViewAccessibility")
@@ -609,7 +667,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         p.downKeyIndex = ki
         p.downX = x; p.downY = y
         p.tapX = x; p.tapY = y
-        p.downTime = time
+        p.lastX = x; p.lastY = y
         p.anchorX = x
         p.visited[ki] = true
         val key = keys[ki]
@@ -641,7 +699,16 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             PState.NORMAL -> {
                 val key = keys.getOrNull(p.keyIndex) ?: return
                 when (key.type) {
-                    KeyType.SHIFT, KeyType.DELETE -> return // shift chording / held backspace
+                    // Shift stays held while letters are typed (not a long press for caps lock).
+                    KeyType.SHIFT -> handler.removeCallbacks(p.longPress)
+                    // Backspace, touched just before:
+                    KeyType.DELETE -> {
+                        // the deletion comes before the next letter; the held key then stops there.
+                        handler.removeCallbacks(p.repeat)
+                        if (p.repeatCount == 0) listener?.onDelete(false)
+                        p.consumed = true
+                        setPressed(p.keyIndex, false)
+                    }
                     else -> {
                         handler.removeCallbacks(p.longPress)
                         fireKeyOrFlick(p, key)
@@ -668,6 +735,8 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
 
     private fun onPointerMove(p: Pointer, x: Float, y: Float, time: Long) {
         if (p.consumed) return
+        p.lastX = x
+        p.lastY = y
         val key = keys.getOrNull(p.keyIndex) ?: return
         when (p.state) {
             PState.NORMAL -> {
@@ -728,11 +797,13 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                         showPreviewFor(ki)
                         handler.postDelayed(p.longPress, longPressDelayFor(keys[ki]))
                     } else if (keys[p.downKeyIndex].type != KeyType.SHIFT && keys[p.downKeyIndex].type != KeyType.DELETE &&
-                        keys[p.downKeyIndex].type != KeyType.SPACE
+                        keys[p.downKeyIndex].type != KeyType.SPACE && outsideDistance(p.keyIndex, x, y) > SLIDE_OFF_DP * density
                     ) {
-                        // Slid off a functional key: cancel it.
+                        // Slid off the key onto a functional one (or off a functional key): cancelled.
+                        // A finger that only rolls over the edge still types the key it pressed.
                         handler.removeCallbacks(p.longPress)
                         setPressed(p.keyIndex, false)
+                        overlay.hidePreview()
                         p.consumed = true
                     }
                 } else if (ki == p.keyIndex && hypot(x - p.downX, y - p.downY) > commonKeyWidth) {
@@ -740,6 +811,9 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                 }
             }
             PState.POPUP -> {
+                // A press that stays put keeps the key's own character, even near a cell's edge.
+                if (!p.popupMoved && hypot(x - p.popupX, y - p.popupY) < touchSlop) return
+                p.popupMoved = true
                 getLocations()
                 val ox = x + locKeyboard[0] - locOverlay[0]
                 val oy = y + locKeyboard[1] - locOverlay[1]
@@ -792,7 +866,8 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                     }
                 }
                 if (key?.type == KeyType.SHIFT) listener?.onShiftUp()
-                overlay.hidePreview()
+                // Of an older finger: the preview shown is the one of the finger still down.
+                if (!p.consumed) overlay.hidePreview()
             }
             PState.POPUP -> {
                 if (!p.consumed) commitPopupSelection(p)
@@ -860,6 +935,9 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                 val own = if (upper) key.outputUpper else key.output
                 overlay.showPopup(tmpRect, listOf(own) + items.filter { it != own }, pinRight = key.swipeRight)
                 p.state = PState.POPUP
+                p.popupMoved = false
+                p.popupX = p.lastX
+                p.popupY = p.lastY
                 gestureTracking = false
                 // A second tick when the popup opens, unless it opens almost with the key press.
                 if (config.longPressDelayMs >= 100) listener?.onKeyDown(key)
@@ -1002,5 +1080,6 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         private const val REPEAT_MIN_INTERVAL_MS = 25L
         private const val WORD_DELETE_AFTER_MS = 2000L
         private const val WORD_REPEAT_MS = 180L
+        private const val SLIDE_OFF_DP = 10f
     }
 }

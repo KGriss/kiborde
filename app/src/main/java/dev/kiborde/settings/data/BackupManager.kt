@@ -109,8 +109,10 @@ object BackupManager {
         var prefs: Map<String, Any>? = null
         val files = mutableMapOf<String, ByteArray>()
         val zip = ZipInputStream(input)
+        var count = 0
         while (true) {
             val entry = zip.nextEntry ?: break
+            if (++count > MAX_ENTRIES) throw InvalidBackupException("Ce fichier n'est pas une sauvegarde de Kiborde")
             if (entry.isDirectory) continue
             val name = entry.name
             val bytes = zip.readBytesLimited(MAX_ENTRY_BYTES)
@@ -159,6 +161,7 @@ object BackupManager {
         return result
     }
 
+    private const val MAX_ENTRIES = 50
     private const val MAX_ENTRY_BYTES = 16 * 1024 * 1024
 
     private fun ZipInputStream.readBytesLimited(limit: Int): ByteArray {

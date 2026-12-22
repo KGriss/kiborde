@@ -65,6 +65,14 @@ class TokenizerTest {
         assertEquals(listOf("<s>", "Il", "a", "dit", "<c>"), Tokenizer.previousTokens("Il a dit « "))
         assertEquals(listOf("<s>", "Il", "a", "<c>"), Tokenizer.previousTokens("Il a 3 "))
         assertEquals(listOf("<s>", "J'", "ai", "<c>", "chats"), Tokenizer.previousTokens("J'ai 3 chats "))
+        // A number may end with letters: "janvier" does not follow "le".
+        assertEquals(listOf("<s>", "le", "<c>"), Tokenizer.previousTokens("le 1er "))
+        assertEquals(listOf("<s>", "rdv", "à", "<c>"), Tokenizer.previousTokens("rdv à 10h "))
+        // The dash of a list is not a word.
+        assertEquals(listOf("<s>", "Courses", "<s>"), Tokenizer.previousTokens("Courses :\n- "))
+        assertEquals(listOf("<s>"), Tokenizer.previousTokens("- "))
+        assertEquals(listOf("<s>", "Paul", "<c>"), Tokenizer.previousTokens("Paul - "))
+        assertEquals(listOf("<s>", "peut"), Tokenizer.previousTokens("peut-"))
         // A text longer than the window: its first word (maybe cut) and its start are unknown.
         assertEquals(listOf("un", "deux", "trois"), Tokenizer.previousTokens("a".repeat(310) + " un deux trois "))
         assertEquals(listOf("un", "deux", "<c>", "trois"), Tokenizer.previousTokens("a".repeat(310) + " un deux, trois "))

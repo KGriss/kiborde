@@ -64,7 +64,7 @@ fun ToolbarScreen(prefs: Prefs, onBack: () -> Unit) {
     fun save(list: List<String>) { prefs.toolbarItems = list.joinToString(",") }
 
     SettingsPage("Barre d'outils", onBack) {
-        InfoCard("La barre d'outils s'affiche à gauche de la barre de suggestions. Ordonnez les raccourcis comme vous le souhaitez.")
+        InfoCard("La petite flèche à gauche des suggestions ouvre la barre d'outils. Choisissez ses raccourcis et leur ordre.")
         BoolPrefRow(prefs, prefs::voiceInput, "Dictée vocale", "Autorise la saisie par la voix (micro du clavier).")
 
         SectionHeader("Affichés")

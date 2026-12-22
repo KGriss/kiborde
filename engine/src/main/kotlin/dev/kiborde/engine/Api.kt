@@ -36,8 +36,9 @@ interface SuggestionEngine {
      * The user undid an autocorrection (typically: backspace right after it).
      * The engine should avoid replacing [typed] by [corrected] again. This does not count as a
      * use of [typed]: the IME reports the restored word through [onWordCommitted] once it is final.
+     * Without [learningAllowed], it is only remembered until the engine is closed.
      */
-    fun onAutocorrectReverted(typed: String, corrected: String)
+    fun onAutocorrectReverted(typed: String, corrected: String, learningAllowed: Boolean = true)
 
     /** Adds a word to the personal dictionary (explicit user action). */
     fun addUserWord(word: String)
@@ -86,6 +87,8 @@ data class Revision(
     val replacement: String,
     /** How much better it scores (ln units), for diagnostics. */
     val margin: Float,
+    /** Also replaces the elision glued before the word ("c'" + "est" -> "s'" + "est"), if any. */
+    val elision: String? = null,
 )
 
 /** One key of the current layout, used by the spatial model. */

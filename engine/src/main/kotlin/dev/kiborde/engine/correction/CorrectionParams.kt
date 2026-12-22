@@ -89,4 +89,14 @@ data class CorrectionParams(
     val knownOtherMargin: FloatArray = floatArrayOf(Float.POSITIVE_INFINITY, 8.0f, 6.0f),
     /** Max error cost of such a real-word correction. */
     val knownOtherMaxCost: Float = 4.5f,
+    /**
+     * A word of another enabled language ("c'est trop cute") is as likely as in that language, less
+     * this price of the switch, and only corrected like a known word. Rare words (ln P below
+     * [foreignMinLogProb]) and very short ones are not trusted: many typos are one of those.
+     */
+    val foreignSwitchPenalty: Float = 3.0f,
+    val foreignMinLogProb: Float = -12.0f,
+    val foreignMinLength: Int = 3,
+    /** Margin of a correction one edit away over such a word, by strength. */
+    val foreignMargin: FloatArray = floatArrayOf(Float.POSITIVE_INFINITY, 8.0f, 6.0f),
 )

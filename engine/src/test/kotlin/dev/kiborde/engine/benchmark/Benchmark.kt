@@ -161,7 +161,7 @@ class Benchmark(
                     }
                     causes.merge(cause, 1, Int::plus)
                 }
-                if (!ok && missExamples < examplesMax && sampling.nextDouble() < 0.25) {
+                if (!ok && missExamples < examplesMax && (examplesMax > 1000 || sampling.nextDouble() < 0.25)) {
                     missExamples++
                     examples += "MISS   ${p.unit.context.joinToString(" ")} [${p.typed.text}] -> ${p.output} (want ${p.unit.target}) ${p.r.suggestions.map { it.text }}"
                 }

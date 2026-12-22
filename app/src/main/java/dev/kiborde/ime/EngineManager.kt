@@ -1,6 +1,7 @@
 package dev.kiborde.ime
 
 import android.content.Context
+import android.graphics.Paint
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -25,8 +26,10 @@ import dev.kiborde.engine.SuggestionEngine
 import dev.kiborde.engine.SuggestionKind
 import dev.kiborde.engine.SuggestionRequest
 import dev.kiborde.engine.SuggestionResult
+import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
@@ -38,7 +41,7 @@ import java.util.concurrent.atomic.AtomicReference
  * posted back to the main thread. Suggestion requests are coalesced: if the user types faster
  * than the engine answers, only the latest pending request is computed.
  */
-class EngineManager(private val appContext: Context) : SuggestionBackend {
+class EngineManager(private val appContext: Context, @Volatile private var config: EngineConfig) : SuggestionBackend {
 
     private val main = Handler(Looper.getMainLooper())
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { r ->
@@ -54,11 +57,11 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
     /** Languages whose dictionaries are loaded in [engine]. Engine thread only. */
     private var loadedLanguages: List<String> = emptyList()
 
+    /** False while the dictionaries are being read: nothing to wait for on the main thread. */
+    @Volatile private var isLoaded = false
+
     /** Last geometry sent, replayed when the engine is recreated. Engine thread only. */
     private var geometry: KeyboardGeometry? = null
-    @Volatile private var config = EngineConfig()
-    @Volatile var isLoaded = false
-        private set
 
     private val pendingSuggest = AtomicReference<Pair<SuggestionRequest, (SuggestionResult) -> Unit>?>(null)
 
@@ -68,6 +71,7 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
 
     /** (Re)creates the engine for the languages of the current [config]. Engine thread only. */
     private fun recreateEngine() {
+        isLoaded = false
         val start = SystemClock.elapsedRealtime()
         val c = config
         engine?.flush()
@@ -83,9 +87,18 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
         Log.i(TAG, "Engine ready for ${c.languages} in ${SystemClock.elapsedRealtime() - start} ms")
     }
 
+    /** Runs [task] on the engine thread; dropped once the service is destroyed ([shutdown]). */
+    private fun post(task: () -> Unit) {
+        try {
+            executor.execute(task)
+        } catch (_: RejectedExecutionException) {
+            Log.i(TAG, "Engine stopped: call dropped")
+        }
+    }
+
     private inline fun onEngine(crossinline block: (SuggestionEngine) -> Unit) {
-        executor.execute {
-            val e = engine ?: return@execute
+        post {
+            val e = engine ?: return@post
             try {
                 block(e)
             } catch (t: Throwable) {
@@ -97,25 +110,33 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
     override fun suggest(request: SuggestionRequest, callback: (SuggestionResult) -> Unit) {
         val previous = pendingSuggest.getAndSet(request to callback)
         if (previous != null) return // A drain is already scheduled; it will pick the latest request.
-        executor.execute {
-            val (req, cb) = pendingSuggest.getAndSet(null) ?: return@execute
+        post {
+            val (req, cb) = pendingSuggest.getAndSet(null) ?: return@post
             val result = computeSuggestions(req)
             main.post { cb(result) }
         }
     }
 
-    override fun suggestNow(request: SuggestionRequest, timeoutMs: Long): SuggestionResult? = try {
-        executor.submit<SuggestionResult> { computeSuggestions(request) }.get(timeoutMs, TimeUnit.MILLISECONDS)
-    } catch (t: Throwable) {
-        Log.w(TAG, "suggestNow timed out / failed: $t")
-        null
-    }
+    override fun suggestNow(request: SuggestionRequest, timeoutMs: Long): SuggestionResult? =
+        await(timeoutMs) { computeSuggestions(request) }
 
-    override fun reviseNow(request: RevisionRequest, timeoutMs: Long): Revision? = try {
-        executor.submit<Revision?> { engine?.reviseWord(request) }.get(timeoutMs, TimeUnit.MILLISECONDS)
-    } catch (t: Throwable) {
-        Log.w(TAG, "reviseNow timed out / failed: $t")
-        null
+    override fun reviseNow(request: RevisionRequest, timeoutMs: Long): Revision? =
+        await(timeoutMs) { engine?.reviseWord(request) }
+
+    /** Result of [task], or null if it does not come in time (then it is not computed at all). */
+    private fun <T> await(timeoutMs: Long, task: () -> T?): T? {
+        if (!isLoaded) return null
+        return try {
+            val answer = executor.submit(Callable(task))
+            try {
+                answer.get(timeoutMs, TimeUnit.MILLISECONDS)
+            } finally {
+                answer.cancel(false)
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "No answer in time: $e")
+            null
+        }
     }
 
     private fun computeSuggestions(request: SuggestionRequest): SuggestionResult {
@@ -154,7 +175,7 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
     }
 
     override fun decodeGesture(request: GestureRequest, callback: (SuggestionResult) -> Unit) {
-        executor.execute {
+        post {
             val e = engine
             val result = try {
                 e?.decodeGesture(request)?.let(::filter) ?: SuggestionResult.EMPTY
@@ -176,16 +197,20 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
         onEngine { it.onWordCommitted(if (learning) event else event.copy(learningAllowed = false)) }
     }
 
-    override fun onAutocorrectReverted(typed: String, corrected: String) = onEngine { it.onAutocorrectReverted(typed, corrected) }
+    override fun onAutocorrectReverted(typed: String, corrected: String, learningAllowed: Boolean) {
+        val keep = learningAllowed && config.learning
+        onEngine { it.onAutocorrectReverted(typed, corrected, keep) }
+    }
+
     override fun blacklistWord(word: String) = onEngine { it.blacklistWord(word) }
-    override fun addUserWord(word: String) = onEngine { it.addUserWord(word) }
 
     override fun setConfig(config: EngineConfig) {
         if (config == this.config) return
         this.config = config
-        executor.execute {
-            val current = engine ?: return@execute // The initial creation will use this config.
-            if (config.languages != loadedLanguages) {
+        post {
+            val current = engine ?: return@post // The initial creation will use this config.
+            // In another order, the same dictionaries serve again.
+            if (config.languages.toSet() != loadedLanguages.toSet()) {
                 recreateEngine() // Dictionaries are loaded per language: reload (< 100 ms per language).
             } else {
                 (current as? KibordeEngine)?.updateConfig(config.toEngineConfig())
@@ -199,9 +224,11 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
 
     override fun flush() = onEngine { it.flush() }
 
+    /** Saves what was learned and stops: every later call does nothing. */
     fun shutdown() {
         flush()
         executor.shutdown()
+        main.removeCallbacksAndMessages(null)
     }
 
     companion object {
@@ -222,7 +249,8 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
                     ?.also { dict -> attachNeuralModel(context, lang, dict) }
             }
             if (dictionaries.isEmpty()) return StubEngine()
-            val emoji = runCatching { context.assets.open("emoji/emoji.tsv").use { EmojiData.parse(it) } }
+            val paint = Paint()
+            val emoji = runCatching { context.assets.open("emoji/emoji.tsv").use { EmojiData.parse(it, paint::hasGlyph) } }
                 .onFailure { Log.w(TAG, "Emoji keywords unavailable", it) }
                 .getOrNull()
             return KibordeEngine.create(dictionaries, userDataDir(context), emoji, config.toEngineConfig())
@@ -259,6 +287,7 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
             emojiSuggestions = emojiSuggestions,
             learningEnabled = learning,
             languages = languages.mapIndexed { i, code -> LanguageConfig(code, if (i == 0) 1f else 0.5f) },
+            gestureTyping = gestureTyping,
         )
     }
 }

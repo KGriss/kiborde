@@ -9,6 +9,13 @@ import kotlin.test.assertTrue
 
 class UserDataTest {
     @Test
+    fun typographicApostropheOfAPersonalWord() {
+        val dir = Files.createTempDirectory("userdata").toFile()
+        File(dir, UserData.USER_WORDS).writeText("Tar’hel\n")
+        assertEquals(setOf("Tar'hel"), UserData(dir).also { it.load() }.userWords)
+    }
+
+    @Test
     fun editableFilesRoundTrip() {
         val dir = Files.createTempDirectory("userdata").toFile()
         File(dir, UserData.SHORTCUTS).writeText("# comment\nbzr\tbizarre\nmalformed\n")

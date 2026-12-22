@@ -67,9 +67,6 @@ object CharFolding {
         return sb.toString()
     }
 
-    /** True if [s] contains an upper-case letter. */
-    fun hasUpper(s: String): Boolean = s.any { it.isUpperCase() }
-
     /** Upper-cases the first letter of [s] ("j'ai" -> "J'ai", "élan" -> "Élan"). */
     fun capitalizeFirst(s: String): String {
         if (s.isEmpty() || s[0].isUpperCase()) return s

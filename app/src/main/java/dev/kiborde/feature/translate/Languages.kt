@@ -30,6 +30,7 @@ object Languages {
         Language("sv", "Suédois"),
         Language("da", "Danois"),
         Language("fi", "Finnois"),
+        Language("no", "Norvégien"),
         Language("el", "Grec"),
         Language("ro", "Roumain"),
         Language("cs", "Tchèque"),

@@ -16,10 +16,10 @@ import dev.kiborde.engine.user.UserLexicon
  * completions, user-lexicon words and missing-space splits. Also analyses the literal typed
  * word (is it known, and how probable is it). Not thread-safe; reused between requests.
  */
-internal class Corrector(private var params: CorrectionParams) {
+internal class Corrector(private val params: CorrectionParams) {
 
-    private var input = TypedInput(params.errors)
-    private var searcher = TrieSearcher(params.errors)
+    private val input = TypedInput(params.errors)
+    private val searcher = TrieSearcher(params.errors)
     private val hits = SearchHits()
     private val scratchCtx = LmContext()
     private val rootOrder = IntArray(SearchHits.MAX_ROOTS)
@@ -50,15 +50,20 @@ internal class Corrector(private var params: CorrectionParams) {
     var literalOnlySecondary = false
         private set
 
+    /** Known in the main language, whatever language the last words were in. */
+    var literalInMainLanguage = false
+        private set
+
+    /**
+     * ln P of the typed word in the language that knows it best, whatever the context: the sentence
+     * around it may be in another language.
+     */
+    var literalForeignLogProb = Float.NEGATIVE_INFINITY
+        private set
+
     /** Best score of the literal as a known word (−∞ if unknown). */
     var literalScore = Float.NEGATIVE_INFINITY
         private set
-
-    fun updateParams(p: CorrectionParams) {
-        params = p
-        input = TypedInput(p.errors)
-        searcher = TrieSearcher(p.errors)
-    }
 
     /**
      * Fills [candidates] for [typed]. Returns false when the word cannot be corrected (too long).
@@ -178,6 +183,8 @@ internal class Corrector(private var params: CorrectionParams) {
         literalKnownAnyCase = false
         literalIsUserWord = false
         literalOnlySecondary = false
+        literalInMainLanguage = false
+        literalForeignLogProb = Float.NEGATIVE_INFINITY
         literalScore = Float.NEGATIVE_INFINITY
         val lower = input.text
         var knownInDominant = false
@@ -192,6 +199,8 @@ internal class Corrector(private var params: CorrectionParams) {
                 if (!caseCompatible(slot, id, typed, caps)) continue
                 literalKnown = true
                 if (slot.logPrior >= maxPrior - DOMINANT_PRIOR_GAP) knownInDominant = true
+                if (slot === slots[0]) literalInMainLanguage = true
+                literalForeignLogProb = maxOf(literalForeignLogProb, slot.lm.unigramLogProb(id))
                 val s = params.lmWeight * (slot.logProb(id, -1, params.historyWeight) + slot.logPrior)
                 if (s > literalScore) literalScore = s
             }
@@ -200,7 +209,7 @@ internal class Corrector(private var params: CorrectionParams) {
         val uid = user.find(lower)
         if (uid >= 0) {
             literalKnown = true
-            literalIsUserWord = true
+            literalIsUserWord = !user.isBuiltIn(uid)
             literalOnlySecondary = false
             literalScore = maxOf(literalScore, params.lmWeight * user.logProb(uid))
         }

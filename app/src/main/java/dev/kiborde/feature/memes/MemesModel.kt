@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import dev.kiborde.feature.net.Http
 import dev.kiborde.feature.net.ImageSender
+import dev.kiborde.feature.net.OnlineData
 import dev.kiborde.feature.net.SharedImage
 import dev.kiborde.feature.net.SharedMedia
 import dev.kiborde.feature.net.NetError
@@ -65,10 +66,11 @@ class CreatorState(val template: Meme) {
     /** Template at export resolution (<= 1080 px). */
     var full: Bitmap? = null
 
+    /** Drops the images. Not recycled: a preview may be drawing them on another thread right now. */
     fun release() {
         preview = null
-        previewBase?.recycle(); previewBase = null
-        full?.recycle(); full = null
+        previewBase = null
+        full = null
     }
 }
 
@@ -150,6 +152,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     }
 
     fun refresh() {
+        broken.clear()
         when (tab) {
             MemeTab.TRENDING, MemeTab.CREATE -> loadTrending(true)
             MemeTab.FEED -> loadFeed()
@@ -261,6 +264,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
         }
         if (query == remoteQuery && (remote is Load.Ok || remote is Load.Loading)) return
         searchJob?.cancel()
+        broken.clear()
         remoteQuery = query
         remote = Load.Loading
         englishQuery = null
@@ -293,6 +297,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     }
 
     private fun rememberSearch(query: String) {
+        if (prefs.incognito) return
         val list = (listOf(query) + recentSearches.filter { !it.equals(query, ignoreCase = true) }).take(MAX_RECENT_SEARCHES)
         recentSearches = list
         prefs.memeRecentSearches = list.joinToString("\n")
@@ -309,10 +314,15 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     fun send(host: PanelHost, meme: Meme) {
         if (sendingId != null) return
         sendingId = meme.id
+        val session = host.inputSession
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { SharedMedia.cleanOld(appContext) }
                 val image = ImageSender.prepareFrom(appContext, meme.fullUrl)
+                if (host.inputSession != session) {
+                    host.showMessage(ImageSender.FIELD_CHANGED)
+                    return@launch
+                }
                 val msg = ImageSender.deliver(host, image, meme.title.ifBlank { "Mème" }, meme.remoteUrl)
                 if (msg != null) host.showMessage(msg)
             } catch (e: CancellationException) {
@@ -388,7 +398,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
         val file: File = if (meme.isLocal) {
             File(meme.fullUrl)
         } else {
-            val dir = File(appContext.cacheDir, "meme_templates").also { it.mkdirs() }
+            val dir = File(appContext.cacheDir, OnlineData.MEME_TEMPLATES).also { it.mkdirs() }
             val ext = meme.fullUrl.substringBefore('?').substringAfterLast('.', "jpg").take(4)
             val f = File(dir, "${meme.id.hashCode().toUInt()}.$ext")
             if (!f.isFile || f.length() == 0L) {
@@ -418,10 +428,15 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
         val st = creator ?: return
         if (st.busy || st.full == null) return
         st.busy = true
+        val session = host.inputSession
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { SharedMedia.cleanOld(appContext) }
                 val img = renderFinal(st) ?: return@launch
+                if (host.inputSession != session) {
+                    host.showMessage(ImageSender.FIELD_CHANGED)
+                    return@launch
+                }
                 val desc = listOf(st.top, st.bottom).filter { it.isNotBlank() }.joinToString(" / ").ifBlank { "Mème" }
                 ImageSender.deliver(host, img, desc, null)?.let(host::showMessage)
             } catch (e: CancellationException) {

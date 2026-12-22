@@ -30,7 +30,7 @@ class StubEngine(private val words: List<String> = DEFAULT_WORDS) : SuggestionEn
     }
 
     override fun onWordCommitted(event: CommitEvent) = Unit
-    override fun onAutocorrectReverted(typed: String, corrected: String) = Unit
+    override fun onAutocorrectReverted(typed: String, corrected: String, learningAllowed: Boolean) = Unit
     override fun addUserWord(word: String) = Unit
     override fun blacklistWord(word: String) = Unit
     override fun isKnownWord(word: String): Boolean = word.lowercase() in words

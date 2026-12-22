@@ -229,7 +229,7 @@ object MemeParsers {
             out += Meme(
                 id = "lemmy:$apId",
                 title = post.str("name").orEmpty().trim(),
-                thumbUrl = url,
+                thumbUrl = smallLemmyImage(post.str("thumbnail_url") ?: url),
                 fullUrl = url,
                 source = MemeSource.LEMMY,
                 remoteUrl = url,
@@ -237,6 +237,10 @@ object MemeParsers {
         }
         return out
     }
+
+    /** Lemmy's image server resizes on demand: a tile does not need a photo of several megabytes. */
+    fun smallLemmyImage(url: String): String =
+        if ("/pictrs/image/" in url && '?' !in url) "$url?format=webp&thumbnail=320" else url
 
     /**
      * Search score of [title] for the query words [terms] (each term is a whole query, e.g. the

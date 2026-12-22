@@ -122,6 +122,10 @@ class KibordeEngineSmokeTest {
         assertTrue(predictions("Salut tu viens ").none { ' ' in it })
         repeat(2) { commit("Salut tu viens ce soir") }
         assertTrue("ce soir" in predictions("Salut tu viens "), "${predictions("Salut tu viens ")}")
+        // Written once as a title, it is still an ordinary word.
+        commit("Soir de match")
+        val offered = e.suggest(SuggestionRequest(Tokenizer.previousTokens("Salut tu viens "), TypedWord.EMPTY)).suggestions.map { it.text }
+        assertTrue("ce soir" in offered, "$offered")
         // Not in another context, nor without learning.
         assertTrue(predictions("Je vais ").none { ' ' in it })
         e.updateConfig(EngineConfig(learningEnabled = false))

@@ -18,9 +18,7 @@ import dev.kiborde.engine.text.CharFolding
  *  - A lone elision ("n'") is suggested but never applied on a separator.
  *  - Protected words are never replaced (see [isProtected]).
  */
-internal class AutocorrectPolicy(private var params: CorrectionParams) {
-
-    fun updateParams(p: CorrectionParams) { params = p }
+internal class AutocorrectPolicy(private val params: CorrectionParams) {
 
     /**
      * Index in [c]'s candidates of the autocorrection, or -1. [textOf] returns the canonical
@@ -67,6 +65,14 @@ internal class AutocorrectPolicy(private var params: CorrectionParams) {
             }
             val realWordError = cand.cost[best] <= params.knownOtherMaxCost && gap >= params.knownOtherMargin[s]
             return if (realWordError) best else -1
+        }
+        val longEnough = c.typedLength >= params.foreignMinLength || c.literalInMainLanguage
+        if (c.literalOnlySecondary && longEnough && c.literalForeignLogProb >= params.foreignMinLogProb &&
+            CharFolding.skeleton(bestText) != CharFolding.skeleton(typed)
+        ) {
+            val foreign = maxOf(c.literalScore, params.lmWeight * (c.literalForeignLogProb - params.foreignSwitchPenalty))
+            val typo = cand.cost[best] <= params.knownOtherMaxCost && score - foreign >= params.foreignMargin[s]
+            return if (typo) best else -1
         }
         val reference = maxOf(unknownLogProb(params, c.typedLength), c.literalScore)
         var margin = params.unknownMargin[s]

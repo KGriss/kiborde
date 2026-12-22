@@ -93,6 +93,12 @@ object TranslatePanel : KeyboardPanel {
             }
         }
 
+        // The default languages may have changed in the settings since the panel was last open.
+        LaunchedEffect(model) {
+            model.source = host.prefs.translatorSourceLang
+            model.target = host.prefs.translatorTargetLang
+        }
+
         // Live translation: restarts (and cancels the running request) whenever an input changes.
         val providerId = host.prefs.translatorProvider
         LaunchedEffect(model.input, model.source, model.target, providerId, model.retryTick) {
@@ -108,7 +114,7 @@ object TranslatePanel : KeyboardPanel {
             val tgt = model.target
             try {
                 val r = model.service.translate(text, src, tgt)
-                model.ui = TranslateUiState.Done(r, src, tgt)
+                model.ui = TranslateUiState.Done(r, text, src, tgt)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NetException) {
@@ -292,9 +298,9 @@ object TranslatePanel : KeyboardPanel {
 
     @Composable
     private fun ActionRow(host: PanelHost, model: TranslateModel, scope: kotlinx.coroutines.CoroutineScope, compact: Boolean) {
-        val done = model.ui as? TranslateUiState.Done
+        val done = model.currentResult
         val resultText = done?.result?.text.orEmpty()
-        val pending = model.pendingReplace
+        val pending = model.pendingReplace?.takeIf { it.original.session == host.inputSession }
         val canReplace = pending != null && done != null && done.result.text.isNotBlank() && model.input == pending.sourceText
         Row(
             Modifier.fillMaxWidth(),
@@ -309,7 +315,9 @@ object TranslatePanel : KeyboardPanel {
             if (canReplace && pending != null) {
                 PanelButton(host, label = "Remplacer", primary = false, selected = true) {
                     releaseEditor(host, model)
-                    host.replaceFullText(pending.prefix + resultText + pending.suffix)
+                    // Still selected: only the selection changes, the rest keeps its mentions and styles.
+                    if (host.selectedText() == pending.sourceText) host.commitText(resultText)
+                    else host.replaceFullText(pending.prefix + resultText + pending.suffix)
                     model.undo = pending.original
                     model.pendingReplace = null
                     host.closePanel()
@@ -319,10 +327,10 @@ object TranslatePanel : KeyboardPanel {
                     translateField(host, model)
                 }
             }
-            val undo = model.undo
+            val undo = model.undo?.takeIf { it.session == host.inputSession }
             if (undo != null) {
                 PanelButton(host, label = "Annuler", icon = Icons.Filled.Undo) {
-                    host.replaceFullText(undo)
+                    host.replaceFullText(undo.text)
                     model.undo = null
                 }
             }
@@ -350,15 +358,20 @@ object TranslatePanel : KeyboardPanel {
 
     /** "Traduire le champ": loads the selection (or the whole field) as input and offers to replace it. */
     private fun translateField(host: PanelHost, model: TranslateModel) {
+        if (host.isPasswordField) {
+            host.showMessage("Indisponible dans un champ de mot de passe")
+            return
+        }
         releaseEditor(host, model)
+        val session = host.inputSession
         val selection = host.selectedText()?.takeIf { it.isNotEmpty() }
         val before = host.textBeforeCursor(MAX_FIELD)
         val after = host.textAfterCursor(MAX_FIELD)
         val request: ReplaceRequest? = if (selection != null) {
-            ReplaceRequest(selection, before, after, before + selection + after)
+            ReplaceRequest(selection, before, after, FieldText(before + selection + after, session))
         } else {
             val full = host.fullText() ?: (before + after)
-            if (full.isBlank()) null else ReplaceRequest(full, "", "", full)
+            if (full.isBlank()) null else ReplaceRequest(full, "", "", FieldText(full, session))
         }
         if (request == null) {
             host.showMessage("Le champ est vide")

@@ -10,21 +10,15 @@ import kotlin.math.ln
  */
 internal class LanguageMixer(
     /** Weight of the accumulated evidence in the priors. */
-    private var beta: Float = 0.2f,
+    private val beta: Float = 0.2f,
     /** Per-word decay of the evidence (memory of about 1 / (1 - decay) words). */
-    private var decay: Float = 0.6f,
+    private val decay: Float = 0.6f,
 ) {
     private var baseLog = FloatArray(0)
     private var evidence = FloatArray(0)
     private val priors = FloatArray(MAX_LANGUAGES)
 
     val size: Int get() = baseLog.size
-
-    fun setRates(beta: Float, decay: Float) {
-        this.beta = beta
-        this.decay = decay
-        recompute()
-    }
 
     /** Resets with the configured [weights] (any positive scale). */
     fun configure(weights: FloatArray) {

@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.kiborde.prefs.Prefs
+import kotlin.math.roundToInt
 import kotlin.reflect.KMutableProperty0
 
 private val RowPadding = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
@@ -108,7 +109,7 @@ fun SliderRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             RowTexts(title, summary, Modifier.weight(1f), enabled)
             Text(
-                valueLabel(shown.toInt()),
+                valueLabel(shown.roundToInt()),
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else 0.38f),
             )

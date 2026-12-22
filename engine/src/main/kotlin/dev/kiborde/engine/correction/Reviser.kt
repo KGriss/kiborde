@@ -32,9 +32,7 @@ import dev.kiborde.engine.text.Tokenizer
  * clause, with a segment start as the next token ([RevisionParams.neuralEndMargin]). The n-gram
  * scoring remains for words outside the network vocabulary.
  */
-internal class Reviser(private var params: RevisionParams = RevisionParams()) {
-
-    fun updateParams(p: RevisionParams) { params = p }
+internal class Reviser(private val params: RevisionParams = RevisionParams()) {
 
     class Result(val text: String, val margin: Float)
 

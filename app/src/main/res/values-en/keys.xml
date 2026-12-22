@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names of the keys, as read by a screen reader. -->
+<resources>
+    <string name="kb_key_shift">Shift</string>
+    <string name="kb_key_delete">Delete</string>
+    <string name="kb_key_symbols">Symbols</string>
+    <string name="kb_key_letters">Letters</string>
+    <string name="kb_key_numbers">Number pad</string>
+    <string name="kb_key_enter">Enter</string>
+    <string name="kb_key_space">Space</string>
+    <string name="kb_key_language">Switch language</string>
+</resources>

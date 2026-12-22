@@ -88,6 +88,12 @@ class ClipboardStore(
         storage.save(items)
     }
 
+    /** Removes everything, pinned items included. */
+    fun clearAll() {
+        items = emptyList()
+        storage.save(items)
+    }
+
     /** The latest copied item if it was copied at most [maxAgeMillis] ago. */
     fun recent(maxAgeMillis: Long): ClipItem? {
         val top = items.firstOrNull() ?: return null

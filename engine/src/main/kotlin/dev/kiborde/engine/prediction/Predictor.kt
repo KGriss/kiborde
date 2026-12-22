@@ -14,12 +14,10 @@ import kotlin.math.ln
  * bigram rows, the most frequent words, and the user's own successors from the history.
  * Elisions ("j'", "qu'") are legitimate predictions: the IME commits them without a space.
  */
-internal class Predictor(private var params: CorrectionParams) {
+internal class Predictor(private val params: CorrectionParams) {
 
     val candidates = CandidateList()
     private val bestFirst = BestFirstWords()
-
-    fun updateParams(p: CorrectionParams) { params = p }
 
     /**
      * Fills [candidates]; [lastToken] is the last context token (null when there is none),
