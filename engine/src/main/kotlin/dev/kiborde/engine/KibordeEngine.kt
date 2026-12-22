@@ -8,6 +8,7 @@ import dev.kiborde.engine.correction.FrenchRules
 import dev.kiborde.engine.correction.LanguageSlot
 import dev.kiborde.engine.correction.ReflexiveRule
 import dev.kiborde.engine.correction.Reviser
+import dev.kiborde.engine.correction.ShortenedJe
 import dev.kiborde.engine.dict.Dictionary
 import dev.kiborde.engine.emoji.EmojiData
 import dev.kiborde.engine.emoji.EmojiSuggester
@@ -202,6 +203,7 @@ class KibordeEngine private constructor(
         val ac = when {
             !config.autocorrectEnabled || protected || ownExpansion != null -> -1
             variant >= 0 -> variant
+            !typedBlocked && ShortenedJe.isMeant(typed) -> -1
             // A real word, refused as a suggestion but typed on purpose. (A refused typo is still corrected.)
             typedBlocked && inDictionaries(typed) -> -1
             // "ca" with "ça" blacklisted: the right answer was refused, any other one is wrong.
