@@ -69,6 +69,26 @@ object TextHelpers {
         return len
     }
 
+    /** Chars in the last [n] characters of [text] (an emoji or an accented letter counts as one). */
+    fun charsBack(text: CharSequence, n: Int): Int = steps(text, n, back = true)
+
+    /** Chars in the first [n] characters of [text]. */
+    fun charsForward(text: CharSequence, n: Int): Int = steps(text, n, back = false)
+
+    private fun steps(text: CharSequence, n: Int, back: Boolean): Int {
+        val s = if (back) text.takeLast(n * 12).toString() else text.toString()
+        val it = BreakIterator.getCharacterInstance()
+        it.setText(s)
+        if (back) it.last() else it.first()
+        var pos = it.current()
+        repeat(n) { _ ->
+            val next = if (back) it.previous() else it.next()
+            if (next == BreakIterator.DONE) return@repeat
+            pos = next
+        }
+        return if (back) s.length - pos else pos
+    }
+
     /**
      * Number of chars to delete for a "delete previous word" action: trailing spaces, then a run of
      * word chars, or else a run of other non-space chars.

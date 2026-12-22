@@ -891,6 +891,7 @@ class InputLogic(
         cursorGestureActive = active
         if (!active && !doc.hasSelection && selStart >= 0 && composing.isEmpty()) {
             maybeReopenWordAtCursor()
+            updateAutoCaps()
             requestSuggestions()
         }
     }
@@ -907,28 +908,16 @@ class InputLogic(
             repeat(kotlin.math.abs(delta)) { connector.sendKey(code) }
             return
         }
-        val pos = selEnd.coerceAtLeast(selStart)
-        val target = if (delta < 0) {
-            var t = selStart
-            var steps = -delta
-            while (steps > 0 && t > 0) {
-                val idx = before.length - (selStart - t) - 1
-                t -= if (idx >= 1 && Character.isLowSurrogate(before[idx]) && Character.isHighSurrogate(before[idx - 1])) 2 else 1
-                steps--
-            }
-            t.coerceAtLeast(0)
+        // The next step of the swipe starts from here, without waiting for the editor's report.
+        if (delta < 0) {
+            if (before.isEmpty() && !doc.isFieldStart) doc.reload()
+            val chars = TextHelpers.charsBack(before, -delta).coerceAtMost(selStart)
+            if (chars > 0 || doc.hasSelection) doc.moveCursor(-chars)
         } else {
-            val after = connector.getTextAfterCursor(delta + 1) ?: return
-            var t = 0
-            var steps = delta
-            while (steps > 0 && t < after.length) {
-                t += if (t + 1 < after.length && Character.isHighSurrogate(after[t]) && Character.isLowSurrogate(after[t + 1])) 2 else 1
-                steps--
-            }
-            pos + t
+            val after = connector.getTextAfterCursor(2 * delta) ?: return
+            val chars = TextHelpers.charsForward(after, delta)
+            if (chars > 0 || doc.hasSelection) doc.moveCursor(chars, after.subSequence(0, chars))
         }
-        if (target == selStart && target == selEnd) return
-        connector.setSelection(target, target)
     }
 
     // ============================================================================== suggestions

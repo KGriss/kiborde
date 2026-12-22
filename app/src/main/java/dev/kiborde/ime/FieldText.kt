@@ -144,6 +144,14 @@ class FieldText(private val connector: TextConnector) {
         insert(text)
     }
 
+    /** Moves the cursor by [delta] chars, to the left or over [skipped], the text on its right. */
+    fun moveCursor(delta: Int, skipped: CharSequence = "") {
+        if (delta < 0) drop(-delta) else append(skipped)
+        val target = (if (delta < 0) selStart else selEnd) + delta
+        connector.setSelection(target, target)
+        cursorAt(target)
+    }
+
     companion object {
         /** Chars read from the editor at once. */
         const val READ = 1000

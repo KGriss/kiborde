@@ -718,6 +718,21 @@ class InputLogicTest {
 
     // Swipe on the space bar
 
+    @Test
+    fun fastSpaceSwipeLosesNoStep() {
+        type("abc \uD83D\uDE00 def ")
+        logic.setCursorGestureActive(true)
+        repeat(5) { logic.moveCursor(-1) } // No report from the editor in between.
+        editor.flushUpdates()
+        assertEquals("abc \uD83D\uDE00".length, editor.selStart)
+        logic.moveCursor(-1)
+        assertEquals(4, editor.selStart)
+        logic.moveCursor(1)
+        logic.moveCursor(1)
+        editor.flushUpdates()
+        assertEquals("abc \uD83D\uDE00 ".length, editor.selStart)
+    }
+
     // Keyboard hidden and shown again
 
     @Test
