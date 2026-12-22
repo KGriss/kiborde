@@ -294,7 +294,7 @@ object TranslatePanel : KeyboardPanel {
     private fun ActionRow(host: PanelHost, model: TranslateModel, scope: kotlinx.coroutines.CoroutineScope, compact: Boolean) {
         val done = model.ui as? TranslateUiState.Done
         val resultText = done?.result?.text.orEmpty()
-        val pending = model.pendingReplace
+        val pending = model.pendingReplace?.takeIf { it.original.session == host.inputSession }
         val canReplace = pending != null && done != null && done.result.text.isNotBlank() && model.input == pending.sourceText
         Row(
             Modifier.fillMaxWidth(),
@@ -319,10 +319,10 @@ object TranslatePanel : KeyboardPanel {
                     translateField(host, model)
                 }
             }
-            val undo = model.undo
+            val undo = model.undo?.takeIf { it.session == host.inputSession }
             if (undo != null) {
                 PanelButton(host, label = "Annuler", icon = Icons.Filled.Undo) {
-                    host.replaceFullText(undo)
+                    host.replaceFullText(undo.text)
                     model.undo = null
                 }
             }
@@ -351,14 +351,15 @@ object TranslatePanel : KeyboardPanel {
     /** "Traduire le champ": loads the selection (or the whole field) as input and offers to replace it. */
     private fun translateField(host: PanelHost, model: TranslateModel) {
         releaseEditor(host, model)
+        val session = host.inputSession
         val selection = host.selectedText()?.takeIf { it.isNotEmpty() }
         val before = host.textBeforeCursor(MAX_FIELD)
         val after = host.textAfterCursor(MAX_FIELD)
         val request: ReplaceRequest? = if (selection != null) {
-            ReplaceRequest(selection, before, after, before + selection + after)
+            ReplaceRequest(selection, before, after, FieldText(before + selection + after, session))
         } else {
             val full = host.fullText() ?: (before + after)
-            if (full.isBlank()) null else ReplaceRequest(full, "", "", full)
+            if (full.isBlank()) null else ReplaceRequest(full, "", "", FieldText(full, session))
         }
         if (request == null) {
             host.showMessage("Le champ est vide")

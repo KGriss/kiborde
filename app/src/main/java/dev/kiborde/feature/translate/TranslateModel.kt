@@ -20,14 +20,18 @@ sealed interface TranslateUiState {
 /**
  * Request created by "Traduire le champ": remembers where the translation must go back to.
  * [prefix] / [suffix] surround the translated part (non empty only when the user had a
- * selection), [original] is the complete field content to restore on undo.
+ * selection), [original] is the complete field content to restore on undo, and tells which field
+ * it was read from: the translation must not replace the text of another one.
  */
 data class ReplaceRequest(
     val sourceText: String,
     val prefix: String,
     val suffix: String,
-    val original: String,
+    val original: FieldText,
 )
+
+/** The [text] of one of the app's fields, which only makes sense in that field ([session]). */
+data class FieldText(val text: String, val session: Int)
 
 /** State of the translator panel; survives the panel being closed and reopened. */
 class TranslateModel(context: Context, prefs: Prefs) {
@@ -45,7 +49,7 @@ class TranslateModel(context: Context, prefs: Prefs) {
     var pendingReplace: ReplaceRequest? by mutableStateOf(null)
 
     /** Content to restore after a replacement, until the user does something else. */
-    var undo: String? by mutableStateOf(null)
+    var undo: FieldText? by mutableStateOf(null)
 
     /** True while [TranslateEditor] is the host's internal editor. */
     var editorActive by mutableStateOf(false)
