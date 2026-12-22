@@ -125,6 +125,10 @@ class KibordeImeService : InputMethodService(),
     private var baseMode = KeyboardMode.TEXT
     private var mode = KeyboardMode.TEXT
     private var layoutId = KeyboardLayouts.DEFAULT_LAYOUT
+    /** See [dev.kiborde.panel.PanelHost.inputSession]. */
+    var inputSession = 0
+        private set
+
     /** Words that the current backspace swipe will delete in the internal editor. */
     private var editorWordsToDelete = 0
     private val clearMessage = Runnable { ui.message = null }
@@ -246,6 +250,7 @@ class KibordeImeService : InputMethodService(),
 
     override fun onFinishInput() {
         super.onFinishInput()
+        inputSession++
         inputLogic.finishInput()
     }
 

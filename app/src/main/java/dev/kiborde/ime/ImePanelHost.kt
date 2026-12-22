@@ -27,6 +27,8 @@ class ImePanelHost(
     private val logic get() = service.inputLogic
     private val connector get() = service.connector
 
+    override val inputSession: Int get() = service.inputSession
+
     override fun commitText(text: String) {
         if (text.isEmpty()) return
         logic.commitExternalText(text)
