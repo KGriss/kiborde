@@ -97,12 +97,4 @@ class BackupAndPrivacyTest {
         assertTrue(File(eng, "user_words.txt").exists())
         assertEquals(listOf("user_words.txt"), eng.list()!!.toList())
     }
-
-    @Test fun clearClipboardRemovesMatchingFilesOnly() {
-        val files = File(tmp.root, "files2").also { it.mkdirs() }
-        File(files, "clipboard.json").writeText("[]"); File(files, "clipboard_pinned.json").writeText("[]")
-        File(files, "other.json").writeText("[]")
-        assertEquals(2, PrivacyCleaner.clearClipboardHistory(files))
-        assertTrue(File(files, "other.json").exists())
-    }
 }

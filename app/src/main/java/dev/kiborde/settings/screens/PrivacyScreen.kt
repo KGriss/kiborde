@@ -21,6 +21,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import dev.kiborde.feature.clipboard.ClipboardRepository
 import dev.kiborde.prefs.Prefs
 import dev.kiborde.settings.data.PrivacyCleaner
 import dev.kiborde.settings.ui.BoolPrefRow
@@ -70,8 +71,11 @@ fun PrivacyScreen(prefs: Prefs, onBack: () -> Unit) {
                             prefs.learnedDataVersion = prefs.learnedDataVersion + 1
                             "Données apprises effacées"
                         }
-                        Wipe.Clipboard ->
-                            if (PrivacyCleaner.clearClipboardHistory(context.filesDir) > 0) "Données effacées" else "Rien à effacer"
+                        Wipe.Clipboard -> {
+                            // Not the file alone: the running keyboard would write it back.
+                            ClipboardRepository.get(context).clearAll()
+                            "Presse-papiers effacé"
+                        }
                     }
                     confirm = null
                     Toast.makeText(context, message, Toast.LENGTH_SHORT).show()

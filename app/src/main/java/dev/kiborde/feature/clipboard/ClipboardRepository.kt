@@ -134,6 +134,12 @@ class ClipboardRepository private constructor(context: Context) {
         store.clearUnpinned(); publish()
     }
 
+    /** Forgets the whole history, pinned items included, in memory and on disk. */
+    @Synchronized
+    fun clearAll() {
+        store.clearAll(); publish()
+    }
+
     /** Puts [text] back on the system clipboard (it is then moved to the top of the history). */
     fun copyToClipboard(text: String) {
         clipboard.setPrimaryClip(ClipData.newPlainText("Kiborde", text))

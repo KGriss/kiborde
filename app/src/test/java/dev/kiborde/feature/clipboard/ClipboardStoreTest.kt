@@ -53,6 +53,14 @@ class ClipboardStoreTest {
         assertTrue(s.snapshot().isEmpty())
     }
 
+    @Test fun clearAllForgetsPinnedItemsToo() {
+        val s = store()
+        s.setPinned(s.record("a")!!.id, true); s.record("b")
+        s.clearAll()
+        assertTrue(s.snapshot().isEmpty())
+        assertTrue(storage.items.isEmpty())
+    }
+
     @Test fun ignoresOversizedText() {
         val s = ClipboardStore(storage, settings, { now }, maxTextLength = 5)
         assertNull(s.record("123456"))
