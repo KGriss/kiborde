@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Names of the keys, as read by a screen reader. -->
+<resources>
+    <string name="kb_key_shift">Majuscule</string>
+    <string name="kb_key_delete">Effacer</string>
+    <string name="kb_key_symbols">Symboles</string>
+    <string name="kb_key_letters">Lettres</string>
+    <string name="kb_key_numbers">Pavé numérique</string>
+    <string name="kb_key_enter">Entrée</string>
+    <string name="kb_key_space">Espace</string>
+    <string name="kb_key_language">Changer de langue</string>
+</resources>

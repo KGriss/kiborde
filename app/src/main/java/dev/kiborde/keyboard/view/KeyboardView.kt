@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.os.Handler
@@ -13,6 +14,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import androidx.core.view.ViewCompat
 import dev.kiborde.engine.KeyBox
 import dev.kiborde.engine.KeyboardGeometry
 import dev.kiborde.engine.TouchPoint
@@ -192,6 +194,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         keys = kb.rows.flatMap { it.keys }
         pressed = BooleanArray(keys.size)
         for (p in pointers) p.reset()
+        accessibility.invalidateRoot()
         geometryValid = false
         requestLayout()
         invalidate()
@@ -219,6 +222,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
     fun setShiftState(s: ShiftState) {
         if (s == shiftState) return
         shiftState = s
+        accessibility.invalidateRoot()
         invalidate()
     }
 
@@ -375,7 +379,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
     }
 
     /** Index of the key under (x, y), the nearest one if in a gap; -1 if none. */
-    private fun keyAt(x: Float, y: Float): Int {
+    internal fun keyAt(x: Float, y: Float): Int {
         val kb = keyboard ?: return -1
         if (!geometryValid || kb.rows.isEmpty()) return -1
         var r = 0
@@ -575,6 +579,43 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             any = true
         }
         if (any) postInvalidateOnAnimation() else if (trailFadeStart > 0) trailVisible = false
+    }
+
+    // =============================================================================== accessibility
+
+    private val accessibility = KeyAccessibility(this).also { ViewCompat.setAccessibilityDelegate(this, it) }
+
+    override fun dispatchHoverEvent(event: MotionEvent): Boolean =
+        accessibility.dispatchHoverEvent(event) || super.dispatchHoverEvent(event)
+
+    internal fun touchableKeys(): List<Int> = if (geometryValid) keys.indices.filter { keys[it].type != KeyType.SPACER } else emptyList()
+
+    /** The key of index [i] and its area in [bounds]; null when the keyboard changed meanwhile. */
+    internal fun keyWithBounds(i: Int, bounds: Rect): Key? {
+        if (!geometryValid || i !in keys.indices) return null
+        hits[i].roundOut(bounds)
+        return keys[i]
+    }
+
+    /** What the key shows and types: capital letters when shift is on. */
+    internal fun shownLabel(key: Key): String =
+        if (shiftState.isUpper && keyboard?.isAlphabetic == true) key.labelUpper else key.label
+
+    /** Presses a key without a finger, for a screen reader. */
+    internal fun press(i: Int) {
+        val key = keys.getOrNull(i) ?: return
+        val l = listener ?: return
+        l.onKeyDown(key)
+        when (key.type) {
+            KeyType.CHARACTER -> {
+                val upper = shiftState.isUpper && keyboard?.isAlphabetic == true
+                l.onCharacter(key, if (upper) key.outputUpper else key.output, Float.NaN, Float.NaN)
+            }
+            KeyType.DELETE -> l.onDelete(false)
+            KeyType.SHIFT -> { l.onShiftDown(); l.onShiftUp() }
+            KeyType.SPACER -> Unit
+            else -> l.onSpecialKey(key)
+        }
     }
 
     // =============================================================================== touch
