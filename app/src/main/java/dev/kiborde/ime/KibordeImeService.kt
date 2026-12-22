@@ -137,7 +137,8 @@ class KibordeImeService : InputMethodService(),
         savedStateController.performRestore(null)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         prefs = Prefs.get(this)
-        engine = EngineManager(applicationContext)
+        layoutId = validLayout()
+        engine = EngineManager(applicationContext, engineConfig())
         connector = AndroidTextConnector { currentInputConnection }
         inputLogic = InputLogic(connector, engine) { SystemClock.uptimeMillis() }
         inputLogic.listener = this

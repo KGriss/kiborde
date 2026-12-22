@@ -40,7 +40,7 @@ import java.util.concurrent.atomic.AtomicReference
  * posted back to the main thread. Suggestion requests are coalesced: if the user types faster
  * than the engine answers, only the latest pending request is computed.
  */
-class EngineManager(private val appContext: Context) : SuggestionBackend {
+class EngineManager(private val appContext: Context, @Volatile private var config: EngineConfig) : SuggestionBackend {
 
     private val main = Handler(Looper.getMainLooper())
     private val executor: ExecutorService = Executors.newSingleThreadExecutor { r ->
@@ -61,7 +61,6 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
 
     /** Last geometry sent, replayed when the engine is recreated. Engine thread only. */
     private var geometry: KeyboardGeometry? = null
-    @Volatile private var config = EngineConfig()
 
     private val pendingSuggest = AtomicReference<Pair<SuggestionRequest, (SuggestionResult) -> Unit>?>(null)
 
