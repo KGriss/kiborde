@@ -23,6 +23,9 @@ remplacer un clavier comme SwiftKey ou Gboard au quotidien :
 :app             Application Android : service IME, vue clavier, panneaux, réglages.
 :tools:dictgen   CLI JVM : construit les dictionnaires binaires (.kdict) à partir des TSV.
 tools/corpus/    Scripts Python : téléchargement des corpus et comptage des n-grammes.
+tools/lm/        Scripts Python (PyTorch) : réseau de neurones et classifieur grammatical.
+tools/emoji/     Script Python : noms et mots-clés des emoji.
+tools/emulator/  Scripts d'essai du clavier sur un émulateur.
 ```
 
 Le moteur est volontairement **indépendant d'Android** : toute la chaîne
@@ -42,10 +45,16 @@ Contrat public : `dev.kiborde.engine.SuggestionEngine` (voir `Api.kt`).
   bon marché, transpositions, touches voisines).
 - **Recherche** : parcours du trie avec ligne de Levenshtein pondérée et élagage, pour les
   corrections et les complétions de préfixe.
+- **Réseau de neurones** (`neural/`) : un petit LSTM embarqué (`fr.knlm`, 32 000 mots, 8,3 Mo) est mélangé aux
+  n-grammes. Il lit jusqu'à 33 jetons, à travers virgules et phrases (`NeuralContext`), et sert aux corrections
+  comme au mot suivant.
 - **Décision d'autocorrection** : seuil de confiance entre le mot tapé et le meilleur candidat,
   dépendant du réglage (douce / normale / agressive) ; jamais deux fois une correction annulée.
-- **Apprentissage** : historique utilisateur (unigrammes + bigrammes) persistant, liste noire,
-  dictionnaire personnel.
+- **Relecture du mot précédent** (`Reviser`) : une fois le mot suivant tapé, ou à la ponctuation, un classifieur
+  (`fr.kgrc`) posé sur le LSTM vérifie les homophones, les accords et la conjugaison. Un retour arrière annule.
+- **Bilingue** (`LanguageMixer`) : chaque langue pèse selon les derniers mots validés et le mot précédent.
+- **Apprentissage** : mots, paires et triplets de l'utilisateur, avec oubli progressif ; liste noire,
+  dictionnaire personnel ; décalage habituel du doigt sur chaque touche (`TouchAdaptation`).
 - **Gestes** : décodage de tracé par comparaison de formes (rééchantillonnage, distance de
   position et de forme) combiné au modèle de langue.
 - **Emoji et raccourcis** : suggestions d'emoji à partir de mots-clés français (CLDR) et
@@ -55,13 +64,13 @@ Contrat public : `dev.kiborde.engine.SuggestionEngine` (voir `Api.kt`).
 
 ```
 dev.kiborde
-├── ime/          KibordeImeService, gestion de l'InputConnection, mot en composition,
+├── ime/          KibordeImeService, chargement du moteur et appels asynchrones (EngineManager),
+│                 gestion de l'InputConnection, mot en composition,
 │                 autocorrection à la frappe d'un séparateur, annulation par retour arrière,
 │                 ponctuation intelligente, majuscules automatiques, double espace…
 ├── keyboard/     Modèle des dispositions (AZERTY…), KeyboardView dessinée sur Canvas,
 │                 appui long / popups, aperçu de touche, glissés (espace, retour arrière, gestes).
 ├── suggestions/  Barre de suggestions et barre d'outils (Compose).
-├── engine/       Chargement des dictionnaires depuis les assets, façade asynchrone du moteur.
 ├── panel/        Contrat des panneaux (PanelHost, KeyboardPanel, InternalEditor) et registre.
 ├── feature/      Un package par panneau : emoji, clipboard, translate, memes, browser,
 │                 textedit, kaomoji. Chaque panneau n'utilise que PanelHost.
@@ -77,7 +86,8 @@ dev.kiborde
   gestes et du rendu. **Jetpack Compose** pour tout le reste (barre de suggestions, panneaux,
   réglages), hébergé dans la fenêtre de l'IME (LifecycleOwner / SavedStateRegistryOwner fournis
   par le service).
-- Le moteur tourne sur un **thread dédié** (dispatcher mono-thread) ; l'UI n'attend jamais.
+- Le moteur tourne sur un **thread dédié**. L'interface ne l'attend qu'à l'espace ou à la ponctuation, 80 ms au
+  plus : au-delà, le mot reste tel que tapé.
 - **SharedPreferences** (lecture synchrone bon marché à chaque frappe).
 - Réseau : OkHttp ; images : Coil ; contenu riche envoyé via `InputConnectionCompat.commitContent`
   et un `FileProvider`.
