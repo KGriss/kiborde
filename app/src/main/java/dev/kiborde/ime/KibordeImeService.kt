@@ -483,12 +483,12 @@ class KibordeImeService : InputMethodService(),
     // ============================================================================== panels
 
     fun openPanel(id: PanelId) {
+        voice.cancel()
         if (id == PanelId.KEYBOARD) {
             closePanel()
             return
         }
         inputLogic.finishComposing()
-        if (voice.isListening) voice.cancel()
         leaveInternalEditor()
         ui.pendingRemoval = null
         ui.panel = id
@@ -548,6 +548,7 @@ class KibordeImeService : InputMethodService(),
             if (key.isLetter) inputLogic.shift.onLetterTyped()
             return
         }
+        voice.cancel()
         val touch = if (!x.isNaN() && (key.isLetter || key.output == "'")) TouchPoint(x, y) else TouchPoint.NONE
         if (ui.toolbarRequested && key.isLetter) ui.toolbarRequested = false
         inputLogic.onCharacter(text, touch)
@@ -555,6 +556,7 @@ class KibordeImeService : InputMethodService(),
 
     override fun onSpecialKey(key: Key) {
         val editor = ui.internalEditor
+        if (key.type == KeyType.SPACE || key.type == KeyType.ENTER) voice.cancel()
         when (key.type) {
             KeyType.SPACE -> {
                 if (editor != null) editor.insert(" ") else inputLogic.onSpace()
@@ -614,6 +616,7 @@ class KibordeImeService : InputMethodService(),
 
     override fun onDelete(repeat: Boolean) {
         val editor = ui.internalEditor
+        voice.cancel()
         if (editor != null) editor.deleteBackward() else inputLogic.onDelete(repeat)
     }
 
@@ -685,6 +688,8 @@ class KibordeImeService : InputMethodService(),
     override fun onShiftStateChanged(state: ShiftState) {
         keyboardView?.setShiftState(state)
     }
+
+    override fun onVoiceInterrupted() = voice.abort()
 
     // ============================================================================== TopBarActions
 

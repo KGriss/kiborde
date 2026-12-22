@@ -782,6 +782,41 @@ class InputLogicTest {
 
     // Dictation
 
+    @Test
+    fun dictationReplacesNothingAroundIt() {
+        startShipped()
+        type("je pense que")
+        logic.setVoiceComposing("tu as")
+        logic.setVoiceComposing("tu as raison")
+        editor.flushUpdates()
+        logic.commitVoice("tu as raison")
+        editor.flushUpdates()
+        assertEquals("je pense que tu as raison ", editor.toString())
+        type(". ")
+        assertEquals("je pense que tu as raison. ", editor.toString())
+        logic.setVoiceComposing("bonjour")
+        logic.cancelVoiceComposing()
+        editor.flushUpdates()
+        assertEquals("je pense que tu as raison. ", editor.toString())
+    }
+
+    @Test
+    fun movingTheCursorEndsTheDictation() {
+        var interrupted = 0
+        logic.listener = object : InputLogic.Listener {
+            override fun onSuggestions(update: SuggestionsUpdate) = Unit
+            override fun onShiftStateChanged(state: ShiftState) = Unit
+            override fun onVoiceInterrupted() { interrupted++ }
+        }
+        type("un deux ")
+        logic.setVoiceComposing("trois")
+        editor.flushUpdates()
+        assertEquals(0, interrupted)
+        editor.userMoveCursor(2)
+        assertEquals(1, interrupted)
+        assertEquals("un deux trois", editor.toString())
+    }
+
     // Capitals of the dictation
 
     // End of a message: button of the app

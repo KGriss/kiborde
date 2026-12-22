@@ -73,6 +73,8 @@ class InputLogic(
     interface Listener {
         fun onSuggestions(update: SuggestionsUpdate)
         fun onShiftStateChanged(state: ShiftState)
+        /** The cursor moved away from the phrase being dictated: the rest would land elsewhere. */
+        fun onVoiceInterrupted() = Unit
     }
 
     var listener: Listener? = null
@@ -110,6 +112,9 @@ class InputLogic(
     /** The composing word follows a period and its automatic space: "exemple. " + "com". */
     private var composingAfterAutoPeriod = false
     private var composingFromGesture = false
+
+    /** Live dictation: the composing text is the whole phrase heard so far. */
+    private var composingFromVoice = false
     private var suppressAutocorrect = false
 
     // ----------------------------------------------------------------------------- suggestions
@@ -204,11 +209,13 @@ class InputLogic(
         // External change: the user moved the cursor, or the app edited the text.
         doc.forgetExpected()
         doc.setSelection(newSelStart, newSelEnd)
+        val dictating = composingFromVoice
         if (composing.isNotEmpty()) {
             reportWordSentByTheApp()
             connector.finishComposingText()
             resetComposingState()
         }
+        if (dictating) listener?.onVoiceInterrupted()
         phantomSpace = false
         lastAutocorrect = null
         forgetRevisionState()
@@ -269,7 +276,7 @@ class InputLogic(
         lastAutocorrect = null
         connector.beginBatchEdit()
         try {
-            if (composing.isNotEmpty() && composingCursor < composing.length) {
+            if (composing.isNotEmpty() && composingCursor < composing.length || composingFromVoice) {
                 // Typing in the middle of a re-opened word: plain insertion at the cursor.
                 finishComposing()
                 insertDirect(text)
@@ -460,6 +467,10 @@ class InputLogic(
             return null
         }
         if (composingCursor < composing.length) {
+            finishComposing()
+            return null
+        }
+        if (composingFromVoice) {
             finishComposing()
             return null
         }
@@ -767,7 +778,7 @@ class InputLogic(
                     deleteBeforeCursor()
                     return
                 }
-                if (composingFromGesture) {
+                if (composingFromGesture || composingFromVoice) {
                     composing.setLength(0)
                     touches.clear()
                 } else {
@@ -1066,7 +1077,7 @@ class InputLogic(
 
     /** Also true for words with digits, that only the user's shortcuts replace ("a2"). */
     private fun separatorMayCorrect(): Boolean =
-        settings.autocorrect && field.autocorrectAllowed && !suppressAutocorrect && !composingFromGesture
+        settings.autocorrect && field.autocorrectAllowed && !suppressAutocorrect && !composingFromGesture && !composingFromVoice
 
     private fun learningAllowed(): Boolean = settings.learning && field.learningAllowed
 
@@ -1086,7 +1097,7 @@ class InputLogic(
             return
         }
         val typed = composing.toString()
-        if (composingFromGesture) return
+        if (composingFromGesture || composingFromVoice) return
         if (typed.isEmpty() && (!settings.nextWordPrediction || selStart != selEnd)) {
             lastResult = null
             lastResultWord = null
@@ -1164,18 +1175,19 @@ class InputLogic(
         lastAutocorrect = null
         forgetRevisionState()
         connector.beginBatchEdit()
-        if (composing.isEmpty() && !composingFromGesture) {
+        if (!composingFromVoice) {
+            finishComposing()
             phantomSpace = false
             val last = doc.charBefore()
             if (last != null && !TextHelpers.isSpace(last) && last != '\n' && text.isNotEmpty()) doc.insert(" ")
             composingStart = selStart
+            composingFromVoice = true // A block: no autocorrection, deleted as a whole.
         }
         composing.setLength(0)
         touches.clear()
         composing.append(text)
         repeat(text.length) { touches.add(TouchPoint.NONE) }
         composingCursor = composing.length
-        composingFromGesture = true // behaves as a block: no autocorrect, delete as a whole
         showComposing()
         connector.endBatchEdit()
     }
@@ -1196,8 +1208,9 @@ class InputLogic(
     }
 
     fun cancelVoiceComposing() {
-        if (composing.isEmpty() || !composingFromGesture) return
+        if (!composingFromVoice) return
         dropComposing()
+        updateAutoCaps()
         requestSuggestions()
     }
 
@@ -1221,6 +1234,7 @@ class InputLogic(
         composingModified = false
         composingAfterAutoPeriod = false
         composingFromGesture = false
+        composingFromVoice = false
         suppressAutocorrect = false
     }
 
