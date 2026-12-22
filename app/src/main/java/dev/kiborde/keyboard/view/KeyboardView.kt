@@ -660,7 +660,13 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                     // Shift stays held while letters are typed (not a long press for caps lock).
                     KeyType.SHIFT -> handler.removeCallbacks(p.longPress)
                     // Backspace, touched just before:
-                    KeyType.DELETE -> return
+                    KeyType.DELETE -> {
+                        // the deletion comes before the next letter; the held key then stops there.
+                        handler.removeCallbacks(p.repeat)
+                        if (p.repeatCount == 0) listener?.onDelete(false)
+                        p.consumed = true
+                        setPressed(p.keyIndex, false)
+                    }
                     else -> {
                         handler.removeCallbacks(p.longPress)
                         fireKeyOrFlick(p, key)
