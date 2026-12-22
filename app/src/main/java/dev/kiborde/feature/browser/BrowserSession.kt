@@ -327,7 +327,12 @@ class BrowserSession private constructor(private val appContext: Context) {
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, err: WebResourceError) {
             if (request.isForMainFrame) {
-                error = "Impossible de charger la page (${err.description})."
+                error = when (err.errorCode) {
+                    ERROR_HOST_LOOKUP -> "Site introuvable, ou pas de connexion Internet."
+                    ERROR_CONNECT, ERROR_IO -> "Le site ne répond pas."
+                    ERROR_TIMEOUT -> "Le site met trop de temps à répondre."
+                    else -> "Impossible de charger la page."
+                }
                 loading = false
             }
         }
