@@ -674,8 +674,7 @@ class KibordeEngine private constructor(
         private const val MAX_RANKED = 40
         private const val MAX_EMOJI = 2
         /** Cap of [weighLanguagesByContext]'s evidence (ln units, before its weight). */
-        private const val MAX_CONTEXT_LANGUAGE_EVIDENCE = 8f
-        /** Margin reported for the corrections of [FrenchRules], which have no score. */
+        private const val MAX_CONTEXT_LANGUAGE_EVIDENCE = 8f        /** Margin reported for the corrections of [FrenchRules], which have no score. */
         private const val RULE_MARGIN = 10f
         /** Words of a phrase suggestion (the predicted word included). */
         private const val MAX_PHRASE_WORDS = 3

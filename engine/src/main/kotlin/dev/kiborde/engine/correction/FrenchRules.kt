@@ -21,6 +21,7 @@ internal object FrenchRules {
         val w = CharFolding.lower(word)
         if (before.isEmpty() || Tokenizer.isBoundary(before.last())) return null
         // The verb after its subject: "tu a", "je peut".
+        SubjectVerbRule.correct(before, w)?.let { return it }
         // After an auxiliary or a modal verb: "vous avez finit", "je vais allé".
         // After "vous": "vous passé".
         // Spelling: "au travaille", "le language".
