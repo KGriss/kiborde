@@ -40,6 +40,7 @@ internal object FrenchRules {
         // Missing apostrophes: "ces pas moi", "il ma dit".
         ContractionRule.correct(before, w, n)?.let { return it }
         // "t'as" without its apostrophe: "ta vu", "ta pas".
+        TaRule.correct(before, w, n)?.let { return it }
         // Wishes: "bonne anniversaire", "bonne vacances".
         WishRule.correct(w, n)?.let { return it }
         return null
