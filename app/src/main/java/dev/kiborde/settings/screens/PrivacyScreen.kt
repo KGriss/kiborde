@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,13 +49,19 @@ fun PrivacyScreen(prefs: Prefs, onBack: () -> Unit) {
             icon = Icons.Outlined.CloudOff,
         )
         InfoCard(
-            "Internet n'est utilisé que sur une action explicite de votre part : traduire un texte, chercher un mème ou charger une page dans le mini-navigateur. " +
-                "Seul le texte que vous soumettez est alors envoyé au service choisi.",
+            "Internet ne sert qu'au traducteur, aux mèmes et au mini-navigateur, quand vous les ouvrez. " +
+                "Le texte à traduire part vers le service de traduction. Une recherche de mèmes est envoyée à Lemmy et à Reddit, " +
+                "et au service de traduction pour chercher aussi en anglais.",
             icon = Icons.Outlined.Language,
+        )
+        InfoCard(
+            "La dictée utilise la reconnaissance vocale de votre téléphone, souvent celle de Google : " +
+                "selon ses réglages, elle peut envoyer votre voix sur Internet.",
+            icon = Icons.Outlined.Mic,
         )
 
         SectionHeader("Apprentissage")
-        BoolPrefRow(prefs, prefs::incognito, "Mode incognito", "Rien n'est appris ni mémorisé tant que ce mode est actif. Les champs de mot de passe ne sont jamais appris.")
+        BoolPrefRow(prefs, prefs::incognito, "Mode incognito", "Tant que ce mode est actif, rien n'est retenu : ni mots, ni textes copiés, ni emoji récents, ni recherches de mèmes. Les champs de mot de passe ne sont jamais appris.")
 
         SectionHeader("Effacer")
         ActionRow("Effacer les données de navigation", "Cookies et pages du mini-navigateur, images téléchargées. Vos mèmes favoris sont conservés.") { confirm = Wipe.Online }

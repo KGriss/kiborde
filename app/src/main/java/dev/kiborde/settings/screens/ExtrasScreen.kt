@@ -61,6 +61,10 @@ fun ExtrasScreen(prefs: Prefs, onBack: () -> Unit) {
 
         SectionHeader("Traducteur")
         StringChoicePrefRow(prefs, prefs::translatorProvider, "Fournisseur", Providers)
+        InfoCard(
+            if (provider == "libretranslate") "Vos textes ne sont envoyés qu'à ce serveur."
+            else "MyMemory et Lingva sont des services publics gratuits. Si l'un ne répond pas, le texte est envoyé à l'autre.",
+        )
         if (provider == "libretranslate") {
             TextFieldRow(prefs, prefs::libreTranslateUrl, "Adresse du serveur LibreTranslate", placeholder = "https://libretranslate.com", keyboardType = KeyboardType.Uri)
             TextFieldRow(prefs, prefs::libreTranslateApiKey, "Clé d'API (facultative)", password = true)
@@ -72,7 +76,7 @@ fun ExtrasScreen(prefs: Prefs, onBack: () -> Unit) {
         SearchEngineSection(prefs)
 
         SectionHeader("Banque de mèmes")
-        InfoCard("Modèles : Imgflip et Memegen. Fil du jour et recherche : plusieurs communautés Lemmy, et les subreddits ci-dessous.")
+        InfoCard("Modèles : Imgflip et Memegen. Fil du jour et recherche : plusieurs communautés Lemmy, et les subreddits ci-dessous (par meme-api.com quand Reddit refuse).")
         SubredditsSection(prefs)
     }
 }
