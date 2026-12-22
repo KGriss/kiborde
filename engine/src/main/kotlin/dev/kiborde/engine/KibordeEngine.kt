@@ -406,7 +406,7 @@ class KibordeEngine private constructor(
                 val row = history.successors(p2, p1)
                 val next = row.maxByOrNull { it.value }?.key ?: break
                 if (next.endsWith('\'') || Tokenizer.isBoundary(next) || isBlocked(next) || !isPhraseStep(row, next)) break
-                words += history.formOf(next) ?: next
+                words += displayForm(next)
                 p2 = p1
                 p1 = next
             }
@@ -414,6 +414,12 @@ class KibordeEngine private constructor(
             val phrase = words.joinToString(" ")
             if (!isBlocked(phrase) && out.none { it.text.equals(phrase, ignoreCase = true) }) out[j] = s.copy(text = phrase, fromUserHistory = false)
         }
+    }
+
+    /** A learned word as it is written: "soir", even if last seen in "Soir de match". */
+    private fun displayForm(lower: String): String {
+        val form = userData.history.formOf(lower) ?: lower
+        return slots.firstNotNullOfOrNull { s -> s.dict.tokenId(form).takeIf { it >= 0 }?.let(s.vocab::text) } ?: form
     }
 
     private fun isPhraseStep(row: Map<String, Float>, word: String): Boolean {
@@ -435,6 +441,7 @@ class KibordeEngine private constructor(
         val history = userData.history
         for (token in tokens) {
             if (token.length > MAX_LEARNED_LENGTH) return
+            val form = history.formOf(CharFolding.lower(token))
             val before = history.count(token)
             if (history.recordCommit(previous, token, previous2 = previous2)) {
                 for (slot in slots) slot.rebuildHistory(history)
@@ -445,6 +452,7 @@ class KibordeEngine private constructor(
             if (before < LEARN_THRESHOLD && history.count(token) >= LEARN_THRESHOLD && !inDictionaries(token)) lexiconChanged = true
             previous2 = previous
             previous = token
+            if (form != null && form != history.formOf(CharFolding.lower(token))) lexiconChanged = true
         }
         userData.markHistoryDirty()
         if (lexiconChanged) rebuildUserLexicon()

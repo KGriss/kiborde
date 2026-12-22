@@ -1,6 +1,7 @@
 package dev.kiborde.engine.user
 
 import dev.kiborde.engine.text.CharFolding
+import dev.kiborde.engine.text.Tokenizer
 import java.io.File
 
 /**
@@ -76,7 +77,7 @@ internal class LearnedHistory {
     fun recordCommit(previous: String?, word: String, weight: Float = 1f, previous2: String? = null): Boolean {
         val lower = CharFolding.lower(word)
         val u = unigrams.getOrPut(lower) { Unigram(word, 0f) }
-        u.form = word
+        if (showsItsForm(word, previous)) u.form = word
         u.count += weight
         total += weight
         if (previous != null) {
@@ -90,6 +91,15 @@ internal class LearnedHistory {
         if (++commitsSinceDecay < DECAY_PERIOD) return false
         decay()
         return true
+    }
+
+    /** False for a capital that only comes from its place ("Soir de match"), or from shouting. */
+    private fun showsItsForm(word: String, previous: String?): Boolean {
+        val lower = CharFolding.lower(word)
+        if (word == lower) return true
+        if (word.length > 1 && word == word.uppercase()) return false
+        val startsSentence = previous == null || previous == Tokenizer.SENTENCE_START
+        return !(startsSentence && word == CharFolding.capitalizeFirst(lower))
     }
 
     /** The user undid the correction of [typed]; remembered after this session if [keep]. */

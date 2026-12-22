@@ -33,6 +33,21 @@ class LearnedHistoryTest {
     }
 
     @Test
+    fun capitalOfASentenceStartIsNotKept() {
+        val h = LearnedHistory()
+        h.recordCommit("ce", "soir")
+        h.recordCommit("<s>", "Soir")
+        h.recordCommit("ce", "SOIR")
+        assertEquals("soir", h.formOf("soir"))
+        h.recordCommit("<s>", "Zbouloute")
+        h.recordCommit("la", "zbouloute")
+        assertEquals("zbouloute", h.formOf("zbouloute"))
+        h.recordCommit("avec", "Kiki")
+        h.recordCommit("<s>", "Kiki")
+        assertEquals("Kiki", h.formOf("kiki"))
+    }
+
+    @Test
     fun learnsPhrasesAndReadsOlderFiles() {
         val h = LearnedHistory()
         h.recordCommit("fais", "quoi", previous2 = "tu")
