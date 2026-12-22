@@ -80,6 +80,8 @@ class BrowserSession private constructor(private val appContext: Context) {
     private var webView: WebView? = null
     private var createdDark = false
     private var lastUrl: String? = null
+    /** Last page asked for: the address bar, a link or a redirection. */
+    private var requested: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private val destroyRunnable = Runnable { destroy() }
     private var attached = false
@@ -162,6 +164,7 @@ class BrowserSession private constructor(private val appContext: Context) {
     }
 
     fun load(url: String) {
+        requested = url
         error = null
         lastUrl = url
         webView?.loadUrl(url) ?: generation++
@@ -293,6 +296,7 @@ class BrowserSession private constructor(private val appContext: Context) {
 
     private val client = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (request.isForMainFrame) requested = request.url.toString()
             val scheme = request.url.scheme?.lowercase()
             // http(s) stays in the page; intent:, market:, tel:, file:... are refused.
             return scheme != "http" && scheme != "https"
@@ -328,6 +332,8 @@ class BrowserSession private constructor(private val appContext: Context) {
 
         override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, e: SslError) {
             handler.cancel()
+            // Of an image or an advert: the page itself is fine.
+            if (e.url != requested && e.url != url) return
             error = "Connexion non sécurisée : certificat invalide."
             loading = false
         }
