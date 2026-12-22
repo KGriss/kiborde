@@ -13,6 +13,7 @@ import dev.kiborde.engine.gesture.GestureDecoder
 import dev.kiborde.engine.multilang.LanguageMixer
 import dev.kiborde.engine.prediction.Predictor
 import dev.kiborde.engine.shortcuts.Shortcuts
+import dev.kiborde.engine.shortcuts.SpokenFrench
 import dev.kiborde.engine.spatial.SpatialModel
 import dev.kiborde.engine.spatial.StandardLayouts
 import dev.kiborde.engine.spatial.TouchAdaptation
@@ -191,7 +192,8 @@ class KibordeEngine private constructor(
         val ownExpansion = shortcuts.userExpansion(typed)
         val typedBlocked = isBlocked(typed)
         val protected = AutocorrectPolicy.isProtected(typed, caps, ::isKnownWord) || (userData.history.isReverted(typed) && !typedBlocked) ||
-            (shortcuts.isShortcut(typed) && !typedBlocked) || corrector.literalIsUserWord
+            (shortcuts.isShortcut(typed) && !typedBlocked) || corrector.literalIsUserWord ||
+            (writesFrench && !typedBlocked && SpokenFrench.isMeant(typed, context.lastOrNull()))
         val sentenceStart = ngramContext.lastOrNull().let { it == null || it == Tokenizer.SENTENCE_START }
         val capitalizedName = !sentenceStart && typed[0].isUpperCase() && caps != CapsMode.ALL
         val variant = if (typedBlocked) blockedWordVariant(typed, ranked) else -1
@@ -566,8 +568,12 @@ class KibordeEngine private constructor(
             if (isBlocked(lower) || inDictionaries(lower) || !form.all { it.isLetter() || it == '\'' || it == '-' }) continue
             entries += UserLexicon.Entry(form, params.userWordLogProb - 1f + min(2f, 0.5f * ln(count)))
         }
+        // Even those a dictionary has, as a brand ("TikTok") or as English ("fail"): words like any other here.
+        if (writesFrench) SpokenFrench.WORDS.filterNot(::isBlocked).mapTo(entries) { UserLexicon.Entry(it, SPOKEN_LOG_PROB, builtIn = true) }
         userLexicon = UserLexicon.build(entries)
     }
+
+    private val writesFrench: Boolean get() = slots.any { it.dict.language == "fr" }
 
     /**
      * Multilingual: the languages that explain the previous word badly (rare or unknown there)
@@ -641,7 +647,8 @@ class KibordeEngine private constructor(
     private fun fromHistory(i: Int): Boolean {
         val c = activeCandidates
         val source = c.source[i].toInt()
-        return source == CandidateList.SOURCE_USER || slotBySource[source]!!.inHistory(c.word[i])
+        if (source == CandidateList.SOURCE_USER) return !userLexicon.isBuiltIn(c.word[i])
+        return slotBySource[source]!!.inHistory(c.word[i])
     }
 
     companion object {
@@ -653,6 +660,9 @@ class KibordeEngine private constructor(
         /** Words of a phrase suggestion (the predicted word included). */
         private const val MAX_PHRASE_WORDS = 3
         private const val MAX_LEARNED_LENGTH = 40
+
+        /** ln P of the words of [SpokenFrench]: rare, but known. */
+        private const val SPOKEN_LOG_PROB = -12f
 
         /** Count (with decay) from which a word typed by the user becomes known. */
         private const val LEARN_THRESHOLD = 1.5f

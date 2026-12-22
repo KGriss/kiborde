@@ -209,7 +209,7 @@ internal class Corrector(private val params: CorrectionParams) {
         val uid = user.find(lower)
         if (uid >= 0) {
             literalKnown = true
-            literalIsUserWord = true
+            literalIsUserWord = !user.isBuiltIn(uid)
             literalOnlySecondary = false
             literalScore = maxOf(literalScore, params.lmWeight * user.logProb(uid))
         }
