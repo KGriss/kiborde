@@ -235,6 +235,8 @@ class KibordeImeService : InputMethodService(),
         keyboardView?.cancelAllPointers()
         if (voice.isListening) voice.cancel()
         inputLogic.finishInput()
+        // Nothing goes on behind a hidden keyboard (web page, video, search in progress).
+        closePanelInternal()
     }
 
     override fun onFinishInput() {
