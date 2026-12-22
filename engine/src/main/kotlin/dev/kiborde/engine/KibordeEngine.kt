@@ -4,8 +4,9 @@ import dev.kiborde.engine.correction.AutocorrectPolicy
 import dev.kiborde.engine.correction.CandidateList
 import dev.kiborde.engine.correction.CorrectionParams
 import dev.kiborde.engine.correction.Corrector
-import dev.kiborde.engine.correction.Reviser
+import dev.kiborde.engine.correction.FrenchRules
 import dev.kiborde.engine.correction.LanguageSlot
+import dev.kiborde.engine.correction.Reviser
 import dev.kiborde.engine.dict.Dictionary
 import dev.kiborde.engine.emoji.EmojiData
 import dev.kiborde.engine.emoji.EmojiSuggester
@@ -218,12 +219,16 @@ class KibordeEngine private constructor(
         } else if (ac >= 0) {
             autoCorrection = Suggestion(applyCaps(textOf(ac), caps), SuggestionKind.CORRECTION, candidates.score[ac], fromHistory(ac))
         }
-        if (autoCorrection != null) {
-            out += autoCorrection
-            seen += CharFolding.lower(autoCorrection.text)
+        if (config.autocorrectEnabled && !protected && !typedBlocked && ownExpansion == null) {
+            frenchRule(typed, context, autoCorrection?.text ?: typed)?.let { autoCorrection = Suggestion(applyCaps(it, caps), SuggestionKind.CORRECTION, literalScore) }
+        }
+        autoCorrection?.let {
+            out += it
+            seen += CharFolding.lower(it.text)
             out += Suggestion(typed, SuggestionKind.TYPED, literalScore)
             seen += CharFolding.lower(typed)
-        } else if (corrector.literalKnown) {
+        }
+        if (autoCorrection == null && corrector.literalKnown) {
             out += Suggestion(typed, SuggestionKind.TYPED, literalScore)
             seen += CharFolding.lower(typed)
         }
@@ -246,6 +251,13 @@ class KibordeEngine private constructor(
             for (e in emoji.suggest(autoCorrection?.text ?: typed, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
         }
         return SuggestionResult(out, autoCorrection, corrector.literalKnown || corrector.literalKnownAnyCase)
+    }
+
+    /** What [FrenchRules] make of [word], the text about to replace [typed] (or [typed] itself), or null. */
+    private fun frenchRule(typed: String, context: List<String>, word: String): String? {
+        val french = slots.firstOrNull()?.takeIf { it.dict.language == "fr" } ?: return null
+        return FrenchRules.onWord(context, word, french.dict::contains)
+            ?.takeUnless { isBlocked(it) || userData.history.isRevertedPair(typed, it) }
     }
 
     /** Result for a word the corrector does not handle (digits, symbols, too long). */
@@ -497,6 +509,11 @@ class KibordeEngine private constructor(
         val slot = slots.firstOrNull() ?: return null
         val dict = slot.dict
         val prev = request.previousTokens
+        val following = request.nextTokens.firstOrNull()?.takeUnless(Tokenizer::isBoundary)
+        if (dict.language == "fr" && following != null) {
+            FrenchRules.onNextWord(prev, lower, following)?.takeUnless { isBlocked(it) || userData.history.isRevertedPair(word, it) }
+                ?.let { return Revision(inCaseOf(word, it), RULE_MARGIN) }
+        }
         val v = dict.tokenId(prev.lastOrNull())
         val u = if (v >= 0 && !Tokenizer.isBoundary(prev.lastOrNull())) dict.tokenId(prev.getOrNull(prev.size - 2)) else -1
         // Following words only: a boundary marker is not a word to score. Without any word, the
@@ -512,12 +529,13 @@ class KibordeEngine private constructor(
             previousTokens = prev.takeLast(Tokenizer.MAX_CONTEXT),
             nextWords = next,
         ) ?: return null
-        val text = when {
-            word.length > 1 && word.all { !it.isLetter() || it.isUpperCase() } -> r.text.uppercase()
-            word[0].isUpperCase() -> CharFolding.capitalizeFirst(r.text)
-            else -> r.text
-        }
-        return Revision(text, r.margin)
+        return Revision(inCaseOf(word, r.text), r.margin)
+    }
+
+    private fun inCaseOf(word: String, text: String): String = when {
+        word.length > 1 && word.all { !it.isLetter() || it.isUpperCase() } -> text.uppercase()
+        word[0].isUpperCase() -> CharFolding.capitalizeFirst(text)
+        else -> text
     }
 
     override fun clearLearnedData() {
@@ -657,6 +675,8 @@ class KibordeEngine private constructor(
         private const val MAX_EMOJI = 2
         /** Cap of [weighLanguagesByContext]'s evidence (ln units, before its weight). */
         private const val MAX_CONTEXT_LANGUAGE_EVIDENCE = 8f
+        /** Margin reported for the corrections of [FrenchRules], which have no score. */
+        private const val RULE_MARGIN = 10f
         /** Words of a phrase suggestion (the predicted word included). */
         private const val MAX_PHRASE_WORDS = 3
         private const val MAX_LEARNED_LENGTH = 40
