@@ -137,6 +137,12 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         var repeatStart = 0L
         var visited = BooleanArray(0)
         var visitedCount = 0
+        /** Last known position, and the one when the popup opened. */
+        var lastX = 0f
+        var lastY = 0f
+        var popupX = 0f
+        var popupY = 0f
+        var popupMoved = false
         val longPress = Runnable { onLongPressTimeout(this) }
         val repeat = Runnable { onRepeat(this) }
 
@@ -619,6 +625,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         p.downKeyIndex = ki
         p.downX = x; p.downY = y
         p.tapX = x; p.tapY = y
+        p.lastX = x; p.lastY = y
         p.anchorX = x
         p.visited[ki] = true
         val key = keys[ki]
@@ -680,6 +687,8 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
 
     private fun onPointerMove(p: Pointer, x: Float, y: Float, time: Long) {
         if (p.consumed) return
+        p.lastX = x
+        p.lastY = y
         val key = keys.getOrNull(p.keyIndex) ?: return
         when (p.state) {
             PState.NORMAL -> {
@@ -754,6 +763,9 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                 }
             }
             PState.POPUP -> {
+                // A press that stays put keeps the key's own character, even near a cell's edge.
+                if (!p.popupMoved && hypot(x - p.popupX, y - p.popupY) < touchSlop) return
+                p.popupMoved = true
                 getLocations()
                 val ox = x + locKeyboard[0] - locOverlay[0]
                 val oy = y + locKeyboard[1] - locOverlay[1]
@@ -874,6 +886,9 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                 val own = if (upper) key.outputUpper else key.output
                 overlay.showPopup(tmpRect, listOf(own) + items.filter { it != own }, pinRight = key.swipeRight)
                 p.state = PState.POPUP
+                p.popupMoved = false
+                p.popupX = p.lastX
+                p.popupY = p.lastY
                 gestureTracking = false
                 // A second tick when the popup opens, unless it opens almost with the key press.
                 if (config.longPressDelayMs >= 100) listener?.onKeyDown(key)
