@@ -384,6 +384,12 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         return best
     }
 
+    /** How far (x, y) is outside the touch area of key [ki], 0 inside. */
+    private fun outsideDistance(ki: Int, x: Float, y: Float): Float {
+        val h = hits[ki]
+        return hypot(maxOf(h.left - x, x - h.right, 0f), maxOf(h.top - y, y - h.bottom, 0f))
+    }
+
     // =============================================================================== drawing
 
     override fun onDraw(canvas: Canvas) {
@@ -728,11 +734,13 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                         showPreviewFor(ki)
                         handler.postDelayed(p.longPress, longPressDelayFor(keys[ki]))
                     } else if (keys[p.downKeyIndex].type != KeyType.SHIFT && keys[p.downKeyIndex].type != KeyType.DELETE &&
-                        keys[p.downKeyIndex].type != KeyType.SPACE
+                        keys[p.downKeyIndex].type != KeyType.SPACE && outsideDistance(p.keyIndex, x, y) > SLIDE_OFF_DP * density
                     ) {
-                        // Slid off a functional key: cancel it.
+                        // Slid off the key onto a functional one (or off a functional key): cancelled.
+                        // A finger that only rolls over the edge still types the key it pressed.
                         handler.removeCallbacks(p.longPress)
                         setPressed(p.keyIndex, false)
+                        overlay.hidePreview()
                         p.consumed = true
                     }
                 } else if (ki == p.keyIndex && hypot(x - p.downX, y - p.downY) > commonKeyWidth) {
@@ -1002,5 +1010,6 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         private const val REPEAT_MIN_INTERVAL_MS = 25L
         private const val WORD_DELETE_AFTER_MS = 2000L
         private const val WORD_REPEAT_MS = 180L
+        private const val SLIDE_OFF_DP = 10f
     }
 }
