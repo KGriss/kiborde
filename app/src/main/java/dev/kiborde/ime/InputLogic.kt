@@ -13,7 +13,6 @@ import dev.kiborde.engine.SuggestionResult
 import dev.kiborde.engine.TouchPoint
 import dev.kiborde.engine.TypedWord
 import dev.kiborde.engine.text.Tokenizer
-import dev.kiborde.keyboard.layout.KeyboardMode
 
 /** Snapshot of the typing-related preferences (rebuilt by the service when a preference changes). */
 data class TypingSettings(
@@ -137,7 +136,7 @@ class InputLogic(
     private var swipeSelectionLength = 0
 
     /** Smart spacing, double-space period, typographic apostrophes: prose fields only. */
-    private val smartTyping: Boolean get() = this.field.keyboardMode == KeyboardMode.TEXT
+    private val smartTyping: Boolean get() = this.field.smartTyping
 
     val composingText: String get() = composing.toString()
     val textBeforeCursorMirror: String get() = before.toString() + composing.substring(0, composingCursor)

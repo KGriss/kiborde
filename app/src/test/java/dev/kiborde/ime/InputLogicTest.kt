@@ -606,6 +606,24 @@ class InputLogicTest {
 
     // Passwords and codes
 
+    @Test
+    fun passwordsAreTypedExactly() {
+        for (variation in listOf(InputType.TYPE_TEXT_VARIATION_PASSWORD, InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD, InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD)) {
+            editor.setTextExternally("")
+            startShipped(FieldConfig.from(InputType.TYPE_CLASS_TEXT or variation, 0))
+            logic.settings = TypingSettings(typographicApostrophe = true, frenchPunctuationSpacing = true)
+            type("Passw0rd!x.y  z'a?b ,c")
+            assertEquals("Passw0rd!x.y  z'a?b ,c", editor.toString())
+        }
+    }
+
+    @Test
+    fun fieldsWithoutSuggestionsAreTypedExactly() {
+        startShipped(FieldConfig.from(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, 0))
+        type("jean.dupont ab,c ")
+        assertEquals("jean.dupont ab,c ", editor.toString())
+    }
+
     // What may be learned
 
     // Incognito

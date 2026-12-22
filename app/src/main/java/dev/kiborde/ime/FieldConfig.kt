@@ -33,6 +33,11 @@ data class FieldConfig(
     val autocorrectAllowed: Boolean = true,
     /** The engine may learn from what is typed here. */
     val learningAllowed: Boolean = true,
+    /**
+     * Prose: automatic spaces around punctuation, double-space period, typographic apostrophes.
+     * False where every character counts (passwords, codes, addresses).
+     */
+    val smartTyping: Boolean = true,
     /** Gesture typing makes sense (letters in a text field). */
     val gestureAllowed: Boolean = true,
     /** InputType TYPE_TEXT_FLAG_CAP_* bits that apply (0 = no auto-caps). */
@@ -60,7 +65,7 @@ data class FieldConfig(
             // Codes, phone numbers, dates, raw key fields: exactly the keys typed.
             val literal = base.copy(
                 suggestionsAllowed = false, autocorrectAllowed = false, learningAllowed = false,
-                gestureAllowed = false,
+                smartTyping = false, gestureAllowed = false,
             )
             if (inputType == InputType.TYPE_NULL) {
                 return literal.copy(
@@ -104,6 +109,7 @@ data class FieldConfig(
                 learningAllowed = !technical && !noLearning,
                 gestureAllowed = !password && !email && !uri,
                 capsFlags = if (technical) 0 else capsFlagsOf(flags, variation, imeOptions),
+                smartTyping = suggestions,
             )
         }
 
