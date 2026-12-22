@@ -23,7 +23,8 @@ import java.util.Locale
  *
  * Options: `--limit N` French sentences of the main run (default 5000), `--variant-limit N`
  * sentences of the variant runs (1500), `--sigma S` typing noise (0.30), `--set k=v,...`
- * parameter overrides (see [ParamOverrides]), `--modes fr,conv,sigma,variants,grammar,touch,fren` (all), `--kss N`
+ * parameter overrides (see [ParamOverrides]), `--modes fr,conv,sigma,variants,grammar,touch,fren` (all; `bilingual`: quick check
+ * of French typed with English enabled), `--kss N`
  * keystroke savings measured on every N-th sentence (4), `--label` of the main run, `--data`
  * directory with `fr/` and `en/` test sentences (default: `build-data/out` in the nearest
  * parent), `--out FILE` (default `BENCHMARK.md`, `-` for stdout only), `--examples N`
@@ -295,6 +296,18 @@ fun main(args: Array<String>) {
             md.results(runs)
             md.line()
         }
+    }
+    if (en != null && "bilingual" in modes) {
+        // Quick check of French typed with English enabled too, every error listed on the output.
+        val config = EngineConfig(learningEnabled = false, languages = listOf(LanguageConfig("fr", 1f), LanguageConfig("en", 0.5f)),
+            autocorrectStrength = mainConfig.autocorrectStrength)
+        val engine = KibordeEngine.create(listOf(fr, en), userDir, null, config, params).also { it.setKeyboardGeometry(azerty) }
+        val run = Benchmark(engine, azerty, sigma).run("French text, French + English", variantSentences, kssEvery = 0, examplesMax = 10_000)
+        md.line("## French with English enabled")
+        md.line()
+        md.results(listOf(run))
+        md.line()
+        run.examples.forEach { println(it) }
     }
     if (en != null && "fren" in modes) {
         val enSentences = File(data, "en/test_sentences.txt").takeIf { it.exists() }?.readLines()?.filter { it.isNotBlank() }?.take(500).orEmpty()
