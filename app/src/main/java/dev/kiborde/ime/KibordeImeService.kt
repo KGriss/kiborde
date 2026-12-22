@@ -684,6 +684,7 @@ class KibordeImeService : InputMethodService(),
         ui.contextEmpty = update.typed.isEmpty() && update.contextEmpty
         if (update.typed.isNotEmpty()) {
             ui.toolbarRequested = false
+            ui.pendingRemoval = null
             ui.recentClip = null
         }
     }
