@@ -122,38 +122,6 @@ French (weight 1) + English (weight 0.5) enabled together; English sentences are
 | English text, French + English | 3,459 | 60.10% | **94.10%** | 0.05% | 85.29% | 96.38% | 15.44% | 25.53% | - | 1.33 / 4.13 / 9.8 ms |
 | alternating FR / EN sentences | 8,743 | 56.95% | **94.70%** | 0.28% | 88.07% | 96.65% | 15.98% | 27.32% | - | 1.58 / 4.70 / 10.5 ms |
 
-## Sample of remaining errors
-
-`context [typed] -> output (want target) [suggestions]`
-
-```
-MISS   <s> [Ma] -> Ma (want La) [Ma, La, Mais]
-REVISE+ <s> La décision de Belmadi de jouer [a] huis -> à
-MISS   <s> J' ai peut-être quelque chose que tu [aimez] -> aimez (want aimes) [aimez, aimes, aimerais]
-MISS   <s> [Vois] -> Vois (want Vous) [Vois, Vous, Vos]
-MISS   <s> Tiens-le <c> Ellie [Amy] -> Amy (want May) [Amy, Amuser, Amusant]
-MISS   <s> A cause de [Josiaj] -> Josiaj (want Josiah) [Josiah, Josiaj, J'ouah]
-REVISE+ <s> A cause de Josiah <c> il m' a dit de me cacher [a] la -> à
-MISS   <s> Depuis que je suis [ne] -> né (want en) [né, ne, née]
-MISS   <s> L' agence nationale australienne recense les humanistes dans la catégorie [szns] -> dans (want Sans) [dans, szns, sans]
-FALSE  <s> L' an dernier aussi <c> en [Egypte] -> Égypte
-MISS   <s> [E] -> E (want Le) [D', E, Et]
-MISS   <s> Effectivement <c> on entre plus vite dans le cœur de l' émotion <c> [z] -> z (want de) [et, z, en]
-MISS   <s> Je suis aussi [su] -> su (want du) [su, surpris, du]
-MISS   <s> [Carre] -> Carre (want Carte) [Carre, Carte, Carter]
-MISS   <s> [Vatetoi] -> Gare-toi (want Hâte-toi) [Gare-toi, Vatetoi, Hâte-toi]
-MISS   <s> Alors que Frédéric était parti en reconnaissance <c> il vit le Croate qui le visait et [li] -> il (want lui) [il, li, lui]
-MISS   <s> Réussir à embraser sa [casque] -> casque (want vasque) [casque, casquette, vasque]
-MISS   <s> Je [le] -> le (want me) [le, me, les]
-MISS   <s> [E] -> E (want Je) [Et, E, Elle]
-MISS   <s> Le film [set] -> set (want est) [set, est, et]
-MISS   <s> L' œuvre est construite en arc de cercle <c> la base en pierre dure <c> le mur en briques roses <c> les [colonnzdes] -> colonnes (want colonnades) [colonnes, colonnzdes, colonnades]
-REVISE <s> Les [enterre] soigneusement -> enterrer
-MISS   <s> À la suite de la plainte de l' abbé en fuite auprès de [l] -> l (want l') [l', l, la]
-MISS   <s> Car des coûts supplémentaires <c> par exemple l' information digitale <c> viendront encore [sakouter] -> ajouter (want s'ajouter) [ajouter, sakouter, s'ajouter]
-REVISE+ <c> La trop grande irrégularité <c> dont nous parlait Christophe Laussucq avant la rencontre aura cette fois-ci [penche] eu -> penché
-```
-
 <!-- Everything below is maintained by hand and kept when the benchmark regenerates this file. -->
 
 ## How to read these numbers

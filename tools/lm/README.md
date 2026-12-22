@@ -8,7 +8,7 @@ words, which helps both corrections and next-word predictions. It is sized for m
 | --- | --- |
 | Vocabulary | 32,000 most frequent words (97.9 % of running words); other words fall back on the n-grams |
 | Architecture | embedding 192 → LSTM 512 (1 layer) → projection 192 → tied output embedding |
-| File | `app/src/main/assets/dict/fr.knlm`, int8 weights with one float scale per row (~7 MB) |
+| File | `app/src/main/assets/dict/fr.knlm`, int8 weights with one float scale per row (8.3 MB) |
 | Cost per word | one LSTM step (~1.4 M multiply-adds); each candidate scored costs a 192-wide dot product |
 
 The model is trained **self-normalised** (the loss adds `0.1 · (log Z)²`), so the engine uses raw

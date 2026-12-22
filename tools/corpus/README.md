@@ -10,7 +10,16 @@ python3 tools/corpus/build.py --lang fr --limit-lines 300000   # quick smoke tes
 python3 -I -m unittest discover -s tools/corpus/tests          # unit tests
 ```
 
-Options: `--force` (rebuild vocabulary, n-grams and outputs, keep the tokenised corpora),
+Then the binary dictionaries (absolute paths: Gradle runs the tool in `tools/dictgen`):
+
+```bash
+./gradlew :tools:dictgen:run --args="--lang fr --min-word-count 1 \
+    --in $PWD/build-data/out/fr --out $PWD/app/src/main/assets/dict/fr.kdict"
+./gradlew :tools:dictgen:run --args="--lang en --min-word-count 1 --max-bigrams 1000000 --max-trigrams 800000 \
+    --in $PWD/build-data/out/en --out $PWD/app/src/main/assets/dict/en.kdict"
+```
+
+Options of `build.py`: `--force` (rebuild vocabulary, n-grams and outputs, keep the tokenised corpora),
 `--force-tokenize` (redo everything), `--subs-keep-every N` (OpenSubtitles sampling stride), `--workers N`.
 The pipeline is restartable: every finished step leaves a `DONE` marker and is skipped on the next run.
 

@@ -26,7 +26,8 @@ import java.util.Locale
  * parameter overrides (see [ParamOverrides]), `--modes fr,conv,sigma,variants,grammar,touch,fren` (all), `--kss N`
  * keystroke savings measured on every N-th sentence (4), `--label` of the main run, `--data`
  * directory with `fr/` and `en/` test sentences (default: `build-data/out` in the nearest
- * parent), `--out FILE` (default `BENCHMARK.md`, `-` for stdout only), `--examples N`,
+ * parent), `--out FILE` (default `BENCHMARK.md`, `-` for stdout only), `--examples N`
+ * remaining errors listed (0: they quote the corpora, so not in the published report),
  * `--strength MILD|NORMAL|AGGRESSIVE` autocorrection strength of the French and conversation runs,
  * `--conv FILE` / `--messages FILE` / `--conv-limit N` conversational sets (default
  * `build-data/bench/fr/{conversation,messages}.txt`, see `tools/corpus/conversation_bench.py`).
@@ -317,7 +318,7 @@ fun main(args: Array<String>) {
         md.results(runs)
         md.line()
     }
-    val examples = opts["examples"]?.toInt() ?: 25
+    val examples = opts["examples"]?.toInt() ?: 0
     if (main.isNotEmpty() && examples > 0) {
         md.line("## Sample of remaining errors")
         md.line()
