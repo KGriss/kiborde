@@ -825,7 +825,8 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
                     }
                 }
                 if (key?.type == KeyType.SHIFT) listener?.onShiftUp()
-                overlay.hidePreview()
+                // Of an older finger: the preview shown is the one of the finger still down.
+                if (!p.consumed) overlay.hidePreview()
             }
             PState.POPUP -> {
                 if (!p.consumed) commitPopupSelection(p)
