@@ -7,6 +7,7 @@ import dev.kiborde.engine.user.UserLexicon
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertTrue
+import org.junit.Assume.assumeTrue
 
 /**
  * Gesture quality / latency regression test on the real French dictionary (skipped when it has
@@ -17,13 +18,14 @@ class GestureBenchmarkTest {
 
     @Test
     fun benchmark() {
-        val dict = MiniCorpus.realFrench() ?: return
-        val data = File(System.getenv("KIBORDE_DATA") ?: "/path/to/kiborde/build-data/out")
+        val dict = MiniCorpus.realFrench()
+        val data = System.getenv("KIBORDE_DATA")?.let(::File) ?: GestureBenchmark.corpusFolder()
+        // Without the corpora (a fresh clone, the CI), reported as skipped rather than passed.
+        assumeTrue("no build-data/out", dict != null && data != null)
         val unigrams = File(data, "fr/unigrams.tsv")
         val sentencesFile = File(data, "fr/test_sentences.txt")
-        if (!unigrams.exists() || !sentencesFile.exists()) return
         val full = System.getenv("KIBORDE_GESTURE_BENCH") == "full"
-        val bench = GestureBenchmark(dict)
+        val bench = GestureBenchmark(dict!!)
         // Index building (done in the background by KibordeEngine) is not part of the latency.
         bench.decoder.prepare(StandardLayouts.azertyPhone(), listOf(LanguageSlot(dict, 0)), UserLexicon.EMPTY)
         val sentences = sentencesFile.readLines().filter { it.isNotBlank() }
