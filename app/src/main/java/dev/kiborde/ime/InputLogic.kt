@@ -194,6 +194,7 @@ class InputLogic(
         doc.forgetExpected()
         doc.setSelection(newSelStart, newSelEnd)
         if (composing.isNotEmpty()) {
+            reportWordSentByTheApp()
             connector.finishComposingText()
             resetComposingState()
         }
@@ -205,6 +206,18 @@ class InputLogic(
         if (!cursorGestureActive && swipeSelectionOrigin < 0 && !doc.hasSelection) maybeReopenWordAtCursor()
         updateAutoCaps()
         requestSuggestions()
+    }
+
+    /**
+     * The app's own Send button empties the field under the last word, which never got a separator:
+     * it is a word of the user like the others, unless the engine sees a mistake in it.
+     */
+    private fun reportWordSentByTheApp() {
+        if (doc.selStart != 0 || doc.hasSelection || !composingModified) return
+        if (composingCursor < composing.length || resultForCurrentWord()?.autoCorrection != null) return
+        if (!connector.getTextAfterCursor(1).isNullOrEmpty()) return
+        val word = Tokenizer.normalizeApostrophes(composing.toString())
+        backend.onWordCommitted(CommitEvent(previousTokens(), word, word, false, false, learningAllowed()))
     }
 
     /** Re-reads the text before the cursor from the editor (after external changes). */

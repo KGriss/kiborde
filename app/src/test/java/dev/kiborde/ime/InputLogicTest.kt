@@ -712,6 +712,19 @@ class InputLogicTest {
 
     // End of a message: button of the app
 
+    @Test
+    fun lastWordOfAMessageSentByTheAppIsLearned() {
+        type("salut mdr")
+        editor.setTextExternally("")
+        editor.flushUpdates()
+        assertEquals("mdr", backend.commits.last().committed)
+        // Moving the cursor to the start is not sending.
+        type("coucou toi")
+        val count = backend.commits.size
+        editor.userMoveCursor(0)
+        assertEquals(count, backend.commits.size)
+    }
+
     // End of a message: Enter
 
     @Test
