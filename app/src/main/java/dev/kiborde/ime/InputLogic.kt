@@ -278,12 +278,15 @@ class InputLogic(
         try {
             if (composing.isNotEmpty() && composingCursor < composing.length || composingFromVoice) {
                 // Typing in the middle of a re-opened word: plain insertion at the cursor.
+                val beforeWord = composingCursor == 0 && !composingFromVoice && text[0].isLetter()
                 finishComposing()
-                insertDirect(text)
-                return
+                if (!beforeWord) {
+                    insertDirect(text)
+                    return
+                }
             }
             if (composing.isEmpty()) {
-                if (!digit && !doc.hasSelection && cursorTouchesWordAfter()) {
+                if (!digit && !doc.hasSelection && isInsideWord()) {
                     phantomSpace = false
                     insertDirect(text)
                     return
@@ -358,6 +361,10 @@ class InputLogic(
         updateAutoCaps()
         requestSuggestions()
     }
+
+    /** False right before a word ("Salut, |oui"): what is typed there is a new word, corrected like any other. */
+    private fun isInsideWord(): Boolean =
+        doc.charBefore()?.let(TextHelpers::isWordContinuation) == true && cursorTouchesWordAfter()
 
     private fun cursorTouchesWordAfter(): Boolean {
         val after = connector.getTextAfterCursor(1) ?: return false
@@ -471,6 +478,11 @@ class InputLogic(
             return null
         }
         if (composingFromVoice) {
+            finishComposing()
+            return null
+        }
+        // "in|utile" sent as is: the start of a longer word, not a word of its own.
+        if (sep == '\n' && field.enterAction != EnterAction.NEWLINE && cursorTouchesWordAfter()) {
             finishComposing()
             return null
         }
