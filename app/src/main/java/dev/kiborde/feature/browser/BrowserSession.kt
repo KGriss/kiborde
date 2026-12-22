@@ -63,6 +63,10 @@ class BrowserSession private constructor(private val appContext: Context) {
     var error: String? by mutableStateOf(null)
         private set
 
+    /** Changes when the panel must ask for a new WebView, the one on screen being dead. */
+    var generation by mutableIntStateOf(0)
+        private set
+
     /** Image or link under the finger after a long press, waiting for the user's choice. */
     var target: PageTarget? by mutableStateOf(null)
 
@@ -156,12 +160,13 @@ class BrowserSession private constructor(private val appContext: Context) {
     fun load(url: String) {
         error = null
         lastUrl = url
-        webView?.loadUrl(url)
+        webView?.loadUrl(url) ?: generation++
     }
 
     fun reload() {
         error = null
-        webView?.let { if (it.url != null) it.reload() else lastUrl?.let(it::loadUrl) }
+        val wv = webView
+        if (wv == null) generation++ else if (wv.url != null) wv.reload() else lastUrl?.let(wv::loadUrl)
     }
 
     fun stop() = webView?.stopLoading() ?: Unit

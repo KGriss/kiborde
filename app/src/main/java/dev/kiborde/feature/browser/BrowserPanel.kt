@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -282,10 +283,12 @@ object BrowserPanel : KeyboardPanel {
             // ---- the page
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 val dark = theme.isDark
-                AndroidView(
-                    factory = { session.obtain(dark) },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                key(session.generation) {
+                    AndroidView(
+                        factory = { session.obtain(dark) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 LaunchedEffect(session) {
                     if (session.isBlank) session.load(UrlResolver.home(host.prefs.browserSearchEngine))
                 }
