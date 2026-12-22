@@ -27,6 +27,8 @@ internal class LearnedHistory {
      * this word" (legacy entries, or several different corrections undone).
      */
     private val reverted = HashMap<String, MutableSet<String>>()
+    /** Same for corrections undone where nothing may be learned: never saved. */
+    private val revertedThisSession = HashMap<String, MutableSet<String>>()
     private var commitsSinceDecay = 0
 
     /** Total (decayed) unigram count. */
@@ -51,12 +53,16 @@ internal class LearnedHistory {
     fun formOf(lower: String): String? = unigrams[lower]?.form
 
     /** True when the user undid several corrections of [typed]: leave it alone entirely. */
-    fun isReverted(typed: String): Boolean = reverted[CharFolding.lower(typed)]?.let { ANY in it } == true
+    fun isReverted(typed: String): Boolean {
+        val word = CharFolding.lower(typed)
+        return reverted[word]?.contains(ANY) == true || revertedThisSession[word]?.contains(ANY) == true
+    }
 
     /** True when the user already undid the autocorrection of [typed] into [correction]. */
     fun isRevertedPair(typed: String, correction: String): Boolean {
-        val set = reverted[CharFolding.lower(typed)] ?: return false
-        return ANY in set || key(correction) in set
+        val word = CharFolding.lower(typed)
+        val target = key(correction)
+        return listOfNotNull(reverted[word], revertedThisSession[word]).any { ANY in it || target in it }
     }
 
     /**
@@ -81,8 +87,9 @@ internal class LearnedHistory {
         if (++commitsSinceDecay >= DECAY_PERIOD) decay()
     }
 
-    fun recordRevert(typed: String, corrected: String) {
-        val set = reverted.getOrPut(CharFolding.lower(typed)) { HashSet(2) }
+    /** The user undid the correction of [typed]; remembered after this session if [keep]. */
+    fun recordRevert(typed: String, corrected: String, keep: Boolean = true) {
+        val set = (if (keep) reverted else revertedThisSession).getOrPut(CharFolding.lower(typed)) { HashSet(2) }
         if (ANY !in set) {
             set += key(corrected)
             if (set.size >= REVERTS_TO_PROTECT) { set.clear(); set += ANY }
@@ -101,6 +108,7 @@ internal class LearnedHistory {
         trigrams.values.removeAll { it.isEmpty() }
         trigramEntries = trigrams.values.sumOf { it.size }
         reverted -= lower
+        revertedThisSession -= lower
     }
 
     /** Display forms of the words used at least [minCount] times. */
@@ -165,6 +173,7 @@ internal class LearnedHistory {
 
     fun clear() {
         reset()
+        revertedThisSession.clear()
     }
 
     private fun reset() {

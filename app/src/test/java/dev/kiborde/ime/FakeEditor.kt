@@ -139,6 +139,7 @@ class FakeBackend : SuggestionBackend {
     val scripted = HashMap<String, SuggestionResult>()
     val commits = mutableListOf<CommitEvent>()
     val reverts = mutableListOf<Pair<String, String>>()
+    val revertLearning = mutableListOf<Boolean>()
     val requests = mutableListOf<SuggestionRequest>()
     val blacklisted = mutableListOf<String>()
     /** "word next" -> replacement for [reviseNow]. */
@@ -160,7 +161,10 @@ class FakeBackend : SuggestionBackend {
     override fun decodeGesture(request: GestureRequest, callback: (SuggestionResult) -> Unit) = callback(SuggestionResult.EMPTY)
     override fun setGeometry(geometry: KeyboardGeometry) = Unit
     override fun onWordCommitted(event: CommitEvent) { commits += event }
-    override fun onAutocorrectReverted(typed: String, corrected: String) { reverts += typed to corrected }
+    override fun onAutocorrectReverted(typed: String, corrected: String, learningAllowed: Boolean) {
+        reverts += typed to corrected
+        revertLearning += learningAllowed
+    }
     override fun blacklistWord(word: String) { blacklisted += word }
     override fun setConfig(config: EngineConfig) = Unit
     override fun flush() = Unit

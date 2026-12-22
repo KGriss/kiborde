@@ -439,14 +439,15 @@ class KibordeEngine private constructor(
         if (lexiconChanged) rebuildUserLexicon()
     }
 
-    override fun onAutocorrectReverted(typed: String, corrected: String) {
+    override fun onAutocorrectReverted(typed: String, corrected: String, learningAllowed: Boolean) {
         pendingTouches = null
         // One undo must not cancel an explicit order for good (blacklist, own shortcut).
         if (isBlocked(typed) || shortcuts.userExpansion(typed) != null) return
         // Only the refusal is recorded here: the restored word is learned when the IME reports
         // its commit, so that one use is not counted twice.
-        userData.history.recordRevert(typed, corrected)
-        userData.markHistoryDirty()
+        val keep = learningAllowed && config.learningEnabled
+        userData.history.recordRevert(typed, corrected, keep)
+        if (keep) userData.markHistoryDirty()
     }
 
     override fun addUserWord(word: String) {

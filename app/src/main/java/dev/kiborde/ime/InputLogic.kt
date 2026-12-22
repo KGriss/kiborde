@@ -582,7 +582,7 @@ class InputLogic(
     }
 
     private fun reportRevert(typed: String, corrected: String) = backend.onAutocorrectReverted(
-        Tokenizer.normalizeApostrophes(typed), Tokenizer.normalizeApostrophes(corrected),
+        Tokenizer.normalizeApostrophes(typed), Tokenizer.normalizeApostrophes(corrected), learningAllowed(),
     )
 
     /** Updates the known text after the composing word was replaced by [committed] with commitText. */

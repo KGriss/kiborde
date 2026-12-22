@@ -636,6 +636,14 @@ class InputLogicTest {
 
     // Incognito
 
+    @Test
+    fun undoneCorrectionIsNotLearnedInIncognito() {
+        start(textField, TypingSettings(learning = false))
+        correction("bonjoru", "bonjour")
+        type("bonjoru <")
+        assertEquals(listOf(false), backend.revertLearning)
+    }
+
     // Smileys
 
     @Test

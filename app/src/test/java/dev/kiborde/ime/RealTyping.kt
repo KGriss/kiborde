@@ -90,7 +90,8 @@ class RealTyping(
         override fun decodeGesture(request: GestureRequest, callback: (SuggestionResult) -> Unit) = callback(SuggestionResult.EMPTY)
         override fun setGeometry(geometry: KeyboardGeometry) = Unit
         override fun onWordCommitted(event: CommitEvent) = engine.onWordCommitted(event)
-        override fun onAutocorrectReverted(typed: String, corrected: String) = engine.onAutocorrectReverted(typed, corrected)
+        override fun onAutocorrectReverted(typed: String, corrected: String, learningAllowed: Boolean) =
+            engine.onAutocorrectReverted(typed, corrected, learningAllowed)
         override fun blacklistWord(word: String) = engine.blacklistWord(word)
         override fun setConfig(config: EngineConfig) = Unit
         override fun flush() = Unit

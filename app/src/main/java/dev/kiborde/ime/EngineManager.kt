@@ -176,7 +176,11 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
         onEngine { it.onWordCommitted(if (learning) event else event.copy(learningAllowed = false)) }
     }
 
-    override fun onAutocorrectReverted(typed: String, corrected: String) = onEngine { it.onAutocorrectReverted(typed, corrected) }
+    override fun onAutocorrectReverted(typed: String, corrected: String, learningAllowed: Boolean) {
+        val keep = learningAllowed && config.learning
+        onEngine { it.onAutocorrectReverted(typed, corrected, keep) }
+    }
+
     override fun blacklistWord(word: String) = onEngine { it.blacklistWord(word) }
 
     override fun setConfig(config: EngineConfig) {

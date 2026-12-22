@@ -43,7 +43,8 @@ interface SuggestionBackend {
     fun decodeGesture(request: GestureRequest, callback: (SuggestionResult) -> Unit)
     fun setGeometry(geometry: KeyboardGeometry)
     fun onWordCommitted(event: CommitEvent)
-    fun onAutocorrectReverted(typed: String, corrected: String)
+    /** The user undid a correction; only remembered for this session without [learningAllowed]. */
+    fun onAutocorrectReverted(typed: String, corrected: String, learningAllowed: Boolean)
     fun blacklistWord(word: String)
     fun setConfig(config: EngineConfig)
 
