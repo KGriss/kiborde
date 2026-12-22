@@ -39,10 +39,14 @@ class TranslationService(
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Key, TranslationResult>?) = size > 80
     }
 
-    /** Providers in the order they will be tried: the selected one first. */
+    /**
+     * Providers in the order they will be tried: the selected one first. LibreTranslate has no
+     * substitute: whoever set up their own server does not want the text sent to a public service.
+     */
     fun orderedProviders(): List<Translator> {
         val all = providers()
         val sel = selectedId()
+        if (sel == LibreTranslator.ID) return all.filter { it.id == sel }
         return all.sortedBy { if (it.id == sel) 0 else 1 }
     }
 
