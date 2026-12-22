@@ -87,6 +87,15 @@ class BackupAndPrivacyTest {
         assertFalse(File(tmp.root, "evil.txt").exists())
     }
 
+    @Test(expected = BackupManager.InvalidBackupException::class)
+    fun refusesAnArchiveOfManyFiles() {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(out).use { zip ->
+            for (i in 0..60) { zip.putNextEntry(java.util.zip.ZipEntry("photo$i.jpg")); zip.closeEntry() }
+        }
+        BackupManager.import(ByteArrayInputStream(out.toByteArray()), File(tmp.root, "many"))
+    }
+
     @Test fun clearLearnedDataKeepsUserFiles() {
         val files = File(tmp.root, "files").also { it.mkdirs() }
         val eng = File(files, "engine").also { it.mkdirs() }
