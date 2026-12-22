@@ -310,10 +310,15 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     fun send(host: PanelHost, meme: Meme) {
         if (sendingId != null) return
         sendingId = meme.id
+        val session = host.inputSession
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { SharedMedia.cleanOld(appContext) }
                 val image = ImageSender.prepareFrom(appContext, meme.fullUrl)
+                if (host.inputSession != session) {
+                    host.showMessage(ImageSender.FIELD_CHANGED)
+                    return@launch
+                }
                 val msg = ImageSender.deliver(host, image, meme.title.ifBlank { "Mème" }, meme.remoteUrl)
                 if (msg != null) host.showMessage(msg)
             } catch (e: CancellationException) {
@@ -419,10 +424,15 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
         val st = creator ?: return
         if (st.busy || st.full == null) return
         st.busy = true
+        val session = host.inputSession
         scope.launch {
             try {
                 withContext(Dispatchers.IO) { SharedMedia.cleanOld(appContext) }
                 val img = renderFinal(st) ?: return@launch
+                if (host.inputSession != session) {
+                    host.showMessage(ImageSender.FIELD_CHANGED)
+                    return@launch
+                }
                 val desc = listOf(st.top, st.bottom).filter { it.isNotBlank() }.joinToString(" / ").ifBlank { "Mème" }
                 ImageSender.deliver(host, img, desc, null)?.let(host::showMessage)
             } catch (e: CancellationException) {

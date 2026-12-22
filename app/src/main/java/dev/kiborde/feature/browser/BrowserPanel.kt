@@ -341,11 +341,13 @@ object BrowserPanel : KeyboardPanel {
     /** Downloads the image and sends it like a meme (commitContent, link or clipboard fallback). */
     private fun insertImage(host: PanelHost, scope: kotlinx.coroutines.CoroutineScope, url: String) {
         host.showMessage("Téléchargement de l'image…")
+        val session = host.inputSession
         scope.launch {
             try {
                 val img = ImageSender.prepareFrom(host.context, url)
                 withContext(Dispatchers.IO) { dev.kiborde.feature.net.SharedMedia.cleanOld(host.context) }
-                ImageSender.deliver(host, img, "Image", url)?.let(host::showMessage)
+                if (host.inputSession != session) host.showMessage(ImageSender.FIELD_CHANGED)
+                else ImageSender.deliver(host, img, "Image", url)?.let(host::showMessage)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NetException) {

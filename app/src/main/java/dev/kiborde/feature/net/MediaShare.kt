@@ -83,6 +83,9 @@ object SharedMedia {
 /** Sends images to the app (or falls back gracefully). */
 object ImageSender {
 
+    /** The image arrived after a change of conversation: it is not sent there. */
+    const val FIELD_CHANGED = "Vous avez changé de champ : l'image n'a pas été envoyée."
+
     /**
      * Downloads (http/https URL) or copies (absolute file path) an image into cache/shared_media
      * under a unique name, detecting its real type. Failures are [NetException]s.
