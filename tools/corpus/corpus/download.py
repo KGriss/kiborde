@@ -31,14 +31,19 @@ def raw_dir(lang: C.Language) -> Path:
 
 def stream_gz_lines(url: str) -> Iterator[bytes]:
     """Streams a remote .gz text file line by line without storing it (curl | gzip -dc)."""
-    cmd = f"curl -sfL --retry 5 --retry-delay 5 '{url}' | gzip -dc"
-    proc = subprocess.Popen(cmd, shell=True, stdout=subprocess.PIPE, bufsize=1 << 20)
+    cmd = f"set -o pipefail; curl -sfL --retry 5 --retry-delay 5 '{url}' | gzip -dc"
+    proc = subprocess.Popen(["bash", "-c", cmd], stdout=subprocess.PIPE, bufsize=1 << 20)
     assert proc.stdout is not None
+    finished = False
     try:
         yield from proc.stdout
+        finished = True
     finally:
         proc.stdout.close()
-        proc.wait()
+        status = proc.wait()
+        # A reader that stops early closes the pipe: only a stream read to its end must have succeeded.
+        if finished and status != 0:
+            raise RuntimeError(f"download interrupted: {url}")
 
 
 def iter_leipzig_sentences(tar_path: Path) -> Iterator[str]:
