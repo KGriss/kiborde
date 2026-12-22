@@ -114,6 +114,8 @@ fun BackupScreen(prefs: Prefs, onBack: () -> Unit) {
  */
 private fun applyPrefs(prefs: Prefs, imported: Map<String, Any>) {
     val editor = prefs.sp.edit()
+    // The key belongs to the server it was typed for: never send it to the one of a received file.
+    if (imported[Prefs.K.LIBRETRANSLATE_URL] != prefs.libreTranslateUrl) editor.remove(Prefs.K.LIBRETRANSLATE_API_KEY)
     for ((key, type) in BackupManager.SCHEMA) {
         val v = imported[key]
         when {
