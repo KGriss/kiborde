@@ -113,6 +113,14 @@ class InputLogicTest {
     }
 
     @Test
+    fun endOfANumberOrOfANameIsNotLearnedAsAWord() {
+        type("la 2eme fois ")
+        assertEquals(listOf("eme"), backend.commits.filterNot { it.learningAllowed }.map { it.committed })
+        assertEquals("fois", backend.commits.last().committed)
+        assertTrue(backend.commits.last().learningAllowed)
+    }
+
+    @Test
     fun revertedWordIsReportedOnceWhenTheSpaceIsTypedAgain() {
         correction("bonjoru", "bonjour")
         type("bonjoru <")

@@ -495,6 +495,8 @@ class InputLogic(
                 expanded = ac.kind == SuggestionKind.SHORTCUT
             }
         }
+        // "2eme", "file.txt", "@paul92": the end of something else, not a word to learn.
+        val glued = doc.charBefore().let { it != null && (it.isLetterOrDigit() || it in "./@_:\\#") }
         connector.commitText(final)
         commitComposingBookkeeping(final)
         backend.onWordCommitted(
@@ -504,7 +506,7 @@ class InputLogic(
                 typed = Tokenizer.normalizeApostrophes(typed),
                 wasAutoCorrected = corrected,
                 wasPickedFromSuggestions = false,
-                learningAllowed = learningAllowed(),
+                learningAllowed = learningAllowed() && !glued,
             ),
         )
         // Accents typed on purpose are never second-guessed (only completed: "mangé" -> "mangées").
