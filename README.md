@@ -1,126 +1,116 @@
 # Kiborde ⌨️🇫🇷
 
-**Kiborde** est un clavier Android open-source pensé d'abord pour le français. Il offre une
-autocorrection précise, une barre de suggestions intelligente, la prédiction du mot suivant et
-la saisie gestuelle, avec tout le confort d'un clavier moderne. La correction et l'apprentissage
-se font **entièrement sur le téléphone** : vos frappes ne quittent jamais l'appareil.
+**Kiborde** est un clavier Android libre, pensé d'abord pour le français : une autocorrection précise, une barre
+de suggestions qui comprend la phrase, et le confort d'un clavier moderne. La correction, les suggestions et
+l'apprentissage se font **sur le téléphone** : ce que vous tapez n'est envoyé nulle part.
+
+*Kiborde is a free and open-source Android keyboard built for French first. Autocorrection, next-word prediction
+and learning all run on the device. The interface and most of the documentation are in French.*
 
 <p align="center">
-  <img src="docs/screenshots/clavier.png" width="45%" alt="Clavier AZERTY avec barre d'outils" />
-  <img src="docs/screenshots/emoji.png" width="45%" alt="Panneau emoji et recherche en français" />
+  <img src="docs/screenshots/clavier.png" width="32%" alt="Clavier AZERTY et barre de suggestions" />
+  <img src="docs/screenshots/emoji.png" width="32%" alt="Emoji et recherche en français" />
+  <img src="docs/screenshots/traduction.png" width="32%" alt="Traducteur au-dessus des touches" />
 </p>
 
 ## Installation
 
-1. Téléchargez l'APK de la dernière [release](../../releases), ou compilez-le (voir plus bas).
+1. Téléchargez l'APK de la dernière [version](../../releases/latest) : `arm64-v8a` pour presque tous les téléphones
+   récents, `universal` en cas de doute.
 2. Installez-le, puis ouvrez l'application **Kiborde**.
-3. L'assistant vous guide pour activer Kiborde, le choisir comme clavier et l'essayer.
+3. L'assistant vous guide pour activer le clavier, le choisir et l'essayer.
 
-Android 8.0 (API 26) ou plus récent.
+Il faut Android 8.0 ou plus récent. Android prévient, comme pour tout clavier, qu'il peut lire ce que vous tapez :
+voyez [Confidentialité](#confidentialité).
 
 ## Fonctionnalités
 
-### Autocorrection et suggestions, la priorité
-- **Moteur maison de correction par canal bruité** : un modèle de langue (trigrammes avec
-  repli, issus de corpus français) combiné à un modèle des contacts réels sur les touches. Une
-  frappe décalée vers une touche voisine coûte peu ; une lettre au hasard coûte cher.
-- **Le français d'abord** : accents rétablis (`tres` → `très`, `ca` → `ça`), élisions
-  (`jai` → `j'ai`, `quon` → `qu'on`, `jusqua` → `jusqu'à`), mots composés, `œ`, espace manquante
-  (`jesuis` → `je suis`), apostrophe typographique ou droite au choix.
-- **Autocorrection prudente** : un mot correct n'est remplacé que par sa forme accentuée quand le
-  contexte est net. Les homophones (`et`/`est`, `son`/`sont`, `a`/`à`…) sont proposés mais jamais
-  imposés. Noms propres, codes, e-mails, liens et mots étirés (`ouiii`) sont protégés.
-- **Barre de suggestions** à trois emplacements : le mot tapé, la correction mise en avant et
-  les complétions, avec emoji suggérés (`pizza` → 🍕). Appui long sur une suggestion pour
-  l'oublier.
-- **Annulation instantanée** : un retour arrière juste après une correction rétablit votre mot
-  et le moteur retient ce refus.
-- **Prédiction du mot suivant** après chaque espace, majuscules automatiques en début de phrase,
-  double espace → point.
-- **Apprentissage local** de votre vocabulaire et de vos tournures, dictionnaire personnel, liste
-  noire, raccourcis personnalisés et abréviations SMS courantes (`pk`, `stp`, `tkt`, `jsp`…).
-- **Frappe bilingue** français + anglais (ou d'autres combinaisons) sans changer de clavier.
-- Typographie française en option : espace insécable avant `; : ! ?` et dans les guillemets.
-- **Mode incognito** : aucun apprentissage tant qu'il est actif.
+### Autocorrection et suggestions
+- **Fautes de frappe** : Kiborde compare l'endroit exact touché par le doigt aux mots probables à cet endroit de la
+  phrase. Une touche voisine coûte peu, une lettre au hasard coûte cher.
+- **Français** : accents (`tres` → `très`), élisions (`jai` → `j'ai`, `quon` → `qu'on`), traits d'union, `œ`,
+  espace oubliée (`jesuis` → `je suis`).
+- **Grammaire** : une fois le mot suivant tapé, le mot précédent est relu (homophones, accords, conjugaison), et
+  n'est changé que si la phrase ne laisse guère de doute.
+- **Mot suivant** : un petit réseau de neurones embarqué lit la phrase en cours, à travers les virgules et les points.
+- **Annulation** : un retour arrière juste après une correction rétablit votre mot, et Kiborde s'en souvient.
+- **Apprentissage local** de vos mots et de vos tournures, dictionnaire personnel, liste noire, raccourcis.
+- **Français et anglais** dans la même phrase, sans changer de clavier.
+- Trois forces d'autocorrection, ou aucune. **Mode incognito** : rien n'est appris.
 
 ### Clavier
-- Dispositions AZERTY, QWERTY, BÉPO pour le français, QWERTY anglais, QWERTZ allemand (sans
-  dictionnaire allemand pour l'instant). Rangée de chiffres optionnelle.
-- **Saisie gestuelle** : glissez sur les lettres, l'espace est ajoutée automatiquement.
-- Appui long pour les accents et symboles (`e` → é è ê ë…), glisser sur la barre d'espace pour
-  déplacer le curseur, glisser depuis ⌫ pour effacer des mots.
-- Claviers adaptés au champ : e-mail, URL, nombres, téléphone, mot de passe (sans apprentissage
-  ni historique du presse-papiers).
+- AZERTY, QWERTY et BÉPO pour le français, QWERTY anglais, QWERTZ allemand (sans dictionnaire allemand).
+- Appui long pour les accents et les symboles, glisser sur l'espace pour déplacer le curseur, depuis ⌫ pour effacer
+  des mots, saisie en glissant sur les lettres.
+- Espaces de la ponctuation française automatiques.
+- Dispositions adaptées aux adresses, nombres, numéros de téléphone et mots de passe.
+- Thèmes clair, sombre, noir AMOLED, Material You, colorés et à fort contraste ; hauteur, mode une main, sons et
+  vibrations réglables.
 
-### Panneaux intégrés
-- **Emoji** : catégories, récents, couleurs de peau, recherche en français (`pouce` → 👍) ; kaomoji.
-- **Presse-papiers** : historique, épinglage, collage rapide du dernier élément copié.
-- **Traducteur** : traduit votre texte avant de l'envoyer (Lingva avec repli MyMemory, ou votre
-  propre serveur LibreTranslate).
-- **Mèmes** : modèles classiques et mèmes français et internationaux, partagés en image.
-- **Mini-navigateur** : cherchez puis insérez un lien, un titre ou une sélection sans quitter
-  la conversation.
-- **Édition** : flèches, sélection, tout sélectionner, couper / copier / coller, début / fin.
-- **Dictée vocale** via la reconnaissance vocale d'Android.
+### Panneaux
+- **Emoji** avec recherche en français, et kaomoji.
+- **Presse-papiers** : historique, éléments épinglés, collage rapide.
+- **Traducteur** : écrivez en français, insérez la traduction (MyMemory, puis Lingva en secours, ou votre serveur
+  LibreTranslate).
+- **Mèmes** : modèles à légender et images à envoyer.
+- **Mini-navigateur** : trouvez une page et insérez son lien sans quitter la conversation.
+- **Édition** : flèches, sélection, copier, couper, coller. **Dictée** avec le service vocal du téléphone.
 
-### Personnalisation
-- Thèmes clair, sombre, noir AMOLED, Material You, quatre thèmes colorés et un thème à fort
-  contraste.
-- Hauteur du clavier, mode une main, son et vibration, bordures des touches, popups.
-- Sauvegarde et restauration des réglages, du dictionnaire personnel et de l'historique.
+<p align="center">
+  <img src="docs/screenshots/panneaux.png" width="48%" alt="Presse-papiers et panneau d'édition" />
+  <img src="docs/screenshots/themes.png" width="48%" alt="Six des thèmes" />
+</p>
 
 ## Résultats mesurés
 
-Banc d'essai sur 5 000 phrases françaises tenues à l'écart de l'entraînement, tapées avec un
-bruit de contact réaliste sur AZERTY ([détails](engine/BENCHMARK.md)) :
+Banc d'essai de la version 0.4 : 5 000 phrases que les modèles n'ont jamais vues, tapées avec l'imprécision de vrais
+doigts ([détails et limites](engine/BENCHMARK.md)).
 
 | Mesure | Résultat |
 |---|---|
-| Mots justes après autocorrection | **94,5 %** (53,9 % tels que tapés) |
-| Mots bien tapés modifiés à tort | **0,21 %** |
-| Bon mot dans les 3 suggestions pour un mot mal tapé | 96,8 % |
-| Saisie gestuelle, top 1 / top 3 avec contexte ([détails](engine/GESTURE.md)) | 92,2 % / 97,2 % |
-| Latence d'une suggestion (p95, ordinateur) | 2 ms |
+| Mots justes sans correction | 53,9 % |
+| Mots justes après autocorrection | **95,6 %** |
+| Mots bien tapés changés à tort | **0,31 %** |
+| Mot voulu parmi les 3 suggestions, pour un mot mal tapé | 97,1 % |
+| Mot suivant deviné parmi les 3 suggestions | 33,8 % |
+| Temps d'une suggestion (95 % des cas, sur ordinateur) | 3 ms |
 
 ## Confidentialité
 
-- Correction, prédiction et apprentissage sont 100 % locaux. Rien de ce que vous tapez n'est
-  envoyé sur Internet.
-- Seuls le traducteur, les mèmes et le navigateur utilisent le réseau, et uniquement quand vous
-  les ouvrez. Le traducteur n'envoie que le texte que vous lui donnez à traduire.
-- Pas de publicité, pas de traceur, pas de statistiques d'usage.
-
-## Captures
-
-| Panneaux (presse-papiers, traduction, mèmes, navigateur, édition) | Thèmes |
-|---|---|
-| ![Panneaux](docs/screenshots/panneaux.png) | ![Thèmes](docs/screenshots/themes.png) |
+- Correction, suggestions et apprentissage restent sur le téléphone. Rien n'est appris dans les mots de passe ni en
+  mode incognito.
+- Pas de publicité, pas de compte, pas de statistiques d'usage.
+- Internet ne sert qu'aux panneaux que vous ouvrez :
+  - le **traducteur** envoie au service de traduction le texte à traduire ;
+  - les **mèmes** envoient votre recherche aux sites de mèmes, et au service de traduction pour chercher aussi en anglais ;
+  - le **navigateur** visite les pages que vous demandez.
+- La **dictée** passe par le service vocal du téléphone, qui peut envoyer votre voix à son éditeur.
 
 ## Compiler
 
-Prérequis : JDK 17+ et le SDK Android (compileSdk 37).
+Il faut un JDK 17 ou plus récent et le SDK Android (plateforme 37), indiqué par `ANDROID_HOME` ou par la ligne
+`sdk.dir=…` de `local.properties`. [Android Studio](https://developer.android.com/studio) installe les deux.
 
 ```bash
-./gradlew assembleDebug          # APK de debug (paquet dev.kiborde.keyboard.debug)
-./gradlew assembleRelease        # APK optimisé (R8)
-./gradlew :engine:test           # tests du moteur, dont 200 cas français obligatoires
-./gradlew :app:testDebugUnitTest # tests de l'application (logique de saisie, panneaux…)
+./gradlew :app:assembleDebug      # APK de debug, installable à côté de la version publiée
+./gradlew :engine:test :app:testDebugUnitTest
+./gradlew :app:lintDebug
+./gradlew :app:assembleRelease    # signé avec la clé de debug si aucune clé n'est configurée
 ```
 
-Les dictionnaires (`app/src/main/assets/dict/*.kdict`) sont fournis. Pour les régénérer depuis
-les corpus, voir `tools/corpus` et `tools/dictgen`.
+Les dictionnaires et les modèles sont dans le dépôt. Pour les reconstruire : [corpus et dictionnaires](tools/corpus/README.md),
+[réseau de neurones et grammaire](tools/lm/README.md), [emoji](tools/emoji/README.md).
 
-## Architecture
+## Organisation
 
-- `engine/` : moteur de texte en Kotlin pur (sans Android), testable sur ordinateur.
-  Dictionnaire binaire compact, correction, prédiction, gestes, apprentissage.
-- `app/` : service de saisie (IME), clavier dessiné sur Canvas, barre et panneaux en Jetpack
-  Compose, réglages.
-- `tools/` : génération des corpus, des dictionnaires et des données emoji.
+- `engine/` : le moteur de texte, en Kotlin pur, testé et mesuré sur ordinateur.
+- `app/` : le clavier (touches dessinées sur Canvas, panneaux en Jetpack Compose) et ses réglages.
+- `tools/` : corpus, dictionnaires, modèles, emoji, essais sur émulateur.
 
-Détails dans [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Voir l'[architecture](docs/ARCHITECTURE.md) et la [publication d'une version](docs/RELEASING.md).
 
 ## Licences
 
-Copyright © 2026 KGriss. Code sous licence [GPL 3](LICENSE). Les données de dictionnaires et d'emoji ont leurs
-propres licences, détaillées dans [NOTICE.md](NOTICE.md).
+Copyright © 2026 KGriss. Le code est sous licence [GPL 3](LICENSE) : chacun peut l'utiliser, le modifier et le
+redistribuer, à condition de fournir le code source de sa version sous la même licence. Les dictionnaires, les modèles et les données d'emoji gardent leurs
+propres licences : [NOTICE.md](NOTICE.md).
