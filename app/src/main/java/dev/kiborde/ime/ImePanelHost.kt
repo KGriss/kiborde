@@ -79,6 +79,8 @@ class ImePanelHost(
         }
         connector.commitText(text)
         connector.endBatchEdit()
+        // The cursor may not move, and then nothing says that the text changed.
+        logic.reloadText()
     }
 
     override fun sendKey(keyCode: Int, metaState: Int) {
