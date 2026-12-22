@@ -343,6 +343,10 @@ class KibordeImeService : InputMethodService(),
         return (base * percent * resources.displayMetrics.density).toInt()
     }
 
+    /** In landscape, a panel shown with the keys takes the place of the digits: it would have no room. */
+    private fun givesNumberRowToPanel() = prefs.numberRow && ui.panel != PanelId.KEYBOARD &&
+        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
     private fun currentKeyboard(): Keyboard {
         val m = mode
         // The letters behind a symbol page: both must have the same height.
@@ -351,7 +355,7 @@ class KibordeImeService : InputMethodService(),
             LayoutRequest(
                 layoutId = layoutId,
                 mode = m,
-                numberRow = prefs.numberRow && letters == KeyboardMode.TEXT,
+                numberRow = prefs.numberRow && letters == KeyboardMode.TEXT && !givesNumberRowToPanel(),
                 showLanguageKey = enabledLayouts().size > 1,
                 showEmojiKey = ui.internalEditor == null,
                 voiceOnComma = prefs.voiceInput && ui.internalEditor == null,
@@ -468,6 +472,7 @@ class KibordeImeService : InputMethodService(),
             KeyboardLayouts.build(LayoutRequest(layoutId, KeyboardMode.TEXT, numberRow = prefs.numberRow, showLanguageKey = enabledLayouts().size > 1)),
         )
         val lp = panel.layoutParams
+        val extraHeight = if (givesNumberRowToPanel()) lettersHeight - kv.heightFor(currentKeyboard()) else 0
         val aboveKeys = ui.panel != PanelId.KEYBOARD && PanelRegistry[ui.panel]?.aboveKeys == true
         // A panel above the keys goes on top of the strip; the others sit between strip and keys.
         mainColumn?.let { col ->
@@ -483,12 +488,12 @@ class KibordeImeService : InputMethodService(),
                 kv.visibility = View.VISIBLE
             }
             aboveKeys -> {
-                lp.height = (resources.displayMetrics.heightPixels * if (ui.internalEditor?.compactPanel == true) 0.22f else 0.32f).toInt()
+                lp.height = (resources.displayMetrics.heightPixels * if (ui.internalEditor?.compactPanel == true) 0.22f else 0.32f).toInt() + extraHeight
                 panel.visibility = View.VISIBLE
                 kv.visibility = View.VISIBLE
             }
             ui.internalEditor != null -> {
-                lp.height = (kv.rowHeightPx * 3.2f).toInt()
+                lp.height = (kv.rowHeightPx * 3.2f).toInt() + extraHeight
                 panel.visibility = View.VISIBLE
                 kv.visibility = View.VISIBLE
             }
