@@ -10,7 +10,7 @@ internal class EmojiSuggester(private val data: EmojiData?) {
 
     /** Emoji for [word], best first, at most [max]. */
     fun suggest(word: String, max: Int = 2): List<String> {
-        if (word.length < 2) return emptyList()
+        if (word.length < 2 || CharFolding.skeleton(word) in SMALL_WORDS) return emptyList()
         val curated = CURATED[CharFolding.skeleton(word)]
         val fromData = data?.lookup(word).orEmpty()
         if (curated == null && fromData.isEmpty()) return emptyList()
@@ -23,6 +23,14 @@ internal class EmojiSuggester(private val data: EmojiData?) {
     }
 
     private companion object {
+        /** Words of every sentence, that are the keyword of an emoji by accident ("de" is also a dice). */
+        val SMALL_WORDS: Set<String> = (
+            "je tu il elle on nous vous ils elles moi toi lui eux me te se le la les un une des de du au aux ce ca ces cet cette mon ton son ma ta " +
+                "sa mes tes ses notre votre nos vos leur leurs et ou ni mais donc or car que qui dont si ne pas plus moins tres peu trop encore " +
+                "meme tous tout toute toutes a en y dans sur sous vers par pour avec sans contre entre des chez ici la voila est es suis ai as ont " +
+                "sont fait faire dire deux trois fois ans autour cote sens part air sort oh ah bas haut droit dessus derriere"
+            ).split(' ').toSet()
+
         /** Keyword skeleton ([CharFolding.skeleton]) -> emoji, best first. */
         val CURATED: Map<String, List<String>> = mapOf(
             "merci" to listOf("🙏"), "pardon" to listOf("🙏"), "thanks" to listOf("🙏"),
