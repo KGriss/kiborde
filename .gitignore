@@ -7,8 +7,14 @@ build/
 .cxx
 *.apk
 *.aab
+*.apkm
+*.xapk
+# Signing: never in the repository
 *.keystore
-!debug.keystore
+*.jks
+*.p12
+*-release.properties
+/keystore.properties
 # IDE
 .idea/
 *.iml
@@ -17,9 +23,11 @@ build/
 .DS_Store
 # Dictionary pipeline working data (raw corpora, intermediate TSVs)
 /build-data/
-tools/dictgen/.venv/
 __pycache__/
 # Claude worktrees
 .claude/worktrees/
 tools/corpus/.venv/
 tools/lm/.venv/
+# Notes about one person or machine
+CLAUDE.local.md
+/local/
