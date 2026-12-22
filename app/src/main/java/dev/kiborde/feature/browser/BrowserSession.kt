@@ -299,7 +299,9 @@ class BrowserSession private constructor(private val appContext: Context) {
             if (request.isForMainFrame) requested = request.url.toString()
             val scheme = request.url.scheme?.lowercase()
             // http(s) stays in the page; intent:, market:, tel:, file:... are refused.
-            return scheme != "http" && scheme != "https"
+            val refused = scheme != "http" && scheme != "https"
+            if (refused && request.hasGesture()) onMessage("Ce lien ouvre une autre application : touchez « Ouvrir » pour continuer dans votre navigateur.")
+            return refused
         }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
