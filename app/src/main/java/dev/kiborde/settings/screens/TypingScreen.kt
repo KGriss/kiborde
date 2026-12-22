@@ -25,7 +25,7 @@ fun TypingScreen(prefs: Prefs, onBack: () -> Unit) {
 
     SettingsPage("Saisie et correction", onBack) {
         SectionHeader("Autocorrection")
-        BoolPrefRow(prefs, prefs::autocorrect, "Autocorrection", "Corrige automatiquement les fautes quand vous tapez un espace ou une ponctuation.")
+        BoolPrefRow(prefs, prefs::autocorrect, "Autocorrection", "Corrige automatiquement les fautes quand vous tapez une espace ou une ponctuation.")
         Column {
             ExplainedRadioGroup(
                 options = Strengths,
