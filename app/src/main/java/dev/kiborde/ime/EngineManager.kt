@@ -287,6 +287,7 @@ class EngineManager(private val appContext: Context, @Volatile private var confi
             emojiSuggestions = emojiSuggestions,
             learningEnabled = learning,
             languages = languages.mapIndexed { i, code -> LanguageConfig(code, if (i == 0) 1f else 0.5f) },
+            gestureTyping = gestureTyping,
         )
     }
 }

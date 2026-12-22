@@ -79,7 +79,9 @@ class KibordeEngine private constructor(
     }
 
     // Gesture typing: see dev.kiborde.engine.gesture.GestureDecoder.
-    private val gestureDecoder = GestureDecoder().also { it.prepareAsync(dictionaries, DEFAULT_GEOMETRY) }
+    private var gestureDecoder = newGestureDecoder()
+
+    private fun newGestureDecoder() = GestureDecoder().also { if (config.gestureTyping) it.prepareAsync(dictionaries, activeGeometry) }
 
     override fun decodeGesture(request: GestureRequest): SuggestionResult {
         for (slot in slots) slot.neuralWeight = neuralWeight()
@@ -94,8 +96,10 @@ class KibordeEngine private constructor(
 
     /** Applies new user settings (cheap: no dictionary reload). */
     fun updateConfig(config: EngineConfig) {
+        val gesturesChanged = config.gestureTyping != this.config.gestureTyping
         this.config = config
         applyConfig()
+        if (gesturesChanged) gestureDecoder = newGestureDecoder()
     }
 
     override fun setKeyboardGeometry(geometry: KeyboardGeometry) {

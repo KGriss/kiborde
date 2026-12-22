@@ -21,6 +21,7 @@ data class EngineConfig(
     val learning: Boolean = true,
     /** Language codes used simultaneously ("fr", "en"...). */
     val languages: List<String> = listOf("fr"),
+    val gestureTyping: Boolean = true,
 )
 
 /**

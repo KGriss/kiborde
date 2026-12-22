@@ -1,6 +1,7 @@
 package dev.kiborde.engine.gesture
 
 import dev.kiborde.engine.CapsMode
+import dev.kiborde.engine.EngineConfig
 import dev.kiborde.engine.GestureRequest
 import dev.kiborde.engine.KeyboardGeometry
 import dev.kiborde.engine.KibordeEngine
@@ -131,6 +132,15 @@ class GestureDecoderTest {
         // No geometry yet: the default AZERTY layout is assumed.
         val fresh = KibordeEngine.create(listOf(dict), Files.createTempDirectory("kiborde-gesture").toFile())
         assertEquals("bonjour", fresh.decodeGesture(perfect("bonjour")).suggestions.first().text)
+    }
+
+    @Test
+    fun gesturesWorkWithoutPreparation() {
+        val engine = KibordeEngine.create(listOf(dict), Files.createTempDirectory("kiborde-gesture").toFile(), config = EngineConfig(gestureTyping = false))
+        engine.setKeyboardGeometry(geometry)
+        assertEquals("maison", engine.decodeGesture(perfect("maison")).suggestions.first().text)
+        engine.updateConfig(EngineConfig())
+        assertEquals("bonjour", engine.decodeGesture(perfect("bonjour")).suggestions.first().text)
     }
 
     @Test

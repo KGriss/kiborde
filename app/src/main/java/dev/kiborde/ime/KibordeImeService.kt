@@ -316,6 +316,7 @@ class KibordeImeService : InputMethodService(),
         learning = prefs.learnWords && !prefs.incognito,
         // The current layout's language is the primary one (highest prior in the engine).
         languages = (listOf(KeyboardLayouts.language(layoutId)) + prefs.languages.split(',').map { it.trim() }.filter { it.isNotEmpty() }).distinct(),
+        gestureTyping = prefs.gestureTyping,
     )
 
     private fun enabledLayouts(): List<String> {
