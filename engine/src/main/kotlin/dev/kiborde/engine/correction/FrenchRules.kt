@@ -35,6 +35,7 @@ internal object FrenchRules {
         val w = CharFolding.lower(word)
         val n = CharFolding.lower(next)
         // Orders: "attend moi", "envoi moi".
+        ImperativeRule.correct(before, w, n)?.let { return it }
         // Missing apostrophes: "ces pas moi", "il ma dit".
         ContractionRule.correct(before, w, n)?.let { return it }
         // "t'as" without its apostrophe: "ta vu", "ta pas".
