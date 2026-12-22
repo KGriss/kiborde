@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.ContextThemeWrapper
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -104,8 +105,11 @@ class BrowserSession private constructor(private val appContext: Context) {
     /** True when the page has nothing loaded yet (the panel then loads the home page). */
     val isBlank: Boolean get() = lastUrl.isNullOrBlank() && url.isBlank()
 
-    /** Returns the WebView (creating it if needed), detached from any parent and resumed. */
-    fun obtain(dark: Boolean): WebView {
+    /**
+     * Returns the WebView (creating it if needed), detached from any parent and resumed. An empty
+     * view when the system has none to give: Android System WebView is disabled, or being updated.
+     */
+    fun obtain(dark: Boolean): View {
         handler.removeCallbacks(destroyRunnable)
         if (webView != null && createdDark != dark) {
             // The WebView's color scheme is fixed at creation: recreate it, keeping the page.
@@ -113,7 +117,7 @@ class BrowserSession private constructor(private val appContext: Context) {
             destroy()
             lastUrl = keep
         }
-        val wv = webView ?: create(dark).also { webView = it; createdDark = dark }
+        val wv = webView ?: createOrNull(dark)?.also { webView = it; createdDark = dark } ?: return View(appContext)
         (wv.parent as? ViewGroup)?.removeView(wv)
         wv.onResume()
         wv.resumeTimers()
@@ -213,6 +217,13 @@ class BrowserSession private constructor(private val appContext: Context) {
     }
 
     // ------------------------------------------------------------------ creation
+
+    private fun createOrNull(dark: Boolean): WebView? = try {
+        create(dark)
+    } catch (e: RuntimeException) {
+        error = "Le navigateur du système (Android System WebView) est indisponible."
+        null
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun create(dark: Boolean): WebView {
