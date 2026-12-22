@@ -10,15 +10,20 @@ import java.io.InputStream
  * Keys are folded (lower-case, unaccented) keywords and single-word names; values keep the
  * file order (CLDR order: smileys first), which is a sensible default ranking.
  */
-class EmojiData private constructor(private val index: Map<String, List<String>>) {
+class EmojiData private constructor(
+    private val index: Map<String, List<String>>,
+    /** Whether the fonts of the phone have this emoji: a recent one would be an empty box. */
+    val canDraw: (String) -> Boolean,
+) {
 
     /** Emoji whose keyword or name is [word] (any case / accents), best first. */
     fun lookup(word: String): List<String> = index[CharFolding.fold(word)].orEmpty()
 
     companion object {
-        fun parse(input: InputStream): EmojiData = input.use { parse(it.reader(Charsets.UTF_8).readText()) }
+        fun parse(input: InputStream, canDraw: (String) -> Boolean = { true }): EmojiData =
+            input.use { parse(it.reader(Charsets.UTF_8).readText(), canDraw) }
 
-        fun parse(text: String): EmojiData {
+        fun parse(text: String, canDraw: (String) -> Boolean = { true }): EmojiData {
             val index = LinkedHashMap<String, MutableList<String>>()
             fun add(key: String, emoji: String) {
                 val k = CharFolding.fold(key.trim())
@@ -35,7 +40,7 @@ class EmojiData private constructor(private val index: Map<String, List<String>>
                 if (' ' !in name) add(name, emoji)
                 f.getOrNull(4)?.split('|')?.forEach { add(it, emoji) }
             }
-            return EmojiData(index)
+            return EmojiData(index, canDraw)
         }
     }
 }

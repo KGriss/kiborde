@@ -15,8 +15,10 @@ internal class EmojiSuggester(private val data: EmojiData?) {
         val fromData = data?.lookup(word).orEmpty()
         if (curated == null && fromData.isEmpty()) return emptyList()
         val out = ArrayList<String>(max)
-        curated?.forEach { if (out.size < max && it !in out) out += it }
-        for (e in fromData) if (out.size < max && e !in out) out += e
+        for (e in curated.orEmpty() + fromData) {
+            if (out.size == max) break
+            if (e !in out && data?.canDraw?.invoke(e) != false) out += e
+        }
         return out
     }
 

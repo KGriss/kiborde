@@ -23,6 +23,13 @@ class EmojiTest {
     }
 
     @Test
+    fun emojiThePhoneCannotDrawAreSkipped() {
+        val s = EmojiSuggester(EmojiData.parse(sample) { it != "🐱" && it != "👌" })
+        assertEquals(listOf("🐈"), s.suggest("chat"))
+        assertEquals(listOf("👍"), s.suggest("ok"))
+    }
+
+    @Test
     fun curatedChoicesComeFirst() {
         val s = EmojiSuggester(EmojiData.parse(sample))
         assertEquals("🙏", s.suggest("merci").first())
