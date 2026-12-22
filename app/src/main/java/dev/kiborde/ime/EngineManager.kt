@@ -57,8 +57,6 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
     /** Last geometry sent, replayed when the engine is recreated. Engine thread only. */
     private var geometry: KeyboardGeometry? = null
     @Volatile private var config = EngineConfig()
-    @Volatile var isLoaded = false
-        private set
 
     private val pendingSuggest = AtomicReference<Pair<SuggestionRequest, (SuggestionResult) -> Unit>?>(null)
 
@@ -79,13 +77,15 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
         }
         loadedLanguages = c.languages
         geometry?.let { engine?.setKeyboardGeometry(it) }
-        isLoaded = true
         Log.i(TAG, "Engine ready for ${c.languages} in ${SystemClock.elapsedRealtime() - start} ms")
     }
 
+    /** Runs [task] on the engine thread. */
+    private fun post(task: () -> Unit) = executor.execute(task)
+
     private inline fun onEngine(crossinline block: (SuggestionEngine) -> Unit) {
-        executor.execute {
-            val e = engine ?: return@execute
+        post {
+            val e = engine ?: return@post
             try {
                 block(e)
             } catch (t: Throwable) {
@@ -97,8 +97,8 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
     override fun suggest(request: SuggestionRequest, callback: (SuggestionResult) -> Unit) {
         val previous = pendingSuggest.getAndSet(request to callback)
         if (previous != null) return // A drain is already scheduled; it will pick the latest request.
-        executor.execute {
-            val (req, cb) = pendingSuggest.getAndSet(null) ?: return@execute
+        post {
+            val (req, cb) = pendingSuggest.getAndSet(null) ?: return@post
             val result = computeSuggestions(req)
             main.post { cb(result) }
         }
@@ -154,7 +154,7 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
     }
 
     override fun decodeGesture(request: GestureRequest, callback: (SuggestionResult) -> Unit) {
-        executor.execute {
+        post {
             val e = engine
             val result = try {
                 e?.decodeGesture(request)?.let(::filter) ?: SuggestionResult.EMPTY
@@ -178,13 +178,12 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
 
     override fun onAutocorrectReverted(typed: String, corrected: String) = onEngine { it.onAutocorrectReverted(typed, corrected) }
     override fun blacklistWord(word: String) = onEngine { it.blacklistWord(word) }
-    override fun addUserWord(word: String) = onEngine { it.addUserWord(word) }
 
     override fun setConfig(config: EngineConfig) {
         if (config == this.config) return
         this.config = config
-        executor.execute {
-            val current = engine ?: return@execute // The initial creation will use this config.
+        post {
+            val current = engine ?: return@post // The initial creation will use this config.
             if (config.languages != loadedLanguages) {
                 recreateEngine() // Dictionaries are loaded per language: reload (< 100 ms per language).
             } else {

@@ -69,17 +69,6 @@ object TextHelpers {
         return len
     }
 
-    /** Length of the first grapheme cluster of [text]. */
-    fun firstGraphemeLength(text: CharSequence): Int {
-        if (text.isEmpty()) return 0
-        if (text.length == 1) return 1
-        val s = text.toString()
-        val it = BreakIterator.getCharacterInstance()
-        it.setText(s)
-        val next = it.next()
-        return if (next == BreakIterator.DONE || next <= 0) 1 else next
-    }
-
     /**
      * Number of chars to delete for a "delete previous word" action: trailing spaces, then a run of
      * word chars, or else a run of other non-space chars.

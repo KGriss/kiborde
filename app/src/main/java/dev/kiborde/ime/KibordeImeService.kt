@@ -125,7 +125,6 @@ class KibordeImeService : InputMethodService(),
     private var baseMode = KeyboardMode.TEXT
     private var mode = KeyboardMode.TEXT
     private var layoutId = KeyboardLayouts.DEFAULT_LAYOUT
-    private var settingsVersion = 0L
     /** Words that the current backspace swipe will delete in the internal editor. */
     private var editorWordsToDelete = 0
     private val clearMessage = Runnable { ui.message = null }
@@ -251,9 +250,7 @@ class KibordeImeService : InputMethodService(),
     // ============================================================================== settings
 
     private fun reloadSettings() {
-        settingsVersion++
-        layoutId = prefs.layout.takeIf { it in KeyboardLayouts.LAYOUT_IDS } ?: KeyboardLayouts.DEFAULT_LAYOUT
-        val language = KeyboardLayouts.language(layoutId)
+        layoutId = validLayout()
         inputLogic.settings = TypingSettings(
             autoCapitalization = prefs.autoCapitalization,
             doubleSpacePeriod = prefs.doubleSpacePeriod,
@@ -265,18 +262,9 @@ class KibordeImeService : InputMethodService(),
             autoSpaceAfterPunctuation = prefs.autoSpaceAfterPunctuation,
             typographicApostrophe = prefs.typographicApostrophe,
             learning = prefs.learnWords && !prefs.incognito,
-            language = language,
+            language = KeyboardLayouts.language(layoutId),
         )
-        engine.setConfig(
-            EngineConfig(
-                autocorrectStrength = prefs.autocorrectStrength,
-                nextWordPrediction = prefs.nextWordPrediction,
-                emojiSuggestions = prefs.emojiSuggestions,
-                learning = prefs.learnWords && !prefs.incognito,
-                // The current layout's language is the primary one (highest prior in the engine).
-                languages = (listOf(language) + prefs.languages.split(',').map { it.trim() }.filter { it.isNotEmpty() }).distinct(),
-            ),
-        )
+        engine.setConfig(engineConfig())
         feedback.reload()
         val theme = KeyboardTheme.resolve(this, prefs.theme)
         themeState.value = theme
@@ -286,6 +274,17 @@ class KibordeImeService : InputMethodService(),
         ui.oneHanded = prefs.oneHandedMode
         ui.suggestionsEnabled = field.suggestionsAllowed && prefs.showSuggestions
     }
+
+    private fun validLayout() = prefs.layout.takeIf { it in KeyboardLayouts.LAYOUT_IDS } ?: KeyboardLayouts.DEFAULT_LAYOUT
+
+    private fun engineConfig() = EngineConfig(
+        autocorrectStrength = prefs.autocorrectStrength,
+        nextWordPrediction = prefs.nextWordPrediction,
+        emojiSuggestions = prefs.emojiSuggestions,
+        learning = prefs.learnWords && !prefs.incognito,
+        // The current layout's language is the primary one (highest prior in the engine).
+        languages = (listOf(KeyboardLayouts.language(layoutId)) + prefs.languages.split(',').map { it.trim() }.filter { it.isNotEmpty() }).distinct(),
+    )
 
     private fun enabledLayouts(): List<String> {
         val list = prefs.enabledLayouts.split(',').map { it.trim() }.filter { it in KeyboardLayouts.LAYOUT_IDS }
@@ -483,7 +482,7 @@ class KibordeImeService : InputMethodService(),
         }
         inputLogic.finishComposing()
         if (voice.isListening) voice.cancel()
-        ui.internalEditor = null
+        leaveInternalEditor()
         ui.pendingRemoval = null
         ui.panel = id
         applyPanelLayout()
@@ -496,10 +495,14 @@ class KibordeImeService : InputMethodService(),
     }
 
     private fun closePanelInternal() {
-        ui.internalEditor = null
+        leaveInternalEditor()
         ui.panel = PanelId.KEYBOARD
         applyPanelLayout()
         keyboardView?.setKeyboard(currentKeyboard())
+    }
+
+    private fun leaveInternalEditor() {
+        ui.internalEditor = null
     }
 
     fun setInternalEditor(editor: InternalEditor?) {

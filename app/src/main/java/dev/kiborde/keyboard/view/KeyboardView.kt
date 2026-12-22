@@ -128,7 +128,6 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         var downY = 0f
         var tapX = 0f
         var tapY = 0f
-        var downTime = 0L
         var consumed = false
         var anchorX = 0f
         var swipeWords = 0
@@ -327,7 +326,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         computeLabelSizes()
         geometryValid = true
         for (p in pointers) if (p.visited.size != n) p.visited = BooleanArray(n)
-        listener?.onGeometryChanged(buildGeometry())
+        listener?.onGeometryChanged(buildGeometry(kb))
         invalidate()
     }
 
@@ -345,8 +344,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         }
     }
 
-    private fun buildGeometry(): KeyboardGeometry {
-        val kb = keyboard ?: return KeyboardGeometry.EMPTY
+    private fun buildGeometry(kb: Keyboard): KeyboardGeometry {
         if (!kb.isAlphabetic) return KeyboardGeometry.EMPTY
         val boxes = ArrayList<KeyBox>()
         for (i in keys.indices) {
@@ -609,7 +607,6 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         p.downKeyIndex = ki
         p.downX = x; p.downY = y
         p.tapX = x; p.tapY = y
-        p.downTime = time
         p.anchorX = x
         p.visited[ki] = true
         val key = keys[ki]
@@ -641,7 +638,10 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
             PState.NORMAL -> {
                 val key = keys.getOrNull(p.keyIndex) ?: return
                 when (key.type) {
-                    KeyType.SHIFT, KeyType.DELETE -> return // shift chording / held backspace
+                    // Shift stays held while letters are typed.
+                    KeyType.SHIFT -> return
+                    // Backspace, touched just before:
+                    KeyType.DELETE -> return
                     else -> {
                         handler.removeCallbacks(p.longPress)
                         fireKeyOrFlick(p, key)

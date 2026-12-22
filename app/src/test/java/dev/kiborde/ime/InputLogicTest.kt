@@ -22,7 +22,6 @@ class InputLogicTest {
     private val textField = FieldConfig.from(
         InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES,
         EditorInfo.IME_ACTION_NONE or EditorInfo.IME_FLAG_NO_ENTER_ACTION,
-        0, 0,
     )
 
     @Before
@@ -38,7 +37,7 @@ class InputLogicTest {
         start(textField)
     }
 
-    private fun start(field: FieldConfig, settings: TypingSettings = TypingSettings()) {
+    private fun start(field: FieldConfig, settings: TypingSettings = TypingSettings(autoSpaceAfterPunctuation = false)) {
         logic.settings = settings
         logic.startInput(field.copy(initialSelStart = editor.selStart, initialSelEnd = editor.selEnd))
     }
@@ -174,7 +173,7 @@ class InputLogicTest {
         type("je pense à la ")
         assertEquals("je pense à la ", editor.toString())
         backend.revisions["mange une"] = "manger"
-        start(textField, TypingSettings(autocorrect = false))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, autocorrect = false))
         type("je vais mange une ")
         assertEquals("je pense à la je vais mange une ", editor.toString())
     }
@@ -235,7 +234,7 @@ class InputLogicTest {
     @Test
     fun noAutocorrectionInEmailField() {
         correction("bonjoru", "bonjour")
-        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0, 0, 0))
+        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, 0))
         type("bonjoru ")
         assertEquals("bonjoru ", editor.toString())
     }
@@ -243,7 +242,7 @@ class InputLogicTest {
     @Test
     fun noAutocorrectionWhenDisabled() {
         correction("bonjoru", "bonjour")
-        start(textField, TypingSettings(autocorrect = false))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, autocorrect = false))
         type("bonjoru ")
         assertEquals("bonjoru ", editor.toString())
     }
@@ -261,7 +260,7 @@ class InputLogicTest {
 
     @Test
     fun phantomSpaceNotDoubledBySpaceWithoutDoubleSpacePeriod() {
-        start(textField, TypingSettings(doubleSpacePeriod = false))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, doubleSpacePeriod = false))
         type("bonj")
         logic.pickSuggestion(Suggestion("bonjour", SuggestionKind.COMPLETION, 1f))
         editor.flushUpdates()
@@ -271,7 +270,7 @@ class InputLogicTest {
 
     @Test
     fun frenchSpacingBeforeQuestionMarkAfterPick() {
-        start(textField, TypingSettings(frenchPunctuationSpacing = true))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, frenchPunctuationSpacing = true))
         type("quoi")
         logic.pickSuggestion(Suggestion("quoi", SuggestionKind.TYPED, 1f))
         editor.flushUpdates()
@@ -281,7 +280,7 @@ class InputLogicTest {
 
     @Test
     fun frenchSpacingWhenTypingDirectly() {
-        start(textField, TypingSettings(frenchPunctuationSpacing = true))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, frenchPunctuationSpacing = true))
         type("quoi?")
         assertEquals("quoi ?", editor.toString())
         editor.setTextExternally("")
@@ -292,14 +291,14 @@ class InputLogicTest {
 
     @Test
     fun frenchGuillemets() {
-        start(textField, TypingSettings(frenchPunctuationSpacing = true))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, frenchPunctuationSpacing = true))
         type("«oui»")
         assertEquals("« oui »", editor.toString())
     }
 
     @Test
     fun noFrenchSpacingInTimes() {
-        start(textField, TypingSettings(frenchPunctuationSpacing = true))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, frenchPunctuationSpacing = true))
         type("12:30")
         assertEquals("12:30", editor.toString())
     }
@@ -314,7 +313,7 @@ class InputLogicTest {
 
     @Test
     fun elisionWithTypographicApostrophe() {
-        start(textField, TypingSettings(typographicApostrophe = true))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, typographicApostrophe = true))
         type("qu'il ")
         assertEquals("qu’il ", editor.toString())
         assertEquals(listOf("qu'", "il"), backend.commits.map { it.committed })
@@ -357,7 +356,7 @@ class InputLogicTest {
 
     @Test
     fun doubleSpaceDisabled() {
-        start(textField, TypingSettings(doubleSpacePeriod = false))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, doubleSpacePeriod = false))
         type("salut  ")
         assertEquals("salut  ", editor.toString())
     }
@@ -434,7 +433,7 @@ class InputLogicTest {
     fun enterPerformsActionOrNewline() {
         type("salut\n")
         assertEquals("salut\n", editor.toString())
-        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEND, 0, 0))
+        start(FieldConfig.from(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_ACTION_SEND))
         type("ok")
         logic.onEnter()
         assertEquals(listOf(EditorInfo.IME_ACTION_SEND), editor.actions)
@@ -459,7 +458,7 @@ class InputLogicTest {
 
     @Test
     fun noAutoCapsWhenDisabled() {
-        start(textField, TypingSettings(autoCapitalization = false))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, autoCapitalization = false))
         assertEquals(ShiftState.OFF, logic.shift.state)
     }
 
@@ -595,8 +594,44 @@ class InputLogicTest {
         type("?")
         assertEquals("?", editor.toString())
         editor.setTextExternally("")
-        start(textField, TypingSettings(language = "en"))
+        start(textField, TypingSettings(autoSpaceAfterPunctuation = false, language = "en"))
         type("what?")
         assertEquals("what?", editor.toString())
     }
+
+    // ------------------------------------------------------------------ with the shipped settings
+
+    /** A field with the settings a new user has. */
+    private fun startShipped(field: FieldConfig = textField) = start(field, TypingSettings())
+
+    // Passwords and codes
+
+    // What may be learned
+
+    // Incognito
+
+    // Smileys
+
+    // Addresses
+
+    // Automatic space after a suggestion
+
+    // Swipes
+
+    // Swipe on the space bar
+
+    // Keyboard hidden and shown again
+
+    // Input restarted by the app
+
+    // Selection
+
+    // Dictation
+
+    // Capitals of the dictation
+
+    // End of a message: button of the app
+
+    // End of a message: Enter
+
 }

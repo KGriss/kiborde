@@ -45,7 +45,6 @@ interface SuggestionBackend {
     fun onWordCommitted(event: CommitEvent)
     fun onAutocorrectReverted(typed: String, corrected: String)
     fun blacklistWord(word: String)
-    fun addUserWord(word: String)
     fun setConfig(config: EngineConfig)
 
     /** The settings screens edited the user's dictionary files: reload them. */

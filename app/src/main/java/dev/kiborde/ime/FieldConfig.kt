@@ -38,10 +38,8 @@ data class FieldConfig(
     /** InputType TYPE_TEXT_FLAG_CAP_* bits that apply (0 = no auto-caps). */
     val capsFlags: Int = 0,
     val enterAction: EnterAction = EnterAction.NEWLINE,
-    val multiLine: Boolean = false,
     val initialSelStart: Int = -1,
     val initialSelEnd: Int = -1,
-    val packageName: String = "",
 ) {
     companion object {
         val DEFAULT = FieldConfig(capsFlags = InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
@@ -52,41 +50,31 @@ data class FieldConfig(
             imeOptions: Int,
             initialSelStart: Int = -1,
             initialSelEnd: Int = -1,
-            packageName: String = "",
         ): FieldConfig {
             val cls = inputType and InputType.TYPE_MASK_CLASS
             val variation = inputType and InputType.TYPE_MASK_VARIATION
             val flags = inputType and InputType.TYPE_MASK_FLAGS
             val noLearning = (imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
             val enter = enterActionOf(imeOptions, multiLine = (flags and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0 && cls == InputType.TYPE_CLASS_TEXT)
-            val base = FieldConfig(
-                enterAction = enter,
-                initialSelStart = initialSelStart,
-                initialSelEnd = initialSelEnd,
-                packageName = packageName,
+            val base = FieldConfig(enterAction = enter, initialSelStart = initialSelStart, initialSelEnd = initialSelEnd)
+            // Codes, phone numbers, dates, raw key fields: exactly the keys typed.
+            val literal = base.copy(
+                suggestionsAllowed = false, autocorrectAllowed = false, learningAllowed = false,
+                gestureAllowed = false,
             )
             if (inputType == InputType.TYPE_NULL) {
-                return base.copy(
-                    isRawKeys = true, suggestionsAllowed = false, autocorrectAllowed = false,
-                    learningAllowed = false, gestureAllowed = false, capsFlags = 0,
+                return literal.copy(
+                    isRawKeys = true,
                     enterAction = if (enter == EnterAction.NEWLINE) EnterAction.ENTER_KEY else enter,
                 )
             }
             return when (cls) {
-                InputType.TYPE_CLASS_NUMBER -> base.copy(
+                InputType.TYPE_CLASS_NUMBER -> literal.copy(
                     keyboardMode = KeyboardMode.NUMBER,
                     isPassword = variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD,
-                    suggestionsAllowed = false, autocorrectAllowed = false, learningAllowed = false,
-                    gestureAllowed = false,
                 )
-                InputType.TYPE_CLASS_PHONE -> base.copy(
-                    keyboardMode = KeyboardMode.PHONE, suggestionsAllowed = false, autocorrectAllowed = false,
-                    learningAllowed = false, gestureAllowed = false,
-                )
-                InputType.TYPE_CLASS_DATETIME -> base.copy(
-                    keyboardMode = KeyboardMode.DATETIME, suggestionsAllowed = false, autocorrectAllowed = false,
-                    learningAllowed = false, gestureAllowed = false,
-                )
+                InputType.TYPE_CLASS_PHONE -> literal.copy(keyboardMode = KeyboardMode.PHONE)
+                InputType.TYPE_CLASS_DATETIME -> literal.copy(keyboardMode = KeyboardMode.DATETIME)
                 else -> textConfig(base, variation, flags, imeOptions, noLearning)
             }
         }
@@ -101,8 +89,6 @@ data class FieldConfig(
             val noSuggestions = (flags and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
             val personName = variation == InputType.TYPE_TEXT_VARIATION_PERSON_NAME
             val filter = variation == InputType.TYPE_TEXT_VARIATION_FILTER
-            val multiLine = (flags and InputType.TYPE_TEXT_FLAG_MULTI_LINE) != 0 ||
-                (flags and InputType.TYPE_TEXT_FLAG_IME_MULTI_LINE) != 0
             val mode = when {
                 email -> KeyboardMode.EMAIL
                 uri -> KeyboardMode.URL
@@ -118,7 +104,6 @@ data class FieldConfig(
                 learningAllowed = !technical && !noLearning,
                 gestureAllowed = !password && !email && !uri,
                 capsFlags = if (technical) 0 else capsFlagsOf(flags, variation, imeOptions),
-                multiLine = multiLine,
             )
         }
 
@@ -156,6 +141,6 @@ data class FieldConfig(
 
         fun from(info: EditorInfo?): FieldConfig =
             if (info == null) DEFAULT
-            else from(info.inputType, info.imeOptions, info.initialSelStart, info.initialSelEnd, info.packageName.orEmpty())
+            else from(info.inputType, info.imeOptions, info.initialSelStart, info.initialSelEnd)
     }
 }

@@ -1,5 +1,7 @@
 package dev.kiborde.ime
 
+import android.os.SystemClock
+import android.view.KeyCharacterMap
 import android.view.KeyEvent
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
@@ -53,11 +55,15 @@ class AndroidTextConnector(private val provider: () -> InputConnection?) : TextC
 
     override fun sendKey(keyCode: Int, metaState: Int) {
         ic {
-            val now = android.os.SystemClock.uptimeMillis()
-            it.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState, -1, 0,
-                KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE))
-            it.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, metaState, -1, 0,
-                KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE))
+            val now = SystemClock.uptimeMillis()
+            fun send(action: Int, code: Int) = it.sendKeyEvent(
+                KeyEvent(
+                    now, now, action, code, 0, metaState, KeyCharacterMap.VIRTUAL_KEYBOARD, 0,
+                    KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE,
+                ),
+            )
+            send(KeyEvent.ACTION_DOWN, keyCode)
+            send(KeyEvent.ACTION_UP, keyCode)
         }
     }
 

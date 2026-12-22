@@ -164,7 +164,17 @@ internal class LearnedHistory {
     }
 
     fun clear() {
-        unigrams.clear(); bigrams.clear(); trigrams.clear(); reverted.clear(); total = 0f; bigramEntries = 0; trigramEntries = 0
+        reset()
+    }
+
+    private fun reset() {
+        unigrams.clear()
+        bigrams.clear()
+        trigrams.clear()
+        reverted.clear()
+        total = 0f
+        bigramEntries = 0
+        trigramEntries = 0
     }
 
     /** Writes the history atomically. */
@@ -180,7 +190,7 @@ internal class LearnedHistory {
 
     /** Replaces the content with [file]'s (ignored if missing or unreadable). */
     fun load(file: File) {
-        unigrams.clear(); bigrams.clear(); trigrams.clear(); reverted.clear(); total = 0f; bigramEntries = 0; trigramEntries = 0
+        reset()
         val lines = AtomicFiles.readLines(file)
         if (lines.isNotEmpty()) {
             for (line in lines) {

@@ -162,7 +162,6 @@ class FakeBackend : SuggestionBackend {
     override fun onWordCommitted(event: CommitEvent) { commits += event }
     override fun onAutocorrectReverted(typed: String, corrected: String) { reverts += typed to corrected }
     override fun blacklistWord(word: String) { blacklisted += word }
-    override fun addUserWord(word: String) = Unit
     override fun setConfig(config: EngineConfig) = Unit
     override fun flush() = Unit
 }

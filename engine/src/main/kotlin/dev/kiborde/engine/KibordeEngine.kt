@@ -443,10 +443,9 @@ class KibordeEngine private constructor(
         pendingTouches = null
         // One undo must not cancel an explicit order for good (blacklist, own shortcut).
         if (isBlocked(typed) || shortcuts.userExpansion(typed) != null) return
-        val history = userData.history
         // Only the refusal is recorded here: the restored word is learned when the IME reports
         // its commit, so that one use is not counted twice.
-        history.recordRevert(typed, corrected)
+        userData.history.recordRevert(typed, corrected)
         userData.markHistoryDirty()
     }
 
