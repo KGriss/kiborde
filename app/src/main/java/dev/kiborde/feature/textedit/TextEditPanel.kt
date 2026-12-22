@@ -34,6 +34,7 @@ import androidx.compose.material.icons.outlined.Undo
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -62,6 +63,7 @@ object TextEditPanel : KeyboardPanel {
 
     @Composable
     override fun Content(host: PanelHost, compact: Boolean) {
+        DisposableEffect(Unit) { onDispose { selecting = false } }
         val shift = if (selecting) KeyEvent.META_SHIFT_ON else 0
         val gap = 6.dp
         Column(
