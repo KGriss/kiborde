@@ -128,6 +128,7 @@ class KibordeImeService : InputMethodService(),
     /** Words that the current backspace swipe will delete in the internal editor. */
     private var editorWordsToDelete = 0
     private val clearMessage = Runnable { ui.message = null }
+    private val resumeClipboard = Runnable { clipboard.suppressRecording = false }
 
     // ============================================================================== lifecycle
 
@@ -221,6 +222,7 @@ class KibordeImeService : InputMethodService(),
         baseMode = field.keyboardMode
         inputLogic.startInput(field, restarting)
         ui.suggestionsEnabled = field.suggestionsAllowed && prefs.showSuggestions
+        main.removeCallbacks(resumeClipboard)
         clipboard.suppressRecording = field.isPassword
         refreshRecentClip()
         keyboardView?.apply {
@@ -235,6 +237,8 @@ class KibordeImeService : InputMethodService(),
         super.onFinishInputView(finishingInput)
         keyboardView?.cancelAllPointers()
         if (voice.isListening) voice.cancel()
+        // Not at once: the password itself may be copied from another app right now.
+        if (clipboard.suppressRecording) main.postDelayed(resumeClipboard, CLIPBOARD_RESUME_MS)
         inputLogic.finishInput()
         // Nothing goes on behind a hidden keyboard (web page, video, search in progress).
         closePanelInternal()
@@ -782,6 +786,8 @@ class KibordeImeService : InputMethodService(),
     companion object {
         /** The clipboard chip only offers text copied within the last minute. */
         private const val RECENT_CLIP_MAX_AGE_MS = 60_000L
+        /** Copies are ignored in a password field and for this long after it. */
+        private const val CLIPBOARD_RESUME_MS = 60_000L
         private val SYMBOL_MODES = setOf(KeyboardMode.SYMBOLS, KeyboardMode.SYMBOLS_MORE)
         private val LETTER_MODES = setOf(KeyboardMode.TEXT, KeyboardMode.EMAIL, KeyboardMode.URL)
     }
