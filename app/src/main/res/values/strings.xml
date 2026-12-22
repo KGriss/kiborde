@@ -23,8 +23,6 @@
     <string name="kb_voice_permission">Autorisez le micro pour utiliser la dictée</string>
     <string name="kb_voice_error">La dictée a échoué, réessayez</string>
     <string name="kb_voice_no_match">Je n\'ai rien compris, réessayez</string>
-    <string name="kb_paste">Coller</string>
-    <string name="kb_no_image_support">Cette application n\'accepte pas les images</string>
 
     <!-- Panels -->
     <string name="panel_emoji">Emoji</string>
@@ -36,6 +34,5 @@
     <string name="panel_kaomoji">Kaomoji</string>
 
     <!-- Permission activity -->
-    <string name="permission_mic_title">Micro</string>
     <string name="permission_mic_denied">Sans l\'accès au micro, la dictée vocale est indisponible</string>
 </resources>

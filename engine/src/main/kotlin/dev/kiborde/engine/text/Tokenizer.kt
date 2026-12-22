@@ -179,9 +179,4 @@ object Tokenizer {
         val start = context.indexOfLast { isBoundary(it) }
         return if (start <= 0) context else context.subList(start, context.size)
     }
-
-    private fun endsWithSentenceTerminator(s: String): Boolean {
-        val t = s.trimEnd()
-        return t.isNotEmpty() && t.last() in SENTENCE_TERMINATORS
-    }
 }

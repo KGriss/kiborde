@@ -251,7 +251,7 @@ private fun ToolbarRow(state: ImeUiState, actions: TopBarActions, closable: Bool
                 actions.onFeedback(); actions.onToggleToolbar()
             }
         }
-        val items = state.toolbarItems.filter { it != ToolbarAction.VOICE || state.voiceAvailable }
+        val items = state.toolbarItems
         BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
             // Every shortcut fits on the row when possible (narrower buttons), instead of the
             // last one being cut off at the edge; the row only scrolls on very narrow screens.

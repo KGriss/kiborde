@@ -303,7 +303,6 @@ class KibordeImeService : InputMethodService(),
         themeState.value = theme
         ui.theme = theme
         ui.toolbarItems = ToolbarAction.parse(prefs.toolbarItems).filter { it != ToolbarAction.VOICE || prefs.voiceInput }
-        ui.voiceAvailable = prefs.voiceInput
         ui.oneHanded = prefs.oneHandedMode
         ui.suggestionsEnabled = field.suggestionsAllowed && prefs.showSuggestions
     }

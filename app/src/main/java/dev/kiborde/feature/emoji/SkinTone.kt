@@ -9,10 +9,6 @@ object SkinTone {
     /** The five tones in display order (light to dark). */
     val TONES: List<String> = (0x1F3FB..0x1F3FF).map { String(Character.toChars(it)) }
 
-    val NAMES: List<String> = listOf(
-        "Peau claire", "Peau moyennement claire", "Peau légèrement mate", "Peau mate", "Peau foncée",
-    )
-
     fun isTone(cp: Int) = cp in 0x1F3FB..0x1F3FF
 
     /** Returns [pref] if it is one of [TONES], else "" (default yellow). */

@@ -2,9 +2,7 @@ package dev.kiborde.ime
 
 import android.content.ClipDescription
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import androidx.compose.runtime.State
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
@@ -42,12 +40,7 @@ class ImePanelHost(
         val accepted = EditorInfoCompat.getContentMimeTypes(info)
         if (accepted.none { ClipDescription.compareMimeTypes(mimeType, it) }) return false
         val content = InputContentInfoCompat(uri, ClipDescription(description, arrayOf(mimeType)), null)
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
-            InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION
-        } else {
-            service.grantUriPermission(info.packageName, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            0
-        }
+        val flags = InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION
         logic.finishComposing()
         return try {
             InputConnectionCompat.commitContent(ic, info, content, flags, null)

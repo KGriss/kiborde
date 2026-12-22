@@ -99,8 +99,6 @@ class MemeStore private constructor(private val context: Context) {
         if (!tmp.renameTo(index)) index.writeText(arr.toString())
     }
 
-    fun isFavorite(id: String): Boolean = _favorites.value.any { it.id == id }
-
     /** Stars [meme] (downloads/copies its image into saved_media) or removes the star. Returns the new state. */
     suspend fun toggleFavorite(meme: Meme): Boolean {
         if (removeFavorite(meme.id)) return false
