@@ -2,8 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">Kiborde</string>
     <string name="ime_name">Clavier Kiborde</string>
-    <string name="subtype_fr">Français (AZERTY)</string>
-    <string name="subtype_en">Anglais (QWERTY)</string>
+    <string name="subtype_fr">Français</string>
 
     <!-- Keyboard: top bar -->
     <string name="kb_toolbar">Barre d\'outils</string>

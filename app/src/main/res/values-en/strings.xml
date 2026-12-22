@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="ime_name">Kiborde Keyboard</string>
-    <string name="subtype_fr">French (AZERTY)</string>
-    <string name="subtype_en">English (QWERTY)</string>
+    <string name="subtype_fr">French</string>
     <string name="kb_toolbar">Toolbar</string>
     <string name="kb_suggestions">Suggestions</string>
     <string name="kb_settings">Settings</string>
