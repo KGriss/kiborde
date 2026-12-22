@@ -23,6 +23,7 @@ internal object FrenchRules {
         // The verb after its subject: "tu a", "je peut".
         SubjectVerbRule.correct(before, w)?.let { return it }
         // After an auxiliary or a modal verb: "vous avez finit", "je vais allé".
+        ParticipleRule.correct(before, w, isWord)?.let { return it }
         // After "vous": "vous passé".
         // Spelling: "au travaille", "le language".
         return null
