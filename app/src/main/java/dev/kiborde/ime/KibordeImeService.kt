@@ -429,8 +429,11 @@ class KibordeImeService : InputMethodService(),
             side.visibility = View.VISIBLE
             (side.layoutParams as LinearLayout.LayoutParams).weight = 0.2f
             (column.layoutParams as LinearLayout.LayoutParams).weight = 0.8f
-            row.removeView(side)
-            row.addView(side, if (mode == "left") 1 else 0)
+            val wanted = if (mode == "left") 1 else 0
+            if (row.indexOfChild(side) != wanted) {
+                row.removeView(side)
+                row.addView(side, wanted)
+            }
         }
         row.requestLayout()
     }
