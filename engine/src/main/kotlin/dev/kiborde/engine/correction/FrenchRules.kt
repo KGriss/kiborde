@@ -25,6 +25,7 @@ internal object FrenchRules {
         // After an auxiliary or a modal verb: "vous avez finit", "je vais allé".
         ParticipleRule.correct(before, w, isWord)?.let { return it }
         // After "vous": "vous passé".
+        VousRule.correct(before, w, isWord)?.let { return it }
         // Spelling: "au travaille", "le language".
         SpellingRule.correct(before, w)?.let { return it }
         return null
