@@ -4,7 +4,7 @@ Clavier Android open-source, pensé d'abord pour le français, destiné à rempl
 au quotidien. Priorité absolue : **l'autocorrection et la barre de suggestions en français**.
 S'y ajoutent un traducteur, une banque de mèmes et un mini-navigateur.
 
-- Dépôt GitHub **privé** : `KGriss/kiborde`, branche `main`. Dernière version : **v0.4.1** (21/12/2026).
+- Dépôt GitHub **privé** : `KGriss/kiborde`, branche `main`. Dernière version : **v0.4.2** (22/12/2026).
 - Ce fichier contient ce que le code ne dit pas : décisions, préférences, pièges, état des travaux.
   Pour le reste, voir « Où trouver quoi ». Mets-le à jour quand une décision ou l'état change.
 
@@ -43,7 +43,7 @@ export ANDROID_HOME=~/Android/Sdk   # et JAVA_HOME : un JDK 17 ou plus récent
 
 ### Publier
 
-Voir `docs/RELEASING.md`. Augmenter `versionCode` (actuel : 7) et `versionName`, fusionner, puis pousser
+Voir `docs/RELEASING.md`. Augmenter `versionCode` (actuel : 8) et `versionName`, fusionner, puis pousser
 un tag `vX.Y.Z` : `release.yml` publie un APK universel, un par architecture et `SHA256SUMS.txt`. La
 signature est stable, les mises à jour s'installent par-dessus. Recommander l'APK `arm64-v8a`.
 
@@ -129,11 +129,12 @@ d'un texte correct sont changés, souvent à raison ; vraies erreurs relevées �
 
 ## État et suite
 
-Fait (PR n° 1 à 32) : v0.1 clavier complet ; v0.1.1 clé de signature ; relecture du mot précédent ;
+Fait (PR n° 1 à 35) : v0.1 clavier complet ; v0.1.1 clé de signature ; relecture du mot précédent ;
 v0.2 réseau de neurones et classifieur grammatical ; v0.3 interface Material 3 et mèmes ; v0.3.1 retours
 d'usage ; v0.4 contexte long, expressions apprises, bilingue, accords et conjugaison.
 v0.4.1 : touches plus lisibles ; liste noire et raccourcis ; curseur dans les
 panneaux ; saisie dans les pages web ; plus de sources de mèmes.
+v0.4.2 : espaces autour de `, . ? !` ; hauteur du clavier constante avec `123`.
 Aucun travail en cours ni PR ouverte.
 
 **Pas décidé** : zones de touches dynamiques à la Apple, à ne pas commencer sans l'accord du mainteneur. Utile surtout là où l'autocorrection n'agit pas (noms propres, mots
