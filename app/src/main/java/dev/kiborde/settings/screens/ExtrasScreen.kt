@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import dev.kiborde.feature.translate.Languages
 import dev.kiborde.prefs.Prefs
 import dev.kiborde.settings.ui.ChoiceRow
 import dev.kiborde.settings.ui.InfoCard
@@ -40,14 +41,8 @@ private val Providers = listOf(
     "lingva" to "Lingva Translate",
 )
 
-private val Languages = listOf(
-    "fr" to "Français", "en" to "Anglais", "es" to "Espagnol", "de" to "Allemand", "it" to "Italien",
-    "pt" to "Portugais", "nl" to "Néerlandais", "ar" to "Arabe", "zh" to "Chinois", "ja" to "Japonais",
-    "ko" to "Coréen", "ru" to "Russe", "tr" to "Turc", "pl" to "Polonais", "uk" to "Ukrainien",
-    "sv" to "Suédois", "da" to "Danois", "fi" to "Finnois", "no" to "Norvégien", "cs" to "Tchèque",
-    "hu" to "Hongrois", "ro" to "Roumain", "el" to "Grec", "he" to "Hébreu", "hi" to "Hindi",
-    "vi" to "Vietnamien", "id" to "Indonésien", "ca" to "Catalan",
-)
+private val TargetLanguages = Languages.all.map { it.code to it.name }
+private val SourceLanguages = listOf(Languages.AUTO.code to Languages.AUTO.name) + TargetLanguages
 
 private val SearchEngines = listOf(
     "https://duckduckgo.com/?q=%s" to "DuckDuckGo",
@@ -70,8 +65,8 @@ fun ExtrasScreen(prefs: Prefs, onBack: () -> Unit) {
             TextFieldRow(prefs, prefs::libreTranslateUrl, "Adresse du serveur LibreTranslate", placeholder = "https://libretranslate.com", keyboardType = KeyboardType.Uri)
             TextFieldRow(prefs, prefs::libreTranslateApiKey, "Clé d'API (facultative)", password = true)
         }
-        StringChoicePrefRow(prefs, prefs::translatorSourceLang, "Langue source par défaut", Languages)
-        StringChoicePrefRow(prefs, prefs::translatorTargetLang, "Langue cible par défaut", Languages)
+        StringChoicePrefRow(prefs, prefs::translatorSourceLang, "Langue source par défaut", SourceLanguages)
+        StringChoicePrefRow(prefs, prefs::translatorTargetLang, "Langue cible par défaut", TargetLanguages)
 
         SectionHeader("Mini-navigateur")
         SearchEngineSection(prefs)
