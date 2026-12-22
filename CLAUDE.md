@@ -4,9 +4,36 @@ Clavier Android open-source, pensé d'abord pour le français, destiné à rempl
 au quotidien. Priorité absolue : **l'autocorrection et la barre de suggestions en français**.
 S'y ajoutent un traducteur, une banque de mèmes et un mini-navigateur.
 
-- Dépôt GitHub **privé** : `KGriss/kiborde`, branche `main`. Dernière version : **v0.4.2** (22/12/2026).
+- Dépôt GitHub : `KGriss/kiborde`, branche `main`. Dernière version : **v0.4.2** (22/12/2026).
 - Ce fichier contient ce que le code ne dit pas : décisions, préférences, pièges, état des travaux.
   Pour le reste, voir « Où trouver quoi ». Mets-le à jour quand une décision ou l'état change.
+- Notes propres à une personne ou à une machine : `CLAUDE.local.md`, ignoré par Git.
+
+## Choix d'interface à ne pas défaire
+
+- Disposition inspirée de SwiftKey, style Material 3 Expressive (sans reprendre la marque SwiftKey).
+- Touches **sans contour** (`keyBorders` faux par défaut), rangée de chiffres affichée.
+- Rangée du bas : `123`, emoji, virgule (appui long : dictée), espace, point, entrée. La barre d'outils
+  s'ouvre avec une petite flèche, pas une icône à quatre carrés. `123` est étroit pour laisser la place à
+  l'espace. Pas de touche `.com` dans les champs d'adresse. Emojis petits (`Adaptive(34.dp)`).
+- `123` ne change **ni la hauteur du clavier ni la place de la rangée du bas** (`matchNumberRowHeight`).
+- Menu d'appui long **centré sur le caractère de la touche** : relâcher sans bouger tape la lettre.
+- Glisser vers la droite sur `.` tape `?`, même sans appui long. Dans le menu du point, `?` est la case
+  **tout à droite** (`pinRight` dans `KeyboardOverlayView.showPopup`).
+- Appui long réglable jusqu'à **0 ms** pour les touches à menu de caractères ; les touches d'action
+  gardent au moins 300 ms (`ACTION_LONG_PRESS_MIN_MS`), sinon chaque virgule lancerait la dictée.
+- **Liste noire** : un mot refusé n'est jamais proposé ; tapé quand même, il ne reçoit que ses accents
+  (« ca » → « ça »), jamais un autre mot. Si « ça » est refusé, « ca » reste tel quel. **Raccourcis** de
+  l'utilisateur : appliqués à l'espace (retour arrière annule) ; ceux d'origine sont seulement proposés.
+- Espace automatique après la ponctuation (réglage, actif par défaut) : les signes s'enchaînent collés,
+  une seule espace à la fin (`Quoi ?!? Comme ça`) ; `3,5` et `12:30` restent intacts. Jamais d'espace avant une
+  virgule ou un point, même tapée à la main (sauf en début de ligne). En français, toujours une espace avant
+  `?` et `!`, sauf après un autre `?` ou `!`.
+- Téléphone en silencieux : ni son **ni vibration** des touches. Le mode vibreur garde les vibrations.
+- Traducteur : « Insérer » et « Remplacer » referment le panneau. Le navigateur s'affiche
+  **au-dessus** des touches (`KeyboardPanel.aboveKeys`), sans remplacer le clavier.
+- Réglages : l'effet d'un interrupteur doit être visible immédiatement. Sur un téléphone EMUI, l'écouteur de
+  SharedPreferences ne suffisait pas : les setters de `Prefs` appellent `notifyChanged()` directement.
 
 ## Règles de travail
 
@@ -19,6 +46,8 @@ S'y ajoutent un traducteur, une banque de mèmes et un mini-navigateur.
 - **Une fausse correction coûte plus cher qu'une correction manquée** : en cas de gain faible,
   choisir le réglage qui en fait le moins. Mesurer avant et après tout changement du moteur.
 - Vérifier sur l'émulateur tout changement visible, et dire clairement ce qui n'a pas été testé.
+- **Cible** : un téléphone de milieu de gamme de 2018 (Kirin 710, 4 Go de RAM, Android 10). Tout modèle embarqué
+  doit rester léger.
 
 ## Construire et tester
 
@@ -32,8 +61,7 @@ export ANDROID_HOME=~/Android/Sdk   # et JAVA_HOME : un JDK 17 ou plus récent
 - Pile : AGP 9.1.1, Kotlin 2.3.20, Gradle 9.3.1, compileSdk 37, minSdk 26, Compose. ID d'application
   `dev.kiborde.keyboard` (`.debug` en debug), paquet de code `dev.kiborde`.
 - `ANDROID_HOME` est indispensable dans un worktree : `local.properties` n'y est pas copié.
-- La CI lance `:engine:test`, `assembleDebug` et `lintDebug`, **pas** `:app:testDebugUnitTest` (seule la
-  release le fait) : le lancer soi-même.
+- La CI lance les tests du moteur, de l'application et des outils de corpus, `assembleDebug` et `lintDebug`.
 - **Benchmark** : sans `--out`, il réécrit `engine/BENCHMARK.md` (la partie sous « maintained by hand »
   est conservée). Un essai partiel doit donc avoir un `--out`. Modes : `fr`, `conv`, `sigma`,
   `variants`, `grammar`, `touch`, `fren`, `user`. `--set clé=valeur` essaie un paramètre
@@ -86,9 +114,6 @@ tools/emulator/pref.sh long_press_delay_ms i 300
 | Saisie dans une page web (JavaScript) | `app/…/feature/browser/PageEditor.kt` |
 | Sources de mèmes | `app/…/feature/memes/MemeApis.kt` (Imgflip, Memegen, Reddit, Lemmy) |
 | Tous les réglages | `app/…/prefs/Prefs.kt` (sauvegarde : `settings/data/BackupManager.kt`) |
-
-`README.md` (tableau de résultats, homophones « jamais imposés ») et `docs/ARCHITECTURE.md` (sans le
-réseau, la relecture grammaticale ni les expressions apprises) datent d'avant la v0.2 : à rafraîchir.
 
 ## Comment marche la correction
 
@@ -159,17 +184,3 @@ pas pareil (eux/euse, al/aux, client/cliente). Détails dans `engine/BENCHMARK.m
 
 **Jamais vérifié sur un vrai téléphone** : vitesse du réseau à deux pistes dans un long texte, relecture en fin
 de phrase, silencieux sans vibration (pas testé sur l'émulateur non plus), recherche Reddit.
-
-## Cette machine
-
-- Debian, 15 Go de RAM : limiter les builds Gradle simultanés. GTX 1060 3 Go (CUDA utilisable).
-- Entraînement : `tools/lm/.venv` (Python 3.12, torch 2.6 cu124), créé avec `uv` car le Python système
-  n'a pas `ensurepip`. LSTM : environ 2 h 30 ; grammaire : environ 20 min.
-- `build-data/` (6,4 Go, hors git) : corpus, sorties, jeux de test, modèles. Dans `lm/fr/` : `nlm.pt`
-  (LSTM livré), `grammar.pt` (grammaire livrée), `grammar-pr26.pt` (la précédente). `lm/fr-msg`
-  (750 Mo) est le candidat non livré.
-- Clé de signature : `~/.android-keystores/` (hors dépôt), référencée par `local.properties`. La perdre
-  empêcherait toute mise à jour.
-- Agents en worktree : `.claude/worktrees/` ; supprimer le worktree avant sa branche.
-- `gh pr edit` échoue (API Projects classic) : passer par
-  `gh api -X PATCH repos/KGriss/kiborde/pulls/N -F body=@fichier`.
