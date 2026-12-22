@@ -17,23 +17,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import dev.kiborde.feature.clipboard.ClipboardRepository
 import dev.kiborde.prefs.Prefs
+import dev.kiborde.feature.net.OnlineData
 import dev.kiborde.settings.data.PrivacyCleaner
 import dev.kiborde.settings.ui.BoolPrefRow
 import dev.kiborde.settings.ui.InfoCard
 import dev.kiborde.settings.ui.SectionHeader
 import dev.kiborde.settings.ui.SettingsPage
+import kotlinx.coroutines.launch
 
-private enum class Wipe { Learned, Clipboard }
+private enum class Wipe { Online, Learned, Clipboard }
 
 @Composable
 fun PrivacyScreen(prefs: Prefs, onBack: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf<Wipe?>(null) }
 
     SettingsPage("Confidentialité", onBack) {
@@ -53,11 +57,30 @@ fun PrivacyScreen(prefs: Prefs, onBack: () -> Unit) {
         BoolPrefRow(prefs, prefs::incognito, "Mode incognito", "Rien n'est appris ni mémorisé tant que ce mode est actif. Les champs de mot de passe ne sont jamais appris.")
 
         SectionHeader("Effacer")
+        ActionRow("Effacer les données de navigation", "Cookies et pages du mini-navigateur, images téléchargées. Vos mèmes favoris sont conservés.") { confirm = Wipe.Online }
         ActionRow("Effacer les données apprises", "Supprime l'historique des mots et des enchaînements appris. Votre dictionnaire personnel est conservé.") { confirm = Wipe.Learned }
         ActionRow("Effacer l'historique du presse-papiers", "Supprime tous les éléments mémorisés, y compris épinglés.") { confirm = Wipe.Clipboard }
     }
 
-    confirm?.let { what ->
+    if (confirm == Wipe.Online) {
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("Effacer les données de navigation ?") },
+            text = { Text("Vous serez déconnecté des sites ouverts dans le mini-navigateur.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null
+                    scope.launch {
+                        OnlineData.clear(context)
+                        Toast.makeText(context, "Données de navigation effacées", Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text("Effacer", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Annuler") } },
+        )
+    }
+
+    confirm?.takeIf { it != Wipe.Online }?.let { what ->
         AlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text(if (what == Wipe.Learned) "Effacer les données apprises ?" else "Effacer le presse-papiers ?") },
@@ -65,6 +88,7 @@ fun PrivacyScreen(prefs: Prefs, onBack: () -> Unit) {
             confirmButton = {
                 TextButton(onClick = {
                     val message = when (what) {
+                        Wipe.Online -> return@TextButton
                         Wipe.Learned -> {
                             PrivacyCleaner.clearLearnedData(context.filesDir)
                             // Also clears what the running keyboard holds in memory.

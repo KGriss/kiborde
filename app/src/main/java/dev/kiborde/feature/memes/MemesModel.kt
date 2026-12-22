@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import dev.kiborde.feature.net.Http
 import dev.kiborde.feature.net.ImageSender
+import dev.kiborde.feature.net.OnlineData
 import dev.kiborde.feature.net.SharedImage
 import dev.kiborde.feature.net.SharedMedia
 import dev.kiborde.feature.net.NetError
@@ -397,7 +398,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
         val file: File = if (meme.isLocal) {
             File(meme.fullUrl)
         } else {
-            val dir = File(appContext.cacheDir, "meme_templates").also { it.mkdirs() }
+            val dir = File(appContext.cacheDir, OnlineData.MEME_TEMPLATES).also { it.mkdirs() }
             val ext = meme.fullUrl.substringBefore('?').substringAfterLast('.', "jpg").take(4)
             val f = File(dir, "${meme.id.hashCode().toUInt()}.$ext")
             if (!f.isFile || f.length() == 0L) {

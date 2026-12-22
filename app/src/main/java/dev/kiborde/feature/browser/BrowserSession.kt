@@ -21,6 +21,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.runtime.getValue
@@ -371,6 +372,20 @@ class BrowserSession private constructor(private val appContext: Context) {
 
         override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
             callback.invoke(origin, false, false)
+        }
+    }
+
+    /** Closes the page and forgets it, with the cookies and what the sites stored. */
+    fun clearData() {
+        destroy()
+        lastUrl = null
+        url = ""
+        title = ""
+        // Fails without a WebView on the phone: then nothing was ever stored.
+        runCatching {
+            CookieManager.getInstance().run { removeAllCookies(null); flush() }
+            WebStorage.getInstance().deleteAllData()
+            create(dark = false).run { clearCache(true); destroy() }
         }
     }
 
