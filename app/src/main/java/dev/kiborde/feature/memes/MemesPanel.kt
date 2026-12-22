@@ -61,7 +61,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -521,9 +523,18 @@ object MemesPanel : KeyboardPanel {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (meme.source == MemeSource.LOCAL) {
-                        PanelButton(host, icon = Icons.Filled.DeleteOutline, contentDescription = "Supprimer", modifier = Modifier.weight(1f)) {
-                            model.overlay = null
-                            model.delete(host, meme)
+                        // Nothing brings the image back: a second tap confirms.
+                        var confirming by remember(meme.id) { mutableStateOf(false) }
+                        PanelButton(
+                            host, label = if (confirming) "Supprimer ?" else null, icon = Icons.Filled.DeleteOutline,
+                            contentDescription = "Supprimer", selected = confirming, modifier = Modifier.weight(1f),
+                        ) {
+                            if (confirming) {
+                                model.overlay = null
+                                model.delete(host, meme)
+                            } else {
+                                confirming = true
+                            }
                         }
                     } else {
                         PanelButton(
