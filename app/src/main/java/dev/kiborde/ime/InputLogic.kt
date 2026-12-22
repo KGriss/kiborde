@@ -139,6 +139,9 @@ class InputLogic(
     private var swipeSelectionOrigin = -1
     private var swipeSelectionLength = 0
 
+    /** Text before the cursor when the backspace swipe started: the selection moves the cursor. */
+    private var swipeText = ""
+
     /** Smart spacing, double-space period, typographic apostrophes: prose fields only. */
     private val smartTyping: Boolean get() = this.field.smartTyping
 
@@ -857,8 +860,9 @@ class InputLogic(
             forgetRevisionState()
             if (selStart < 0) return
             swipeSelectionOrigin = selStart
+            swipeText = before.toString()
         }
-        val len = TextHelpers.wordsBackLength(before, words).coerceAtMost(swipeSelectionOrigin)
+        val len = TextHelpers.wordsBackLength(swipeText, words).coerceAtMost(swipeSelectionOrigin)
         swipeSelectionLength = len
         connector.setSelection(swipeSelectionOrigin - len, swipeSelectionOrigin)
     }

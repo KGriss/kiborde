@@ -699,6 +699,23 @@ class InputLogicTest {
 
     // Swipes
 
+    @Test
+    fun backspaceSwipeSelectsMoreWordsAsItGoes() {
+        type("un deux trois quatre")
+        for (words in 1..3) {
+            logic.selectWordsBackward(words)
+            editor.flushUpdates()
+        }
+        assertEquals(3, editor.selStart)
+        logic.selectWordsBackward(2)
+        editor.flushUpdates()
+        logic.endBackspaceSwipe()
+        editor.flushUpdates()
+        assertEquals("un deux ", editor.toString())
+        type("fin")
+        assertEquals("un deux fin", editor.toString())
+    }
+
     // Swipe on the space bar
 
     // Keyboard hidden and shown again
