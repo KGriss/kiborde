@@ -50,6 +50,17 @@ internal class Corrector(private val params: CorrectionParams) {
     var literalOnlySecondary = false
         private set
 
+    /** Known in the main language, whatever language the last words were in. */
+    var literalInMainLanguage = false
+        private set
+
+    /**
+     * ln P of the typed word in the language that knows it best, whatever the context: the sentence
+     * around it may be in another language.
+     */
+    var literalForeignLogProb = Float.NEGATIVE_INFINITY
+        private set
+
     /** Best score of the literal as a known word (−∞ if unknown). */
     var literalScore = Float.NEGATIVE_INFINITY
         private set
@@ -172,6 +183,8 @@ internal class Corrector(private val params: CorrectionParams) {
         literalKnownAnyCase = false
         literalIsUserWord = false
         literalOnlySecondary = false
+        literalInMainLanguage = false
+        literalForeignLogProb = Float.NEGATIVE_INFINITY
         literalScore = Float.NEGATIVE_INFINITY
         val lower = input.text
         var knownInDominant = false
@@ -186,6 +199,8 @@ internal class Corrector(private val params: CorrectionParams) {
                 if (!caseCompatible(slot, id, typed, caps)) continue
                 literalKnown = true
                 if (slot.logPrior >= maxPrior - DOMINANT_PRIOR_GAP) knownInDominant = true
+                if (slot === slots[0]) literalInMainLanguage = true
+                literalForeignLogProb = maxOf(literalForeignLogProb, slot.lm.unigramLogProb(id))
                 val s = params.lmWeight * (slot.logProb(id, -1, params.historyWeight) + slot.logPrior)
                 if (s > literalScore) literalScore = s
             }

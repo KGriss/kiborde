@@ -65,6 +65,10 @@ object ParamOverrides {
                 "otherMaxCost" -> p.copy(knownOtherMaxCost = f!!)
                 "unknownMargin" -> p.copy(unknownMargin = p.unknownMargin.copyOf().also { it[1] = f!! })
                 "shortExtra" -> p.copy(shortWordExtraMargin = f!!)
+                "foreignSwitch" -> p.copy(foreignSwitchPenalty = f!!)
+                "foreignMin" -> p.copy(foreignMinLogProb = f!!)
+                "foreignLength" -> p.copy(foreignMinLength = f!!.toInt())
+                "foreignMargin" -> p.copy(foreignMargin = FloatArray(3) { f!! })
                 "knownMargin" -> p.copy(knownVariantMargin = p.knownVariantMargin.copyOf().also { it[1] = f!! })
                 else -> error("unknown parameter $k")
             }
