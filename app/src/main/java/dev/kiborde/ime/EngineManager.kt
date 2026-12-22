@@ -27,6 +27,7 @@ import dev.kiborde.engine.SuggestionRequest
 import dev.kiborde.engine.SuggestionResult
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicReference
@@ -80,8 +81,14 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
         Log.i(TAG, "Engine ready for ${c.languages} in ${SystemClock.elapsedRealtime() - start} ms")
     }
 
-    /** Runs [task] on the engine thread. */
-    private fun post(task: () -> Unit) = executor.execute(task)
+    /** Runs [task] on the engine thread; dropped once the service is destroyed ([shutdown]). */
+    private fun post(task: () -> Unit) {
+        try {
+            executor.execute(task)
+        } catch (_: RejectedExecutionException) {
+            Log.i(TAG, "Engine stopped: call dropped")
+        }
+    }
 
     private inline fun onEngine(crossinline block: (SuggestionEngine) -> Unit) {
         post {
@@ -202,9 +209,11 @@ class EngineManager(private val appContext: Context) : SuggestionBackend {
 
     override fun flush() = onEngine { it.flush() }
 
+    /** Saves what was learned and stops: every later call does nothing. */
     fun shutdown() {
         flush()
         executor.shutdown()
+        main.removeCallbacksAndMessages(null)
     }
 
     companion object {

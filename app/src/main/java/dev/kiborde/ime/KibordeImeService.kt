@@ -173,10 +173,12 @@ class KibordeImeService : InputMethodService(),
     override fun onDestroy() {
         voice.cancel()
         clipboard.stop()
-        engine.shutdown()
+        main.removeCallbacksAndMessages(null)
+        // Ends the input in progress (onFinishInput): the engine must still be there.
+        super.onDestroy()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
-        super.onDestroy()
+        engine.shutdown()
     }
 
     override fun onCreateInputView(): View {
