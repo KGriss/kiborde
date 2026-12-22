@@ -648,16 +648,6 @@ class InputLogic(
     private fun insertSpace(): String {
         val now = clock()
         val afterSpace = doc.charBefore() == ' '
-        if (settings.doubleSpacePeriod && smartTyping && afterSpace && (phantomSpace || now - lastSpaceTime < DOUBLE_SPACE_MS)) {
-            val beforeSpace = doc.charBefore(1)
-            if (beforeSpace != null && (beforeSpace.isLetterOrDigit() || beforeSpace in "»)\"'’")) {
-                doc.delete(1)
-                phantomSpace = false
-                lastSpaceTime = Long.MIN_VALUE / 2
-                doc.insert(". ")
-                return ". "
-            }
-        }
         if (followsAutoSpace()) {
             // The space is already there (added after a suggestion): don't double it.
             phantomSpace = false
@@ -665,6 +655,15 @@ class InputLogic(
             return ""
         }
         phantomSpace = false
+        if (settings.doubleSpacePeriod && smartTyping && afterSpace && now - lastSpaceTime < DOUBLE_SPACE_MS) {
+            val beforeSpace = doc.charBefore(1)
+            if (beforeSpace != null && (beforeSpace.isLetterOrDigit() || beforeSpace in "»)\"'’")) {
+                doc.delete(1)
+                lastSpaceTime = Long.MIN_VALUE / 2
+                doc.insert(". ")
+                return ". "
+            }
+        }
         lastSpaceTime = now
         doc.insert(" ")
         return " "

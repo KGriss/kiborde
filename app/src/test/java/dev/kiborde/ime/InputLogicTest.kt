@@ -682,6 +682,20 @@ class InputLogicTest {
 
     // Automatic space after a suggestion
 
+    @Test
+    fun spaceAfterAPickedSuggestionIsAbsorbedEvenRightAfterAnotherOne() {
+        startShipped()
+        type("je ")
+        now += 100
+        logic.pickSuggestion(Suggestion("suis", SuggestionKind.PREDICTION, 1f))
+        editor.flushUpdates()
+        now -= 100
+        type(" ")
+        assertEquals("je suis ", editor.toString())
+        type(" ")
+        assertEquals("je suis. ", editor.toString())
+    }
+
     // Swipes
 
     // Swipe on the space bar
