@@ -1185,12 +1185,16 @@ class InputLogic(
         }
         composing.setLength(0)
         touches.clear()
-        composing.append(text)
+        composing.append(if (startsSentence()) text.replaceFirstChar { it.titlecase() } else text)
         repeat(text.length) { touches.add(TouchPoint.NONE) }
         composingCursor = composing.length
         showComposing()
         connector.endBatchEdit()
     }
+
+    /** Recognizers rarely write the capital of a sentence: the keyboard adds it. */
+    private fun startsSentence(): Boolean =
+        settings.autoCapitalization && TextHelpers.shouldCapitalize(before, field.capsFlags, doc.isFieldStart)
 
     /** Final dictation result: commits it followed by a space. */
     fun commitVoice(text: String) {

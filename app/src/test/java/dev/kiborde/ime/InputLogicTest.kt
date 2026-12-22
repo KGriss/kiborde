@@ -819,6 +819,13 @@ class InputLogicTest {
 
     // Capitals of the dictation
 
+    @Test
+    fun dictationStartsSentencesWithACapital() {
+        startShipped()
+        logic.commitVoice("bonjour à tous")
+        assertEquals("Bonjour à tous ", editor.toString())
+    }
+
     // End of a message: button of the app
 
     @Test
