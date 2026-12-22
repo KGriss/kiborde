@@ -230,9 +230,11 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
     fun cancelAllPointers() {
         var hadSwipe = false
         var hadCursor = false
+        var hadShift = false
         for (p in pointers) {
             if (p.state == PState.DELETE_SWIPE) hadSwipe = true
             if (p.state == PState.SPACE_SWIPE) hadCursor = true
+            if (p.state != PState.IDLE && keys.getOrNull(p.downKeyIndex)?.type == KeyType.SHIFT) hadShift = true
             p.reset()
         }
         pressed.fill(false)
@@ -242,6 +244,7 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         overlay.hideAll()
         if (hadSwipe) listener?.onBackspaceSwipeEnd()
         if (hadCursor) listener?.onCursorGesture(false)
+        if (hadShift) listener?.onShiftUp()
         invalidate()
     }
 
