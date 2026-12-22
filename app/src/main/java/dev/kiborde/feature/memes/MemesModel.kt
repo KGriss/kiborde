@@ -293,6 +293,7 @@ class MemesModel(private val appContext: Context, private val prefs: Prefs) {
     }
 
     private fun rememberSearch(query: String) {
+        if (prefs.incognito) return
         val list = (listOf(query) + recentSearches.filter { !it.equals(query, ignoreCase = true) }).take(MAX_RECENT_SEARCHES)
         recentSearches = list
         prefs.memeRecentSearches = list.joinToString("\n")

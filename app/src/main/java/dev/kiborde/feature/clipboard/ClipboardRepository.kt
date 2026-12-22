@@ -63,7 +63,7 @@ class ClipboardRepository private constructor(context: Context) {
     private val clipboard = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
 
     private val settings = object : ClipSettings {
-        override val historyEnabled get() = prefs.clipboardHistory
+        override val historyEnabled get() = prefs.clipboardHistory && !prefs.incognito
         override val retentionMinutes get() = prefs.clipboardRetentionMinutes
     }
 

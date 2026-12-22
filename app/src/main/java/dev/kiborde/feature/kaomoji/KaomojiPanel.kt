@@ -78,9 +78,10 @@ object KaomojiPanel : KeyboardPanel {
         val tab = selectedTab.intValue
         val tabs = remember { listOf("Récents") + KaomojiData.categories.map { it.label } }
 
-        val onPick: (String) -> Unit = { k ->
+        val onPick: (String) -> Unit = pick@{ k ->
             host.keyFeedback()
             host.commitText(k)
+            if (host.prefs.incognito) return@pick
             val updated = RecentList.push(recentFlow.value, k, MAX_RECENTS)
             recentFlow.value = updated
             sp.edit().putString(KEY_RECENTS, updated.joinToString("\n")).apply()
