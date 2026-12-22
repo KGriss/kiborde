@@ -242,7 +242,10 @@ class KeyboardView(context: Context, private val overlay: KeyboardOverlayView) :
         gestureTracking = false
         trailVisible = false
         overlay.hideAll()
-        if (hadSwipe) listener?.onBackspaceSwipeEnd()
+        if (hadSwipe) {
+            listener?.onBackspaceSwipe(0) // Interrupted: nothing is deleted.
+            listener?.onBackspaceSwipeEnd()
+        }
         if (hadCursor) listener?.onCursorGesture(false)
         if (hadShift) listener?.onShiftUp()
         invalidate()
