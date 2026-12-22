@@ -11,6 +11,17 @@ import org.junit.Test
 class MemeParsersTest {
 
     @Test
+    fun lemmyTilesUseSmallImages() {
+        val body = """{"posts":[{"post":{"name":"Chat","url":"https://a.org/x.png","ap_id":"p1",
+            "thumbnail_url":"https://lemmy.world/pictrs/image/abc.png"}},
+            {"post":{"name":"Chien","url":"https://a.org/y.png","ap_id":"p2"}}]}"""
+        val memes = MemeParsers.parseLemmyPosts(body)
+        assertEquals("https://lemmy.world/pictrs/image/abc.png?format=webp&thumbnail=320", memes[0].thumbUrl)
+        assertEquals("https://a.org/x.png", memes[0].fullUrl)
+        assertEquals("https://a.org/y.png", memes[1].thumbUrl)
+    }
+
+    @Test
     fun imgflip() {
         // recorded from https://api.imgflip.com/get_memes (2026-12-19), truncated
         val body = """{"success":true,"data":{"memes":[
