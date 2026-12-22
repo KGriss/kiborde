@@ -141,25 +141,15 @@ class KibordeEngine private constructor(
     private fun recordTouches(typed: TypedWord, word: String) {
         val g = activeGeometry
         val layout = TouchAdaptation.layoutId(g)
-        val keys = touchKeys(g)
         for (i in word.indices) {
             val t = typed.touches[i]
             if (!t.isValid) continue
-            val k = keys[CharFolding.fold(word[i])] ?: continue
+            // An accent added by the correction was not tapped: "é" typed as "e" is a tap on "e".
+            val tapped = typed.text[i].takeIf { CharFolding.fold(it) == CharFolding.fold(word[i]) } ?: word[i]
+            val k = g.keys.getOrNull(spatial.keyIndex(tapped)) ?: continue
             userData.touch.record(layout, k.char, (t.x - k.centerX) / g.mostCommonKeyWidth, (t.y - k.centerY) / g.mostCommonKeyHeight)
         }
         if (userData.touch.samples - touchSamplesAtBuild >= TOUCH_REBUILD_EVERY) rebuildSpatial()
-    }
-
-    private var touchKeysFor: KeyboardGeometry? = null
-    private var touchKeysMap: Map<Char, KeyBox> = emptyMap()
-
-    private fun touchKeys(g: KeyboardGeometry): Map<Char, KeyBox> {
-        if (touchKeysFor !== g) {
-            touchKeysMap = g.keys.associateBy { CharFolding.fold(it.char) }
-            touchKeysFor = g
-        }
-        return touchKeysMap
     }
 
     override fun suggest(request: SuggestionRequest): SuggestionResult {

@@ -76,7 +76,12 @@ internal class TypedInput(private val params: ErrorModelParams) {
         val cost = if (k >= 0) subCost[i * keys + k] else params.genericSubstitution
         return when {
             c == 'œ' || c == 'æ' -> cost + params.ligatureAsOneLetter // "cour" is not "cœur"
-            c != f -> cost + params.accentOmitted
+            c != f -> {
+                // The accented letter has its own key on some layouts: a slip next to it is one mistake.
+                val own = spatial.ownKey(c)
+                val direct = if (own >= 0) subCost[i * keys + own] else Float.MAX_VALUE
+                minOf(direct, cost + params.accentOmitted)
+            }
             else -> cost
         }
     }

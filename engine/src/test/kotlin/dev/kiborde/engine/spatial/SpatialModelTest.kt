@@ -29,6 +29,33 @@ class SpatialModelTest {
     }
 
     @Test
+    fun accentedLettersWithTheirOwnKey() {
+        val bepo = StandardLayouts.bepoPhone()
+        val at = bepo.keys.associateBy { it.char }
+        val model = SpatialModel(bepo, params)
+        fun typed(c: Char) = TypedInput(params).also {
+            it.set(TypedWord(c.toString(), listOf(TouchPoint(at.getValue(c).centerX, at.getValue(c).centerY))), model)
+        }
+        // "e" is on the middle row, "é" on the top one: a tap on "e" is far from "p".
+        assertTrue(typed('e').substitution(0, 'p') > 2.5f)
+        assertEquals(params.accentOmitted, typed('e').substitution(0, 'é'))
+        assertEquals(0f, typed('é').substitution(0, 'é'))
+        // "b" is next to "é": no accent was forgotten.
+        assertTrue(typed('b').substitution(0, 'é') < typed('b').substitution(0, 'e'))
+    }
+
+    @Test
+    fun keyOfAnAccentedLetter() {
+        val bepo = StandardLayouts.bepoPhone()
+        val onBepo = KeyIndex(bepo)
+        for (c in "eéèaà") assertEquals(c, bepo.keys[onBepo.of(c)].char)
+        assertEquals('e', bepo.keys[onBepo.of('ê')].char)
+        val onAzerty = KeyIndex(geometry)
+        assertEquals('e', geometry.keys[onAzerty.of('é')].char)
+        assertEquals(-1, onAzerty.own('é'))
+    }
+
+    @Test
     fun accentsAreNearlyFree() {
         val e = keys.getValue('e')
         val typed = input("e", listOf(TouchPoint(e.centerX, e.centerY)))
