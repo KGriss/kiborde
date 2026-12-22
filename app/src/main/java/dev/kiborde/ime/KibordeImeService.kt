@@ -208,6 +208,7 @@ class KibordeImeService : InputMethodService(),
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        clipboard.refresh()
         field = FieldConfig.from(info)
         reloadSettings()
         if (!restarting) {

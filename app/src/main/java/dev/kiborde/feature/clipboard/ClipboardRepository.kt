@@ -114,6 +114,9 @@ class ClipboardRepository private constructor(context: Context) {
         clipboard.removePrimaryClipChangedListener(listener)
     }
 
+    /** Drops what is older than the retention time (nothing else does until the next copy). */
+    fun refresh() = publish()
+
     /** The latest copied text if copied at most [maxAgeMillis] ago (for the "paste" suggestion chip). */
     @Synchronized
     fun recentClip(maxAgeMillis: Long): ClipItem? =
