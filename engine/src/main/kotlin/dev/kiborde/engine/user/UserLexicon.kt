@@ -13,16 +13,12 @@ internal class UserLexicon private constructor(
     private val forms: Array<String>,
     /** ln P of each word (unigram prior). */
     private val logProbs: FloatArray,
-    /** True for explicit personal-dictionary words. */
-    private val explicit: BooleanArray,
 ) {
     val size: Int get() = forms.size
 
     fun text(id: Int): String = forms[id]
 
     fun logProb(id: Int): Float = logProbs[id]
-
-    fun isExplicit(id: Int): Boolean = explicit[id]
 
     /** Id of the word whose lower-case form is [lowerForm], or -1. */
     fun find(lowerForm: String): Int {
@@ -31,7 +27,7 @@ internal class UserLexicon private constructor(
     }
 
     /** Entry used to build a lexicon. */
-    data class Entry(val form: String, val logProb: Float, val explicit: Boolean)
+    data class Entry(val form: String, val logProb: Float)
 
     companion object {
         val EMPTY = build(emptyList())
@@ -48,7 +44,6 @@ internal class UserLexicon private constructor(
                 trie,
                 unique.map { it.form }.toTypedArray(),
                 FloatArray(unique.size) { unique[it].logProb },
-                BooleanArray(unique.size) { unique[it].explicit },
             )
         }
     }

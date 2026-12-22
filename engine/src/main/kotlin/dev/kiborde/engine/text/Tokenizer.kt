@@ -42,7 +42,6 @@ object Tokenizer {
     private const val WINDOW_CHARS = 300
 
     private val SENTENCE_TERMINATORS = charArrayOf('.', '!', '?', '…', '\n', '\r')
-    private val CLAUSE_BREAKS = charArrayOf(',', ';', ':')
 
     /** True for [SENTENCE_START] and [CLAUSE_START]. */
     fun isBoundary(token: String?): Boolean = token == SENTENCE_START || token == CLAUSE_START
@@ -50,8 +49,6 @@ object Tokenizer {
     fun normalizeApostrophes(s: String): String =
         if (s.none { it == '’' || it == 'ʼ' || it == '‘' }) s
         else s.replace('’', '\'').replace('ʼ', '\'').replace('‘', '\'')
-
-    fun isWordChar(c: Char): Boolean = c.isLetter()
 
     /** True if a composing word followed by an apostrophe is an elision ("j" -> "j'"). */
     fun isElisionPrefix(word: String): Boolean = word.lowercase() in ELISIONS

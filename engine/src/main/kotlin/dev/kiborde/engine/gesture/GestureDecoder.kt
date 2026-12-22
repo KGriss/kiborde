@@ -34,10 +34,7 @@ import kotlin.math.roundToInt
  * Not thread-safe (reuses its buffers); indices are built lazily on the first gesture after a
  * geometry or dictionary change.
  */
-internal class GestureDecoder(params: GestureParams = GestureParams()) {
-
-    var params: GestureParams = params
-        private set
+internal class GestureDecoder(private val params: GestureParams = GestureParams()) {
 
     // ---- Caches (owner thread; a warm-up thread may complete the futures, see [prepareAsync]) ----
     private var keyboard: GestureKeyboard? = null
@@ -50,14 +47,14 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
     private var userIndexSignature: String? = null
 
     // ---- Scratch buffers ----
-    private var n = params.samplePoints
+    private val n = params.samplePoints
     private var rawX = FloatArray(256)
     private var rawY = FloatArray(256)
-    private var tx = FloatArray(n); private var ty = FloatArray(n)
-    private var sx = FloatArray(n); private var sy = FloatArray(n)
-    private var px = FloatArray(n); private var py = FloatArray(n)
-    private var qx = FloatArray(n); private var qy = FloatArray(n)
-    private var row0 = FloatArray(n); private var row1 = FloatArray(n)
+    private val tx = FloatArray(n); private val ty = FloatArray(n)
+    private val sx = FloatArray(n); private val sy = FloatArray(n)
+    private val px = FloatArray(n); private val py = FloatArray(n)
+    private val qx = FloatArray(n); private val qy = FloatArray(n)
+    private val row0 = FloatArray(n); private val row1 = FloatArray(n)
     private val kx = FloatArray(GestureKeyboard.MAX_KEYS)
     private val ky = FloatArray(GestureKeyboard.MAX_KEYS)
     /** Keys near the trace's first / last point: the candidates' possible first / last keys. */
@@ -78,20 +75,6 @@ internal class GestureDecoder(params: GestureParams = GestureParams()) {
     /** Statistics of the last [decode] (benchmarks and tests). */
     var lastExamined = 0; private set
     var lastScored = 0; private set
-
-    fun updateParams(p: GestureParams) {
-        val rebuild = p.dictionaryWords != params.dictionaryWords || p.successorsPerElision != params.successorsPerElision
-        val rekey = p.yScale != params.yScale
-        params = p
-        if (rebuild) { vocabularies.clear(); indices.clear(); indexSignature = null; userIndexOf = null }
-        if (rekey) keyboard = null
-        if (p.samplePoints != n) {
-            n = p.samplePoints
-            tx = FloatArray(n); ty = FloatArray(n); sx = FloatArray(n); sy = FloatArray(n)
-            px = FloatArray(n); py = FloatArray(n); qx = FloatArray(n); qy = FloatArray(n)
-            row0 = FloatArray(n); row1 = FloatArray(n)
-        }
-    }
 
     /**
      * Starts building, on a low-priority background thread, the gesture vocabularies of

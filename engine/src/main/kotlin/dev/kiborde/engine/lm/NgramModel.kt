@@ -150,10 +150,4 @@ internal class LmContext {
     internal var triLo = 0
     internal var triHi = 0
     internal var uvBackoff = 0f
-
-    fun copyFrom(o: LmContext) {
-        u = o.u; v = o.v; hasBigram = o.hasBigram; hasTrigram = o.hasTrigram
-        biLo = o.biLo; biHi = o.biHi; vBackoff = o.vBackoff
-        triLo = o.triLo; triHi = o.triHi; uvBackoff = o.uvBackoff
-    }
 }

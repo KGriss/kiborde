@@ -15,8 +15,6 @@ class EmojiData private constructor(private val index: Map<String, List<String>>
     /** Emoji whose keyword or name is [word] (any case / accents), best first. */
     fun lookup(word: String): List<String> = index[CharFolding.fold(word)].orEmpty()
 
-    val keywordCount: Int get() = index.size
-
     companion object {
         fun parse(input: InputStream): EmojiData = input.use { parse(it.reader(Charsets.UTF_8).readText()) }
 

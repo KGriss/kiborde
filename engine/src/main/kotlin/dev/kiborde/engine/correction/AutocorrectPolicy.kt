@@ -18,9 +18,7 @@ import dev.kiborde.engine.text.CharFolding
  *  - A lone elision ("n'") is suggested but never applied on a separator.
  *  - Protected words are never replaced (see [isProtected]).
  */
-internal class AutocorrectPolicy(private var params: CorrectionParams) {
-
-    fun updateParams(p: CorrectionParams) { params = p }
+internal class AutocorrectPolicy(private val params: CorrectionParams) {
 
     /**
      * Index in [c]'s candidates of the autocorrection, or -1. [textOf] returns the canonical

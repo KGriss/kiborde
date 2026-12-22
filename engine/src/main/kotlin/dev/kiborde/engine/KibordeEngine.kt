@@ -43,7 +43,7 @@ class KibordeEngine private constructor(
     userDataDir: File,
     emojiData: EmojiData?,
     private var config: EngineConfig,
-    private var params: CorrectionParams,
+    private val params: CorrectionParams,
 ) : SuggestionEngine {
 
     private val userData = UserData(userDataDir).also { it.load() }
@@ -93,21 +93,6 @@ class KibordeEngine private constructor(
         this.config = config
         applyConfig()
     }
-
-    /** Replaces the tuning parameters (benchmarks and experiments). */
-    fun updateParams(params: CorrectionParams) {
-        this.params = params
-        corrector.updateParams(params)
-        predictor.updateParams(params)
-        policy.updateParams(params)
-        reviser.updateParams(params.revision)
-        mixer.setRates(params.languageEvidenceWeight, params.languageEvidenceDecay)
-        rebuildSpatial()
-        rebuildUserLexicon()
-    }
-
-    /** Languages actually used, primary first (enabled languages that have a dictionary). */
-    val activeLanguages: List<String> get() = slots.map { it.dict.language }
 
     override fun setKeyboardGeometry(geometry: KeyboardGeometry) {
         this.geometry = geometry
@@ -570,12 +555,12 @@ class KibordeEngine private constructor(
     private fun rebuildUserLexicon() {
         val entries = ArrayList<UserLexicon.Entry>()
         for (w in userData.userWords) {
-            if (!isBlocked(w)) entries += UserLexicon.Entry(w, params.userWordLogProb, true)
+            if (!isBlocked(w)) entries += UserLexicon.Entry(w, params.userWordLogProb)
         }
         for ((form, count) in userData.history.frequentForms(LEARN_THRESHOLD)) {
             val lower = CharFolding.lower(form)
             if (isBlocked(lower) || inDictionaries(lower) || !form.all { it.isLetter() || it == '\'' || it == '-' }) continue
-            entries += UserLexicon.Entry(form, params.userWordLogProb - 1f + min(2f, 0.5f * ln(count)), false)
+            entries += UserLexicon.Entry(form, params.userWordLogProb - 1f + min(2f, 0.5f * ln(count)))
         }
         userLexicon = UserLexicon.build(entries)
     }

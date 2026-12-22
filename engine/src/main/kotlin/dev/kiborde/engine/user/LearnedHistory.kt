@@ -33,12 +33,6 @@ internal class LearnedHistory {
     var total = 0f
         private set
 
-    /** Incremented on every change, so that derived caches know when to rebuild. */
-    var version = 0
-        private set
-
-    val unigramCount: Int get() = unigrams.size
-
     fun count(word: String): Float = unigrams[CharFolding.lower(word)]?.count ?: 0f
 
     fun bigramCount(previous: String, word: String): Float =
@@ -84,7 +78,6 @@ internal class LearnedHistory {
                 if (tri.put(lower, (tri[lower] ?: 0f) + weight) == null) trigramEntries++
             }
         }
-        version++
         if (++commitsSinceDecay >= DECAY_PERIOD) decay()
     }
 
@@ -94,7 +87,6 @@ internal class LearnedHistory {
             set += key(corrected)
             if (set.size >= REVERTS_TO_PROTECT) { set.clear(); set += ANY }
         }
-        version++
     }
 
     /** Forgets [word] entirely (blacklisted by the user). */
@@ -109,7 +101,6 @@ internal class LearnedHistory {
         trigrams.values.removeAll { it.isEmpty() }
         trigramEntries = trigrams.values.sumOf { it.size }
         reverted -= lower
-        version++
     }
 
     /** Display forms of the words used at least [minCount] times. */
@@ -174,7 +165,6 @@ internal class LearnedHistory {
 
     fun clear() {
         unigrams.clear(); bigrams.clear(); trigrams.clear(); reverted.clear(); total = 0f; bigramEntries = 0; trigramEntries = 0
-        version++
     }
 
     /** Writes the history atomically. */
@@ -212,7 +202,6 @@ internal class LearnedHistory {
                 }
             }
         }
-        version++
     }
 
     companion object {

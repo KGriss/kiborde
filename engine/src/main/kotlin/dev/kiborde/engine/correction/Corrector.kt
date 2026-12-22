@@ -16,10 +16,10 @@ import dev.kiborde.engine.user.UserLexicon
  * completions, user-lexicon words and missing-space splits. Also analyses the literal typed
  * word (is it known, and how probable is it). Not thread-safe; reused between requests.
  */
-internal class Corrector(private var params: CorrectionParams) {
+internal class Corrector(private val params: CorrectionParams) {
 
-    private var input = TypedInput(params.errors)
-    private var searcher = TrieSearcher(params.errors)
+    private val input = TypedInput(params.errors)
+    private val searcher = TrieSearcher(params.errors)
     private val hits = SearchHits()
     private val scratchCtx = LmContext()
     private val rootOrder = IntArray(SearchHits.MAX_ROOTS)
@@ -53,12 +53,6 @@ internal class Corrector(private var params: CorrectionParams) {
     /** Best score of the literal as a known word (−∞ if unknown). */
     var literalScore = Float.NEGATIVE_INFINITY
         private set
-
-    fun updateParams(p: CorrectionParams) {
-        params = p
-        input = TypedInput(p.errors)
-        searcher = TrieSearcher(p.errors)
-    }
 
     /**
      * Fills [candidates] for [typed]. Returns false when the word cannot be corrected (too long).
