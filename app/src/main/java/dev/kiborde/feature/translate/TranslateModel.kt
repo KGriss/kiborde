@@ -107,6 +107,7 @@ class TranslateEditor(
     /** Enter: translate immediately and give the keys back to the app. */
     override fun onAction() {
         model.immediate = true
+        model.retryTick++
         model.editorActive = false
         host.setInternalEditor(null)
     }
