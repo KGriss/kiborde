@@ -26,6 +26,9 @@ object SmartPunctuation {
     /** French typography (setting): narrow no-break space before these. */
     private const val NO_BREAK_SPACED = "?!;:"
 
+    private val TOP_LEVEL_DOMAINS = setOf("com", "fr", "org", "net", "io", "eu", "be", "ch", "ca", "gouv", "info", "tv", "gg", "app", "dev")
+    private val DOMAIN_ENDS = setOf("com", "fr", "org", "net", "io", "gouv")
+
     fun absorbsAutoSpace(c: Char) = c in ABSORB_AUTO_SPACE
     fun wantsSpaceAfter(c: Char) = c in AUTO_SPACE_AFTER
     fun isStuckToWord(c: Char) = c in STUCK
@@ -41,4 +44,29 @@ object SmartPunctuation {
     /** "Quoi ?!": a space goes before the first mark only, and never after an opening one. */
     fun needsSpaceBefore(previous: Char?): Boolean =
         previous != null && previous != '\n' && !TextHelpers.isSpace(previous) && previous !in SPACED && previous !in OPENING
+
+    /**
+     * "exemple. Com": the end of a web address, typed after an automatic space. Only those that are
+     * not the start of a sentence ("Ca va", "Info", "Dev").
+     */
+    fun endsDomain(word: String) = word.lowercase() in DOMAIN_ENDS
+
+    /**
+     * [token] (the text glued to the cursor) is the beginning of a web or e-mail address, where
+     * [mark] is not punctuation: "https" + ":", "www.exemple" + ".", "moi@exemple" + ".",
+     * "exemple.fr/page" + "?".
+     */
+    fun isInsideAddress(token: String, mark: Char): Boolean {
+        if (token.isEmpty()) return false
+        val t = token.lowercase()
+        return when {
+            mark == ':' && (t == "http" || t == "https" || t == "mailto") -> true
+            "://" in t || t == "www" || t.startsWith("www.") -> mark in ".:?;,!"
+            '@' in t && t.first() != '@' -> mark in ".:"
+            '/' in t && hasDomain(t.substringBefore('/')) -> true
+            else -> false
+        }
+    }
+
+    private fun hasDomain(host: String): Boolean = '.' in host && host.substringAfterLast('.') in TOP_LEVEL_DOMAINS
 }

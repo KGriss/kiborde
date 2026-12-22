@@ -107,6 +107,8 @@ class InputLogic(
     private var composingMaybeSmiley = false
     private var composingModified = false
 
+    /** The composing word follows a period and its automatic space: "exemple. " + "com". */
+    private var composingAfterAutoPeriod = false
     private var composingFromGesture = false
     private var suppressAutocorrect = false
 
@@ -281,6 +283,7 @@ class InputLogic(
 
     /** Prepares a new composing word, about to start with [first], at the cursor. */
     private fun startWord(first: Char) {
+        composingAfterAutoPeriod = smartTyping && followsAutoSpace() && doc.charBefore(1) == '.' && doc.charBefore(2)?.isLetterOrDigit() == true
         composingResumed = false
         if (smartTyping && followsAutoSpace() && SmartPunctuation.isSmileyEyes(doc.charBefore(1)) && SmartPunctuation.isSmileyLetter(first)) {
             doc.delete(1)
@@ -437,11 +440,16 @@ class InputLogic(
             return null
         }
         val typed = composing.toString()
+        if (composingAfterAutoPeriod && (sep == '@' || SmartPunctuation.endsDomain(typed))) {
+            joinToPrevious()
+            return null
+        }
         val prev = previousTokens()
         var final = typed
         var corrected = false
         var expanded = false
-        if (separatorMayCorrect() && (!composingResumed || composingModified)) {
+        // "moi@": the word before an "@" is a name of the user's, not a word to correct.
+        if (sep != '@' && separatorMayCorrect() && (!composingResumed || composingModified)) {
             val result = resultForCurrentWord() ?: backend.suggestNow(buildRequest(), SEPARATOR_WAIT_MS)
             val ac = result?.autoCorrection?.takeIf { autocorrectActive() || it.kind == SuggestionKind.SHORTCUT }
             if (ac != null && ac.kind != SuggestionKind.EMOJI && ac.text.isNotEmpty() &&
@@ -467,6 +475,13 @@ class InputLogic(
         // Accents typed on purpose are never second-guessed (only completed: "mangé" -> "mangées").
         lastWord = WordRecord(final, prev, revisable = !expanded && typed.all { it.code < 0x80 })
         return if (corrected) AutocorrectRecord(typed, final, "") else null
+    }
+
+    /** "exemple. Com " -> "exemple.com ", "jean. Dupont@" -> "jean.dupont@": an address, not a sentence. */
+    private fun joinToPrevious() {
+        val word = composing.toString().lowercase()
+        dropComposing()
+        doc.replace(1, word)
     }
 
     /**
@@ -563,6 +578,10 @@ class InputLogic(
         val absorbed = autoSpaced && SmartPunctuation.absorbsAutoSpace(c)
         if (absorbed) doc.delete(1)
         if (!smartTyping) {
+            doc.insert(sep)
+            return sep
+        }
+        if (SmartPunctuation.isInsideAddress(doc.lastToken(), c)) {
             doc.insert(sep)
             return sep
         }
@@ -1181,6 +1200,7 @@ class InputLogic(
         composingResumed = false
         composingMaybeSmiley = false
         composingModified = false
+        composingAfterAutoPeriod = false
         composingFromGesture = false
         suppressAutocorrect = false
     }

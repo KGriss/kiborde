@@ -658,6 +658,28 @@ class InputLogicTest {
 
     // Addresses
 
+    @Test
+    fun addressesStayWhole() {
+        for (address in listOf(
+            "google.com", "www.youtube.com", "https://github.com/a?b=c", "jean.dupont@gmail.com", "exemple.fr/page?x", "http://a.b.org",
+        )) {
+            editor.setTextExternally("")
+            startShipped()
+            type("va sur $address ")
+            assertEquals("va sur $address ", editor.toString())
+        }
+    }
+
+    @Test
+    fun aSentenceAfterAPeriodIsNotAnAddress() {
+        startShipped()
+        type("fini.Comme ça")
+        assertEquals("fini. Comme ça", editor.toString())
+        // A space typed by hand is never taken back.
+        type(". com ")
+        assertEquals("fini. Comme ça. com ", editor.toString())
+    }
+
     // Automatic space after a suggestion
 
     // Swipes

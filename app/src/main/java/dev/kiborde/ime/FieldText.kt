@@ -111,6 +111,13 @@ class FieldText(private val connector: TextConnector) {
 
     fun endsWith(s: String): Boolean = before.endsWith(s)
 
+    /** The run of non-space chars before the cursor ("https://exemple.fr"). */
+    fun lastToken(): String {
+        var i = before.length
+        while (i > 0 && !TextHelpers.isSpace(before[i - 1]) && before[i - 1] != '\n') i--
+        return before.substring(i)
+    }
+
     // ------------------------------------------------------------------------------ edits
 
     /** Inserts [text] at the cursor, replacing the selection if any. */
