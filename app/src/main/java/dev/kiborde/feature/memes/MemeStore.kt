@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import dev.kiborde.feature.net.ImageSender
 import dev.kiborde.feature.net.MimeTypes
+import dev.kiborde.feature.net.SharedImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -101,16 +102,25 @@ class MemeStore private constructor(private val context: Context) {
     fun isFavorite(id: String): Boolean = _favorites.value.any { it.id == id }
 
     /** Stars [meme] (downloads/copies its image into saved_media) or removes the star. Returns the new state. */
-    suspend fun toggleFavorite(meme: Meme): Boolean = lock.withLock {
-        ensureLoaded()
-        val existing = entries.firstOrNull { it.kind == KIND_FAV && it.id == meme.id }
-        if (existing != null) {
-            withContext(Dispatchers.IO) { File(dir, existing.file).delete() }
-            entries.remove(existing)
-            persist(); publish()
-            return@withLock false
-        }
+    suspend fun toggleFavorite(meme: Meme): Boolean {
+        if (removeFavorite(meme.id)) return false
+        // Downloaded outside the lock: a slow server must not hold up the other collections.
         val shared = ImageSender.prepareFrom(context, meme.fullUrl)
+        lock.withLock { addFavorite(meme, shared) }
+        return true
+    }
+
+    private suspend fun removeFavorite(id: String): Boolean = lock.withLock {
+        ensureLoaded()
+        val existing = entries.firstOrNull { it.kind == KIND_FAV && it.id == id } ?: return@withLock false
+        withContext(Dispatchers.IO) { File(dir, existing.file).delete() }
+        entries.remove(existing)
+        persist(); publish()
+        true
+    }
+
+    private suspend fun addFavorite(meme: Meme, shared: SharedImage) {
+        if (entries.any { it.kind == KIND_FAV && it.id == meme.id }) return // Tapped twice.
         val name = "fav_${System.currentTimeMillis()}.${shared.file.extension}"
         withContext(Dispatchers.IO) {
             shared.file.copyTo(File(dir, name), overwrite = true)
@@ -118,7 +128,6 @@ class MemeStore private constructor(private val context: Context) {
         }
         entries += Entry(meme.id, KIND_FAV, meme.title, name, meme.remoteUrl, meme.boxCount)
         persist(); publish()
-        true
     }
 
     /** Copies gallery images (content URIs) into saved_media. Returns how many were imported. */
