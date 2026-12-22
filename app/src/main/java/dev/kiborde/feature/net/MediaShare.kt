@@ -4,8 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.core.content.FileProvider
+import dev.kiborde.feature.memes.MemeRenderer
 import dev.kiborde.panel.PanelHost
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -126,10 +126,13 @@ object ImageSender {
         return SharedImage(dest, mime)
     }
 
+    private const val TRANSCODE_SIDE = 2048
+
     /** Re-encodes a still image as PNG (for editors that accept PNG but not the original type). */
     fun transcodeToPng(context: Context, img: SharedImage): SharedImage? {
         if (img.mime == "image/gif") return null // would lose the animation
-        val bmp = BitmapFactory.decodeFile(img.file.path) ?: return null
+        // Bounded: a photo of 50 megapixels does not fit in memory.
+        val bmp = MemeRenderer.decode(img.file, TRANSCODE_SIDE) ?: return null
         val dest = SharedMedia.newFile(context, "png")
         dest.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bmp.recycle()
@@ -143,12 +146,12 @@ object ImageSender {
      * Fallbacks when the field refuses images: web images are inserted as a link; images that
      * only exist locally (gallery import, generated meme) are copied to the clipboard.
      */
-    fun deliver(host: PanelHost, image: SharedImage, description: String, remoteUrl: String?): String? {
+    suspend fun deliver(host: PanelHost, image: SharedImage, description: String, remoteUrl: String?): String? {
         val ctx = host.context
         val accepted = host.acceptedMimeTypes()
         var toSend = image
         if (!MimeTypes.accepts(accepted, image.mime) && MimeTypes.accepts(accepted, "image/png")) {
-            transcodeToPng(ctx, image)?.let { toSend = it }
+            withContext(Dispatchers.Default) { transcodeToPng(ctx, image) }?.let { toSend = it }
         }
         if (MimeTypes.accepts(accepted, toSend.mime)) {
             val uri = SharedMedia.uriFor(ctx, toSend.file)
