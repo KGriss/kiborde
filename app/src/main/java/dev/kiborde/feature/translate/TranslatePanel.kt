@@ -93,6 +93,12 @@ object TranslatePanel : KeyboardPanel {
             }
         }
 
+        // The default languages may have changed in the settings since the panel was last open.
+        LaunchedEffect(model) {
+            model.source = host.prefs.translatorSourceLang
+            model.target = host.prefs.translatorTargetLang
+        }
+
         // Live translation: restarts (and cancels the running request) whenever an input changes.
         val providerId = host.prefs.translatorProvider
         LaunchedEffect(model.input, model.source, model.target, providerId, model.retryTick) {
