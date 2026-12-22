@@ -309,7 +309,9 @@ object TranslatePanel : KeyboardPanel {
             if (canReplace && pending != null) {
                 PanelButton(host, label = "Remplacer", primary = false, selected = true) {
                     releaseEditor(host, model)
-                    host.replaceFullText(pending.prefix + resultText + pending.suffix)
+                    // Still selected: only the selection changes, the rest keeps its mentions and styles.
+                    if (host.selectedText() == pending.sourceText) host.commitText(resultText)
+                    else host.replaceFullText(pending.prefix + resultText + pending.suffix)
                     model.undo = pending.original
                     model.pendingReplace = null
                     host.closePanel()
