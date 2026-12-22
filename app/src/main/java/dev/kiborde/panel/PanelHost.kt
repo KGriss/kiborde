@@ -90,6 +90,9 @@ interface PanelHost {
     /** Full text of the field when obtainable (ExtractedText), else null. */
     fun fullText(): String?
 
+    /** The app's field holds a password: its text must not be sent anywhere. */
+    val isPasswordField: Boolean
+
     /** Replaces the whole content of the app's text field (used by the translator). */
     fun replaceFullText(text: String)
 

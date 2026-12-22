@@ -352,6 +352,10 @@ object TranslatePanel : KeyboardPanel {
 
     /** "Traduire le champ": loads the selection (or the whole field) as input and offers to replace it. */
     private fun translateField(host: PanelHost, model: TranslateModel) {
+        if (host.isPasswordField) {
+            host.showMessage("Indisponible dans un champ de mot de passe")
+            return
+        }
         releaseEditor(host, model)
         val session = host.inputSession
         val selection = host.selectedText()?.takeIf { it.isNotEmpty() }

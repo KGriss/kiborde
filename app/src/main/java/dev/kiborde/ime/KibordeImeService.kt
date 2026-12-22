@@ -122,6 +122,7 @@ class KibordeImeService : InputMethodService(),
 
     // ------------------------------------------------------------------------------ state
     private var field = FieldConfig.DEFAULT
+    val isPasswordField: Boolean get() = this.field.isPassword
     private var baseMode = KeyboardMode.TEXT
     private var mode = KeyboardMode.TEXT
     private var layoutId = KeyboardLayouts.DEFAULT_LAYOUT

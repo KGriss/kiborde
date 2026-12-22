@@ -66,6 +66,8 @@ class ImePanelHost(
     override fun selectedText(): String? = connector.getSelectedText()?.toString()
     override fun fullText(): String? = connector.getExtractedText()?.toString()
 
+    override val isPasswordField: Boolean get() = service.isPasswordField
+
     override fun replaceFullText(text: String) {
         logic.finishComposing()
         val current = connector.getExtractedText()
