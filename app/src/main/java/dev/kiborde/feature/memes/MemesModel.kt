@@ -65,10 +65,11 @@ class CreatorState(val template: Meme) {
     /** Template at export resolution (<= 1080 px). */
     var full: Bitmap? = null
 
+    /** Drops the images. Not recycled: a preview may be drawing them on another thread right now. */
     fun release() {
         preview = null
-        previewBase?.recycle(); previewBase = null
-        full?.recycle(); full = null
+        previewBase = null
+        full = null
     }
 }
 
