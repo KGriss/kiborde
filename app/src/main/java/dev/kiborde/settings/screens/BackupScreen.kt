@@ -56,7 +56,7 @@ fun BackupScreen(prefs: Prefs, onBack: () -> Unit) {
                     out.use { BackupManager.export(it, prefs.sp.all, engineDir, withHistory) }
                 }
             }
-            toast(if (result.isSuccess) "Sauvegarde enregistrée" else "Échec de l'export : ${result.exceptionOrNull()?.message}")
+            toast(if (result.isSuccess) "Sauvegarde enregistrée" else "La sauvegarde n'a pas pu être enregistrée à cet endroit.")
         }
     }
 
@@ -70,7 +70,7 @@ fun BackupScreen(prefs: Prefs, onBack: () -> Unit) {
                 }
             }
             result.onSuccess { applyPrefs(prefs, it.prefs); toast("Sauvegarde restaurée") }
-                .onFailure { toast(if (it is BackupManager.InvalidBackupException) it.message ?: "Fichier invalide" else "Échec de l'import : ${it.message}") }
+                .onFailure { toast(if (it is BackupManager.InvalidBackupException) it.message ?: "Fichier invalide" else "Ce fichier n'a pas pu être lu.") }
         }
     }
 
