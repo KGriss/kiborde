@@ -429,8 +429,12 @@ class KibordeEngine private constructor(
         for (token in tokens) {
             if (token.length > MAX_LEARNED_LENGTH) return
             val before = history.count(token)
-            history.recordCommit(previous, token, previous2 = previous2)
-            for (slot in slots) slot.recordCommit(previous, token, 1f, previous2)
+            if (history.recordCommit(previous, token, previous2 = previous2)) {
+                for (slot in slots) slot.rebuildHistory(history)
+                lexiconChanged = true
+            } else {
+                for (slot in slots) slot.recordCommit(previous, token, 1f, previous2)
+            }
             if (before < LEARN_THRESHOLD && history.count(token) >= LEARN_THRESHOLD && !inDictionaries(token)) lexiconChanged = true
             previous2 = previous
             previous = token

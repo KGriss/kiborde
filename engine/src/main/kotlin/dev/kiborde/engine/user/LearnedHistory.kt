@@ -68,9 +68,9 @@ internal class LearnedHistory {
     /**
      * Records a committed [word] after [previous] (a token, `<s>`, or null when no context), itself
      * after [previous2] (a word or `<s>` / `<c>`; null when [previous] starts the context or is a
-     * marker itself).
+     * marker itself). Returns true when all the counts changed (periodic decay).
      */
-    fun recordCommit(previous: String?, word: String, weight: Float = 1f, previous2: String? = null) {
+    fun recordCommit(previous: String?, word: String, weight: Float = 1f, previous2: String? = null): Boolean {
         val lower = CharFolding.lower(word)
         val u = unigrams.getOrPut(lower) { Unigram(word, 0f) }
         u.form = word
@@ -84,7 +84,9 @@ internal class LearnedHistory {
                 if (tri.put(lower, (tri[lower] ?: 0f) + weight) == null) trigramEntries++
             }
         }
-        if (++commitsSinceDecay >= DECAY_PERIOD) decay()
+        if (++commitsSinceDecay < DECAY_PERIOD) return false
+        decay()
+        return true
     }
 
     /** The user undid the correction of [typed]; remembered after this session if [keep]. */
@@ -184,11 +186,13 @@ internal class LearnedHistory {
         total = 0f
         bigramEntries = 0
         trigramEntries = 0
+        commitsSinceDecay = 0
     }
 
     /** Writes the history atomically. */
     fun save(file: File) = AtomicFiles.write(file) { w ->
         w.write("$HEADER\n")
+        w.write("d\t$commitsSinceDecay\n")
         for (u in unigrams.values) w.write("u\t${u.form}\t${u.count}\n")
         for ((prev, row) in bigrams) for ((word, c) in row) w.write("b\t$prev\t$word\t$c\n")
         forEachTrigram { p2, p1, word, c -> w.write("t\t$p2\t$p1\t$word\t$c\n") }
@@ -216,6 +220,7 @@ internal class LearnedHistory {
                         trigrams.getOrPut(pairKey(f[1], f[2])) { HashMap(2) }[CharFolding.lower(f[3])] = c
                         trigramEntries++
                     }
+                    f[0] == "d" && f.size == 2 -> commitsSinceDecay = f[1].toIntOrNull()?.coerceAtLeast(0) ?: 0
                     f[0] == "r" && f.size == 2 -> reverted.getOrPut(f[1]) { HashSet(2) } += ANY
                     f[0] == "r" && f.size == 3 -> reverted.getOrPut(f[1]) { HashSet(2) } += f[2]
                 }
