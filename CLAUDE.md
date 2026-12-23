@@ -4,7 +4,7 @@ Clavier Android open-source, pensé d'abord pour le français, destiné à rempl
 au quotidien. Priorité absolue : **l'autocorrection et la barre de suggestions en français**.
 S'y ajoutent un traducteur, une banque de mèmes et un mini-navigateur.
 
-- Dépôt GitHub : `KGriss/kiborde`, branche `main`. Dernière version : **v0.5.0** (22/12/2026).
+- Dépôt GitHub : `KGriss/kiborde`, branche `main`. Dernière version : **v0.5.1** (23/12/2026).
 - Ce fichier contient ce que le code ne dit pas : décisions, préférences, pièges, état des travaux.
   Pour le reste, voir « Où trouver quoi ». Mets-le à jour quand une décision ou l'état change.
 - Notes propres à une personne ou à une machine : `CLAUDE.local.md`, ignoré par Git.
@@ -75,7 +75,7 @@ export ANDROID_HOME=~/Android/Sdk   # et JAVA_HOME : un JDK 17 ou plus récent
 
 ### Publier
 
-Voir `docs/RELEASING.md`. Augmenter `versionCode` (actuel : 9) et `versionName`, fusionner, puis pousser
+Voir `docs/RELEASING.md`. Augmenter `versionCode` (actuel : 10) et `versionName`, fusionner, puis pousser
 un tag `vX.Y.Z` : `release.yml` publie un APK universel, un par architecture et `SHA256SUMS.txt`. La
 signature est stable, les mises à jour s'installent par-dessus. Recommander l'APK `arm64-v8a`.
 
@@ -168,6 +168,7 @@ panneaux ; saisie dans les pages web ; plus de sources de mèmes.
 v0.4.2 : espaces autour de `, . ? !` ; hauteur du clavier constante avec `123`.
 v0.5.0 : révision complète (saisie, moteur, panneaux, réglages, accessibilité), un commit par correction ; règles sûres
 du français (`FrenchRules`) ; licence GPL 3. Première version publiée dans ce dépôt.
+v0.5.1 : logo bleu, blanc, rouge.
 
 **Pas décidé** : zones de touches dynamiques à la Apple, à ne pas commencer sans l'accord du mainteneur. Utile surtout là où l'autocorrection n'agit pas (noms propres, mots
 inconnus, mots de passe).
