@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
+  <title>Kiborde, original logo (up to v0.5.0)</title>
+  <path fill="#3D5AFE" d="M24,0 h60 a24,24 0 0 1 24,24 v60 a24,24 0 0 1 -24,24 h-60 a24,24 0 0 1 -24,-24 v-60 a24,24 0 0 1 24,-24 z"/>
+  <path fill="#FFFFFF" fill-opacity="0.6" d="M40,32 h28 a10,10 0 0 1 10,10 v28 a10,10 0 0 1 -10,10 h-28 a10,10 0 0 1 -10,-10 v-28 a10,10 0 0 1 10,-10 z"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M40,27 h28 a10,10 0 0 1 10,10 v28 a10,10 0 0 1 -10,10 h-28 a10,10 0 0 1 -10,-10 v-28 a10,10 0 0 1 10,-10 z M41,34.5 h6 v13 l12,-13 h7.5 l-14,15 l15,18 h-7.7 l-11.3,-14 l-1.5,1.7 v12.3 h-6 z"/>
+</svg>

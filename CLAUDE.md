@@ -12,6 +12,8 @@ S'y ajoutent un traducteur, une banque de mèmes et un mini-navigateur.
 ## Choix d'interface à ne pas défaire
 
 - Disposition inspirée de SwiftKey, style Material 3 Expressive (sans reprendre la marque SwiftKey).
+- Logo bleu, blanc, rouge doux : le K et l'ombre de la touche ont la même couleur (`#FF8A8A`). Un rouge vif a été
+  refusé. Versions sauvegardées dans `docs/logo/`.
 - Touches **sans contour** (`keyBorders` faux par défaut), rangée de chiffres affichée.
 - Rangée du bas : `123`, emoji, virgule (appui long : dictée), espace, point, entrée. La barre d'outils
   s'ouvre avec une petite flèche, pas une icône à quatre carrés. `123` est étroit pour laisser la place à
