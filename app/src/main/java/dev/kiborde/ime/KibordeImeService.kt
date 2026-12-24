@@ -404,9 +404,16 @@ class KibordeImeService : InputMethodService(),
         }
         val rootView = KeyboardRootLayout(ctx, row, overlayView)
         // Keep the keys above the navigation bar / gesture area (edge-to-edge on Android 15+).
+        // With gestures, Android draws its own bar over the bottom of the keyboard (close, switch
+        // keyboard). It is a caption bar, and can be taller than the navigation bar: HyperOS seems
+        // to report no navigation bar at all, which left the bottom row under it.
         ViewCompat.setOnApplyWindowInsetsListener(rootView) { v, insets ->
-            val nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(nav.left, 0, nav.right, nav.bottom)
+            val bars = insets.getInsets(
+                WindowInsetsCompat.Type.navigationBars() or
+                    WindowInsetsCompat.Type.captionBar() or
+                    WindowInsetsCompat.Type.displayCutout(),
+            )
+            v.setPadding(bars.left, 0, bars.right, bars.bottom)
             insets
         }
         root = rootView

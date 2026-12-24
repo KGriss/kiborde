@@ -194,4 +194,6 @@ pas pareil (eux/euse, al/aux, client/cliente). Détails dans `engine/BENCHMARK.m
   anglophones avec sa traduction) et Reddit, qui répond 403 à certaines connexions.
 
 **Jamais vérifié sur un vrai téléphone** : vitesse du réseau à deux pistes dans un long texte, relecture en fin
-de phrase, silencieux sans vibration (pas testé sur l'émulateur non plus), recherche Reddit.
+de phrase, silencieux sans vibration (pas testé sur l'émulateur non plus), recherche Reddit, marge du bas sous
+HyperOS (Xiaomi) en navigation par gestes : la barre « fermer / changer de clavier » qu'Android dessine sur le
+clavier est une `captionBar`, à compter en plus de `navigationBars` (vérifié sur l'émulateur, app plein écran).
