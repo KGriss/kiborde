@@ -89,6 +89,13 @@ fun AppearanceScreen(prefs: Prefs, onBack: () -> Unit) {
             prefs, prefs::bottomPaddingDp, "Marge en bas", 0..48, { "$it dp" },
             summary = "Surélève le clavier, utile avec les barres de navigation par gestes.", step = 2,
         )
+        // Android 13 and 14 draw this bar too, but ignore the request to hide it.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            BoolPrefRow(
+                prefs, prefs::hideSystemBar, "Masquer la barre sous le clavier",
+                "Barre d'Android avec une flèche et un globe (navigation par gestes). Pour changer de clavier : appui long sur espace.",
+            )
+        }
     }
 }
 
