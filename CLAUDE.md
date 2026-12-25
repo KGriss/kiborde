@@ -32,6 +32,9 @@ S'y ajoutent un traducteur, une banque de mèmes et un mini-navigateur.
   virgule ou un point, même tapée à la main (sauf en début de ligne). En français, toujours une espace avant
   `?` et `!`, sauf après un autre `?` ou `!`.
 - Téléphone en silencieux : ni son **ni vibration** des touches. Le mode vibreur garde les vibrations.
+- Barre d'Android sous le clavier (flèche et globe, navigation par gestes) : **masquée par défaut**, réglage
+  « Masquer la barre sous le clavier » (`hideSystemBar`). Visible seulement à partir d'Android 15 : les versions 13 et
+  14 dessinent la barre mais ignorent la demande. Le choix du clavier reste sur l'appui long sur espace.
 - Traducteur : « Insérer » et « Remplacer » referment le panneau. Le navigateur s'affiche
   **au-dessus** des touches (`KeyboardPanel.aboveKeys`), sans remplacer le clavier.
 - Réglages : l'effet d'un interrupteur doit être visible immédiatement. Sur un téléphone EMUI, l'écouteur de
@@ -197,4 +200,5 @@ pas pareil (eux/euse, al/aux, client/cliente). Détails dans `engine/BENCHMARK.m
 **Jamais vérifié sur un vrai téléphone** : vitesse du réseau à deux pistes dans un long texte, relecture en fin
 de phrase, silencieux sans vibration (pas testé sur l'émulateur non plus), recherche Reddit, marge du bas sous
 HyperOS (Xiaomi) en navigation par gestes : la barre « fermer / changer de clavier » qu'Android dessine sur le
-clavier est une `captionBar`, à compter en plus de `navigationBars` (vérifié sur l'émulateur, app plein écran).
+clavier est une `captionBar`, à compter en plus de `navigationBars` (vérifié sur l'émulateur, app plein écran). Son
+masquage (`hideSystemBar`) non plus.

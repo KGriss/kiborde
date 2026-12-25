@@ -32,6 +32,7 @@ object BackupManager {
     val SCHEMA: Map<String, PrefType> = linkedMapOf(
         K.LAYOUT to PrefType.STRING, K.LANGUAGES to PrefType.STRING, K.NUMBER_ROW to PrefType.BOOL,
         K.KEY_HEIGHT_PERCENT to PrefType.INT, K.ONE_HANDED_MODE to PrefType.STRING, K.BOTTOM_PADDING_DP to PrefType.INT,
+        K.HIDE_SYSTEM_BAR to PrefType.BOOL,
         K.THEME to PrefType.STRING, K.KEY_BORDERS to PrefType.BOOL, K.SHOW_KEY_HINTS to PrefType.BOOL,
         K.KEY_POPUP_PREVIEW to PrefType.BOOL, K.KEY_LABEL_SCALE_PERCENT to PrefType.INT,
         K.VIBRATE_ON_KEYPRESS to PrefType.BOOL, K.VIBRATION_MS to PrefType.INT, K.SOUND_ON_KEYPRESS to PrefType.BOOL,

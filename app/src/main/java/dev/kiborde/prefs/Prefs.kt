@@ -56,6 +56,8 @@ class Prefs private constructor(context: Context) {
     /** "off", "left" or "right". */
     var oneHandedMode by StringPref(K.ONE_HANDED_MODE, "off")
     var bottomPaddingDp by IntPref(K.BOTTOM_PADDING_DP, 0)
+    /** Hides the bar (close, switch keyboard) Android 15+ draws under the keys with gesture navigation. */
+    var hideSystemBar by BoolPref(K.HIDE_SYSTEM_BAR, true)
 
     // ---------------------------------------------------------------- Appearance
     /** "system", "light", "dark", "black", "dynamic" (Material You) or another preset id. */
@@ -143,6 +145,7 @@ class Prefs private constructor(context: Context) {
         const val KEY_HEIGHT_PERCENT = "key_height_percent"
         const val ONE_HANDED_MODE = "one_handed_mode"
         const val BOTTOM_PADDING_DP = "bottom_padding_dp"
+        const val HIDE_SYSTEM_BAR = "hide_system_bar"
         const val THEME = "theme"
         const val KEY_BORDERS = "key_borders"
         const val SHOW_KEY_HINTS = "show_key_hints"

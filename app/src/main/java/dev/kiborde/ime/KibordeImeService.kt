@@ -438,7 +438,14 @@ class KibordeImeService : InputMethodService(),
             // Match the navigation bar with the keyboard (no-op where the system forbids it).
             @Suppress("DEPRECATION")
             w.navigationBarColor = theme.background
-            WindowCompat.getInsetsController(w, w.decorView).isAppearanceLightNavigationBars = !theme.isDark
+            val bars = WindowCompat.getInsetsController(w, w.decorView)
+            bars.isAppearanceLightNavigationBars = !theme.isDark
+            // The bar Android draws over the keyboard; it can be hidden since Android 15. The keyboard
+            // list, which its globe opens, stays on a long press on space.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+                val bar = WindowInsetsCompat.Type.captionBar()
+                if (prefs.hideSystemBar) bars.hide(bar) else bars.show(bar)
+            }
         }
         kv.setTheme(theme)
         kv.setConfig(viewConfig())
