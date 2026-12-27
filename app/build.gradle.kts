@@ -104,6 +104,7 @@ dependencies {
     implementation(project(":engine"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.autofill) // Password manager chips in the top bar.
     implementation(libs.androidx.customview) // The keys, for screen readers.
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.ktx)

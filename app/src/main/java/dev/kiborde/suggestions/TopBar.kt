@@ -1,5 +1,15 @@
 package dev.kiborde.suggestions
 
+import android.content.Context
+import android.graphics.Rect
+import android.view.Gravity
+import android.view.ViewGroup
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -90,6 +100,7 @@ fun TopBar(state: ImeUiState, actions: TopBarActions) {
             state.voiceListening -> BarMode.VOICE
             state.panel != PanelId.KEYBOARD && !state.panelAboveKeys -> BarMode.PANEL
             state.pendingRemoval != null -> BarMode.REMOVAL
+            state.autofill.isNotEmpty() -> BarMode.AUTOFILL
             state.showToolbar && state.suggestionsEnabled && !state.strip.isEmpty && state.toolbarRequested -> BarMode.TOOLBAR_CLOSABLE
             state.showToolbar -> BarMode.TOOLBAR
             else -> BarMode.SUGGESTIONS
@@ -104,6 +115,7 @@ fun TopBar(state: ImeUiState, actions: TopBarActions) {
                 BarMode.MESSAGE -> MessageBar(state.message.orEmpty(), fg)
                 BarMode.VOICE -> VoiceBar(state, actions, fg)
                 BarMode.PANEL -> PanelHeader(state, actions, fg)
+                BarMode.AUTOFILL -> AutofillRow(state, actions)
                 BarMode.REMOVAL -> RemovalBar(state.pendingRemoval.orEmpty(), actions, fg, Color(theme.accent))
                 // The close chevron is part of the mode: the outgoing row must not re-layout
                 // (and jump) while it fades out.
@@ -115,7 +127,7 @@ fun TopBar(state: ImeUiState, actions: TopBarActions) {
     }
 }
 
-private enum class BarMode { MESSAGE, VOICE, PANEL, REMOVAL, TOOLBAR, TOOLBAR_CLOSABLE, SUGGESTIONS }
+private enum class BarMode { MESSAGE, VOICE, PANEL, REMOVAL, AUTOFILL, TOOLBAR, TOOLBAR_CLOSABLE, SUGGESTIONS }
 
 @Composable
 private fun BarIconButton(
@@ -274,6 +286,58 @@ private fun ToolbarRow(state: ImeUiState, actions: TopBarActions, closable: Bool
                     actions.onFeedback(); actions.onOpenSettings()
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun AutofillRow(state: ImeUiState, actions: TopBarActions) {
+    Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+        BarIconButton(Icons.Outlined.KeyboardArrowDown, stringResource(R.string.kb_back), Color(state.theme.accent), width = 40.dp) {
+            actions.onFeedback(); actions.onDismissAutofill()
+        }
+        // The chips are surfaces of another process: plain Android views, not Compose.
+        AndroidView(
+            factory = { context ->
+                ChipScroller(context).apply {
+                    isHorizontalScrollBarEnabled = false
+                    addView(LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }, FrameLayout.LayoutParams(WRAP_CONTENT, MATCH_PARENT))
+                }
+            },
+            update = { scroll ->
+                val row = scroll.getChildAt(0) as LinearLayout
+                row.removeAllViews()
+                for (chip in state.autofill) {
+                    (chip.parent as? ViewGroup)?.removeView(chip)
+                    row.addView(chip)
+                }
+            },
+            modifier = Modifier.weight(1f).fillMaxHeight(),
+        )
+    }
+}
+
+/**
+ * The chips are surfaces drawn over the keyboard window, which scrolling does not clip:
+ * without this they would cover the back chevron (see AOSP's InlineContentClipView).
+ */
+private class ChipScroller(context: Context) : HorizontalScrollView(context) {
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        super.onLayout(changed, l, t, r, b)
+        clipChips()
+    }
+
+    override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+        super.onScrollChanged(l, t, oldl, oldt)
+        clipChips()
+    }
+
+    private fun clipChips() {
+        val row = getChildAt(0) as ViewGroup
+        for (i in 0 until row.childCount) {
+            val chip = row.getChildAt(i)
+            val left = scrollX - chip.left
+            chip.clipBounds = Rect(left, 0, left + width, chip.height)
         }
     }
 }
