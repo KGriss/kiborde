@@ -1,9 +1,10 @@
 package dev.kiborde.ime
 
-import android.os.Build
 import android.content.Intent
 import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
+import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -11,9 +12,12 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,10 +43,10 @@ import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.kiborde.R
 import dev.kiborde.engine.KeyboardGeometry
-import dev.kiborde.feature.clipboard.ClipboardRepository
-import dev.kiborde.feature.emoji.EmojiRepository
 import dev.kiborde.engine.Suggestion
 import dev.kiborde.engine.TouchPoint
+import dev.kiborde.feature.clipboard.ClipboardRepository
+import dev.kiborde.feature.emoji.EmojiRepository
 import dev.kiborde.keyboard.layout.Key
 import dev.kiborde.keyboard.layout.KeyIcon
 import dev.kiborde.keyboard.layout.KeyType
@@ -216,8 +220,34 @@ class KibordeImeService : InputMethodService(),
         applySettingsToViews()
     }
 
+    // ============================================================================== inline autofill
+
+    /** Outdates chips still being inflated when newer ones arrive or the field changes. */
+    private var autofillGeneration = 0
+
+    private fun clearAutofill() {
+        autofillGeneration++
+        ui.autofill = emptyList()
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest =
+        InlineAutofill.request(this, KeyboardTheme.resolve(this, prefs.theme))
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        clearAutofill()
+        val suggestions = response.inlineSuggestions
+        if (suggestions.isEmpty()) return false
+        val generation = autofillGeneration
+        InlineAutofill.inflate(this, suggestions) { if (generation == autofillGeneration) ui.autofill = it }
+        return true
+    }
+
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
+        // Before the request for this field's chips: theirs cannot be lost here.
+        if (!restarting) clearAutofill()
         // Only true at this moment: the info is not updated when the keyboard is shown again later.
         inputLogic.setInitialSelection(info?.initialSelStart ?: -1, info?.initialSelEnd ?: -1)
     }
@@ -250,6 +280,7 @@ class KibordeImeService : InputMethodService(),
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        clearAutofill()
         keyboardView?.cancelAllPointers()
         if (voice.isListening) voice.cancel()
         // Not at once: the password itself may be copied from another app right now.
@@ -603,6 +634,7 @@ class KibordeImeService : InputMethodService(),
         voice.cancel()
         val touch = if (!x.isNaN() && (key.isLetter || key.output == "'")) TouchPoint(x, y) else TouchPoint.NONE
         if (ui.toolbarRequested && key.isLetter) ui.toolbarRequested = false
+        clearAutofill() // A word is being typed: the bar goes back to the words.
         inputLogic.onCharacter(text, touch)
     }
 
@@ -697,6 +729,7 @@ class KibordeImeService : InputMethodService(),
     }
 
     override fun onGesture(points: List<TouchPoint>, times: List<Long>) {
+        clearAutofill()
         if (ui.internalEditor == null) inputLogic.onGesture(points, times)
     }
 
@@ -769,6 +802,8 @@ class KibordeImeService : InputMethodService(),
         val panel = action.panel
         if (panel != null) openPanel(panel) else startVoice()
     }
+
+    override fun onDismissAutofill() = clearAutofill()
 
     override fun onToggleToolbar() {
         ui.toolbarRequested = !ui.toolbarRequested

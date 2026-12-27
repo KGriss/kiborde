@@ -1,5 +1,6 @@
 package dev.kiborde.suggestions
 
+import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -47,6 +48,7 @@ interface TopBarActions {
     fun onRemovalCancelled()
     fun onToolbarAction(action: ToolbarAction)
     fun onToggleToolbar()
+    fun onDismissAutofill()
     fun onOpenSettings()
     fun onToggleOneHanded()
     fun onClosePanel()
@@ -73,6 +75,8 @@ class ImeUiState {
     var internalEditor by mutableStateOf<InternalEditor?>(null)
     var voiceListening by mutableStateOf(false)
     var recentClip by mutableStateOf<String?>(null)
+    /** Chips of the autofill service, shown instead of the toolbar or the strip. */
+    var autofill by mutableStateOf(emptyList<View>())
     var message by mutableStateOf<String?>(null)
     var pendingRemoval by mutableStateOf<String?>(null)
     var oneHanded by mutableStateOf("off")

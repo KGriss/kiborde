@@ -2,7 +2,8 @@
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="dev.kiborde.settings.SettingsActivity"
     android:supportsSwitchingToNextInputMethod="true"
-    android:isDefault="false">
+    android:isDefault="false"
+    android:supportsInlineSuggestions="true">
     <subtype
         android:icon="@drawable/ic_keyboard"
         android:imeSubtypeExtraValue="KeyboardLayoutSet=fr_azerty,AsciiCapable,EmojiCapable"
