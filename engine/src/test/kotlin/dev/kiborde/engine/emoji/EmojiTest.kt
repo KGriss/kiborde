@@ -47,4 +47,17 @@ class EmojiTest {
         assertEquals(listOf("🎲"), s.suggest("jeu"))
         assertTrue(s.suggest("de").isEmpty())
     }
+
+    @Test
+    fun englishWordsServeWhenFrenchHasNothing() {
+        val tsv = "😺\tsmileys\t0\tchat souriant\tchat\tgrinning cat|cat|grinning\n" +
+            "🐈\tanimals\t0\tchat\tchat\tcat|pet\n🥖\tfood\t0\tbaguette\tpain\tbaguette bread|bread\n" +
+            "😣\tsmileys\t0\tvisage\tvisage\tface|pain"
+        assertEquals(listOf("🐈", "😺"), EmojiData.parse(tsv).lookupEnglish("Cat"))
+        val s = EmojiSuggester(EmojiData.parse(tsv))
+        assertEquals(listOf("🐈"), s.suggest("pet"))
+        assertEquals(listOf("🥖"), s.suggest("pain")) // French first
+        assertTrue(s.suggest("pet", english = false).isEmpty())
+        assertTrue(EmojiSuggester(EmojiData.parse("♂️\tsymbols\t0\tx\tx\tno entry|no")).suggest("no").isEmpty())
+    }
 }

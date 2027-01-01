@@ -26,6 +26,17 @@ class EmojiSearchRankingTest {
     }
 
     @Test
+    fun englishWordsFindTheirEmoji() {
+        for ((word, emoji) in mapOf("fire" to "🔥", "heart" to "❤", "rocket" to "🚀", "birthday" to "🎂", "skull" to "💀", "thumbs up" to "👍", "broccoli" to "🥦")) {
+            assertTrue("$word: ${top(word, 5)}", emoji in top(word, 5))
+        }
+        assertTrue(top("dog", 4).any { it in setOf("🐶", "🐕") })
+        assertTrue(first("cat") in setOf("🐱", "🐈"))
+        // The same letters in both languages: French first.
+        assertTrue(first("pain") in setOf("🍞", "🥖"))
+    }
+
+    @Test
     fun popularityNeverBeatsAnExactMatch() {
         // "chat" is an exact keyword of 🐱; the very popular 😂 must not sneak in through a prefix.
         assertTrue(top("chat", 5).none { it == "😂" })
