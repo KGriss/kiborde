@@ -498,11 +498,28 @@ class InputLogicTest {
     }
 
     @Test
-    fun emojiSuggestionKeepsTheWord() {
-        type("chat")
-        logic.pickSuggestion(Suggestion("🐱", SuggestionKind.EMOJI, 1f))
-        editor.flushUpdates()
-        assertEquals("chat 🐱 ", editor.toString())
+    fun aPickedEmojiReplacesItsWord() {
+        for ((typed, expected) in listOf(
+            "chat" to "🐱 ", "mon chat" to "mon 🐱 ", "mon chat " to "mon 🐱 ",
+            "oui\nchat" to "oui\n🐱 ", "oui, j'aime" to "oui, 🐱 ", "oui, j'aime " to "oui, 🐱 ", "" to "🐱 ",
+        )) {
+            editor.setTextExternally("")
+            start(textField)
+            type(typed)
+            logic.pickSuggestion(Suggestion("🐱", SuggestionKind.EMOJI, 1f))
+            editor.flushUpdates()
+            assertEquals("after \"$typed\"", expected, editor.toString())
+        }
+    }
+
+    @Test
+    fun aSecondEmojiLeavesTheFirstOneAndTheTextAlone() {
+        type("joyeux anniv ")
+        for (emoji in listOf("🎂", "🎉")) {
+            logic.pickSuggestion(Suggestion(emoji, SuggestionKind.EMOJI, 1f))
+            editor.flushUpdates()
+        }
+        assertEquals("joyeux 🎂 🎉 ", editor.toString())
     }
 
     @Test
