@@ -245,9 +245,24 @@ class KibordeEngine private constructor(
             while (out.size > max) out.removeAt(out.size - 1)
         }
         if (config.emojiSuggestions) {
-            for (e in emoji.suggest(autoCorrection?.text ?: typed, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
+            for (e in emojiFor(autoCorrection?.text ?: typed)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
         }
         return SuggestionResult(out, autoCorrection, corrector.literalKnown || corrector.literalKnownAnyCase)
+    }
+
+    private fun emojiFor(word: String): List<String> = emoji.suggest(word, MAX_EMOJI, english = mayBeEnglish(word))
+
+    /**
+     * Whether [word] may be looked up in English: always, unless the user writes in French and it is
+     * a French word ("long", "second"). Rare ones are mostly borrowed from English ("beach").
+     */
+    private fun mayBeEnglish(word: String): Boolean {
+        val french = slots.firstOrNull()?.dict?.takeIf { it.language == "fr" } ?: return true
+        val lower = CharFolding.lower(word)
+        val inFrench = french.logProbability(emptyList(), lower)?.takeIf { french.contains(lower) } ?: return true
+        val english = slots.firstOrNull { it.dict.language == "en" }?.dict?.takeIf { it.contains(lower) } ?: return false
+        val lead = (english.logProbability(emptyList(), lower) ?: return false) - inFrench
+        return lead > CLEARLY_ENGLISH || inFrench < RARE_IN_FRENCH && lead > RATHER_ENGLISH
     }
 
     /** What [FrenchRules] make of [word], the text about to replace [typed] (or [typed] itself), or null. */
@@ -351,7 +366,7 @@ class KibordeEngine private constructor(
             if (config.learningEnabled && params.phraseMinCount > 0f) completePhrases(last, before, out)
         }
         if (config.emojiSuggestions && last != null && !Tokenizer.isBoundary(last)) {
-            for (e in emoji.suggest(last, MAX_EMOJI)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
+            for (e in emojiFor(last)) out += Suggestion(e, SuggestionKind.EMOJI, 0f)
         }
         return if (out.isEmpty()) SuggestionResult.EMPTY else SuggestionResult(out, null, false)
     }
@@ -683,6 +698,11 @@ class KibordeEngine private constructor(
         private val DEFAULT_GEOMETRY = StandardLayouts.azertyPhone()
         private const val MAX_RANKED = 40
         private const val MAX_EMOJI = 2
+
+        /** How much likelier in English a word of both languages must be to get its English emoji (ln). */
+        private const val CLEARLY_ENGLISH = 3f
+        private const val RATHER_ENGLISH = 0.5f
+        private const val RARE_IN_FRENCH = -11f
         /** Cap of [weighLanguagesByContext]'s evidence (ln units, before its weight). */
         private const val MAX_CONTEXT_LANGUAGE_EVIDENCE = 8f        /** Margin reported for the corrections of [FrenchRules], which have no score. */
         private const val RULE_MARGIN = 10f

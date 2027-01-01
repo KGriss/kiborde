@@ -16,7 +16,7 @@ enum class PanelId {
     EMOJI,
     CLIPBOARD,
     TRANSLATE,
-    MEMES,
+    IMAGES,
     BROWSER,
     /** Cursor arrows, selection, copy / cut / paste / select all, undo / redo. */
     TEXT_EDIT,
@@ -25,7 +25,7 @@ enum class PanelId {
 }
 
 /**
- * A text field that lives INSIDE the keyboard (emoji search, translator input, meme search,
+ * A text field that lives INSIDE the keyboard (emoji search, translator input, image search,
  * browser address bar...). A keyboard cannot type into its own window through the system IME,
  * so while an [InternalEditor] is active the IME shows its letter keys below the panel and
  * routes every key press to the editor instead of the app's text field.
@@ -135,6 +135,12 @@ interface KeyboardPanel {
      * into the app's field and the suggestion strip stays between the panel and the keys.
      */
     val aboveKeys: Boolean get() = false
+
+    /**
+     * For a panel [aboveKeys]: it also takes the room of the keys while no [InternalEditor] is active.
+     * The height of the whole does not change.
+     */
+    val hidesIdleKeys: Boolean get() = false
 
     @Composable
     fun Content(host: PanelHost, compact: Boolean)

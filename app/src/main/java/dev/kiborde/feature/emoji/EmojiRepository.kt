@@ -1,7 +1,6 @@
 package dev.kiborde.feature.emoji
 
 import android.content.Context
-import android.graphics.Paint
 import dev.kiborde.feature.common.RecentList
 import dev.kiborde.prefs.Prefs
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +24,7 @@ class EmojiCatalog(
 }
 
 /**
- * Loads `emoji.tsv` once (off the main thread), drops emoji the device cannot render, and keeps
+ * Loads `emoji.tsv` once (off the main thread), drops emoji that neither the device nor [EmojiFont] can render, and keeps
  * the user's recent emoji. Access with [get].
  */
 class EmojiRepository private constructor(context: Context) {
@@ -60,27 +59,25 @@ class EmojiRepository private constructor(context: Context) {
                     appContext.assets.open(ASSET_BASES).bufferedReader().useLines { EmojiTsv.parseModifierBases(it) }
                 }.getOrDefault(emptySet())
             }
-            val paint = Paint()
-            val renderable = entries.filter { paint.hasGlyph(it.emoji) }
+            val renderable = entries.filter { EmojiFont.canDraw(it.emoji) }
             _catalog.value = EmojiCatalog(renderable, bases)
         }
     }
 
     /**
      * Map base emoji -> emoji with [tone] applied, for every skin-tone-capable emoji whose toned
-     * form the device can render (others are absent: show the default one).
+     * form can be rendered (others are absent: show the default one).
      */
     suspend fun tonedVariants(tone: String): Map<String, String> {
         if (tone.isEmpty()) return emptyMap()
         tonedCache[tone]?.let { return it }
         val cat = catalog.value ?: return emptyMap()
         return withContext(Dispatchers.Default) {
-            val paint = Paint()
             val out = HashMap<String, String>()
             for (e in cat.all) {
                 if (!e.supportsSkinTone) continue
                 val v = SkinTone.apply(e.emoji, tone, cat.modifierBases)
-                if (v != e.emoji && paint.hasGlyph(v)) out[e.emoji] = v
+                if (v != e.emoji && EmojiFont.canDraw(v)) out[e.emoji] = v
             }
             tonedCache[tone] = out
             out

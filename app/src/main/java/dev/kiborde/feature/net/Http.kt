@@ -17,7 +17,7 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 /**
- * The single OkHttp client shared by the translator, the meme bank, the browser's image
+ * The single OkHttp client shared by the translator, the image search, the browser's image
  * downloads and Coil. Sane timeouts (the keyboard must never hang), a response cache and the
  * Kiborde user agent.
  */

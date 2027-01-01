@@ -1,7 +1,6 @@
 package dev.kiborde.ime
 
 import android.content.Context
-import android.graphics.Paint
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -20,6 +19,7 @@ import dev.kiborde.engine.KibordeEngine
 import dev.kiborde.engine.LanguageConfig
 import dev.kiborde.engine.StubEngine
 import dev.kiborde.engine.emoji.EmojiData
+import dev.kiborde.feature.emoji.EmojiFont
 import java.io.File
 import dev.kiborde.engine.Suggestion
 import dev.kiborde.engine.SuggestionEngine
@@ -249,8 +249,7 @@ class EngineManager(private val appContext: Context, @Volatile private var confi
                     ?.also { dict -> attachNeuralModel(context, lang, dict) }
             }
             if (dictionaries.isEmpty()) return StubEngine()
-            val paint = Paint()
-            val emoji = runCatching { context.assets.open("emoji/emoji.tsv").use { EmojiData.parse(it, paint::hasGlyph) } }
+            val emoji = runCatching { context.assets.open("emoji/emoji.tsv").use { EmojiData.parse(it, EmojiFont::canDraw) } }
                 .onFailure { Log.w(TAG, "Emoji keywords unavailable", it) }
                 .getOrNull()
             return KibordeEngine.create(dictionaries, userDataDir(context), emoji, config.toEngineConfig())

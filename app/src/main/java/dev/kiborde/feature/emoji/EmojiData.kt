@@ -27,9 +27,11 @@ class EmojiEntry(
     val supportsSkinTone: Boolean,
     val name: String,
     val keywords: List<String>,
+    /** English name, then English keywords. */
+    val english: List<String> = emptyList(),
 )
 
-/** Parser of the `emoji.tsv` contract: `emoji \t group \t skinTone(0|1) \t name_fr \t kw1|kw2|...`. */
+/** Parser of the `emoji.tsv` contract: `emoji \t group \t skinTone(0|1) \t name_fr \t kw1|kw2|... \t en1|en2|...`. */
 object EmojiTsv {
     fun parse(lines: Sequence<String>): List<EmojiEntry> {
         val out = ArrayList<EmojiEntry>(2000)
@@ -45,6 +47,7 @@ object EmojiTsv {
                 supportsSkinTone = f[2] == "1",
                 name = f[3],
                 keywords = keywords,
+                english = f.getOrNull(5)?.split('|').orEmpty(),
             )
         }
         return out

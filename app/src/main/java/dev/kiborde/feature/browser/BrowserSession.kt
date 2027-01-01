@@ -37,7 +37,8 @@ import kotlin.math.abs
 data class PageTarget(val url: String, val isImage: Boolean)
 
 /**
- * Owns the single [WebView] of the mini browser and its observable state.
+ * Owns the [WebView] of a panel and its observable state: one for the mini browser ([get]), another
+ * for the image search ([forImages]), so that neither takes the page of the other.
  *
  * Lifecycle: the WebView is created lazily on first display and survives the panel being
  * closed (so the page is still there when the user comes back). Once the panel has been
@@ -78,14 +79,21 @@ class BrowserSession private constructor(private val appContext: Context) {
     /** Told whether the page's focused element accepts text, after a tap or a page change. */
     var onFieldFocus: (Boolean) -> Unit = {}
 
+    /** Called each time the finger leaves the page. */
+    var onTouchEnd: () -> Unit = {}
+
     private var webView: WebView? = null
     private var createdDark = false
-    private var lastUrl: String? = null
+    private var lastUrl: String? by mutableStateOf(null)
     /** Last page asked for: the address bar, a link or a redirection. */
     private var requested: String? = null
     private val handler = Handler(Looper.getMainLooper())
     private val destroyRunnable = Runnable { destroy() }
     private var attached = false
+        set(value) {
+            field = value
+            if (value) onScreen += this else onScreen -= this
+        }
     private val checkField = Runnable {
         webView?.evaluateJavascript(PageScript.call("check")) { if (attached) onFieldFocus(it == "true") }
     }
@@ -138,7 +146,7 @@ class BrowserSession private constructor(private val appContext: Context) {
         webView?.let {
             (it.parent as? ViewGroup)?.removeView(it)
             it.onPause()
-            it.pauseTimers()
+            if (onScreen.isEmpty()) it.pauseTimers() // Of every WebView of the app.
         }
         target = null
         handler.removeCallbacks(destroyRunnable)
@@ -189,6 +197,12 @@ class BrowserSession private constructor(private val appContext: Context) {
         }
     }
 
+    /** Result of [script], an expression whose value is a string; null when it has none. */
+    fun evaluate(script: String, callback: (String?) -> Unit) {
+        val wv = webView ?: return callback(null)
+        wv.evaluateJavascript(script) { callback(JsResult.decodeString(it)) }
+    }
+
     // ------------------------------------------------------------------ typing in the page
 
     /** Runs a [PageScript] operation on the focused field. */
@@ -211,9 +225,12 @@ class BrowserSession private constructor(private val appContext: Context) {
         wv.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> { downX = e.x; downY = e.y }
-                MotionEvent.ACTION_UP -> if (abs(e.x - downX) <= slop && abs(e.y - downY) <= slop) {
-                    handler.removeCallbacks(checkField)
-                    for (delay in FIELD_CHECK_DELAYS_MS) handler.postDelayed(checkField, delay)
+                MotionEvent.ACTION_UP -> {
+                    onTouchEnd()
+                    if (abs(e.x - downX) <= slop && abs(e.y - downY) <= slop) {
+                        handler.removeCallbacks(checkField)
+                        for (delay in FIELD_CHECK_DELAYS_MS) handler.postDelayed(checkField, delay)
+                    }
                 }
             }
             false
@@ -250,7 +267,7 @@ class BrowserSession private constructor(private val appContext: Context) {
             val extra = hit.extra
             when (hit.type) {
                 WebView.HitTestResult.IMAGE_TYPE, WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE ->
-                    if (extra != null && extra.startsWith("http")) {
+                    if (extra != null && (extra.startsWith("http") || extra.startsWith("data:image/"))) {
                         target = PageTarget(extra, isImage = true); true
                     } else false
                 WebView.HitTestResult.SRC_ANCHOR_TYPE ->
@@ -375,12 +392,15 @@ class BrowserSession private constructor(private val appContext: Context) {
         }
     }
 
-    /** Closes the page and forgets it, with the cookies and what the sites stored. */
-    fun clearData() {
+    private fun forgetPage() {
         destroy()
         lastUrl = null
         url = ""
         title = ""
+    }
+
+    /** The cookies and what the sites stored. */
+    private fun clearSiteData() {
         // Fails without a WebView on the phone: then nothing was ever stored.
         runCatching {
             CookieManager.getInstance().run { removeAllCookies(null); flush() }
@@ -394,13 +414,24 @@ class BrowserSession private constructor(private val appContext: Context) {
         private val FIELD_CHECK_DELAYS_MS = longArrayOf(120, 500)
         const val DESTROY_DELAY_MS = 3L * 60 * 1000
 
-        @Volatile
-        private var instance: BrowserSession? = null
+        /** Sessions shown by a panel right now: when one panel replaces another, for a moment both. */
+        private val onScreen = HashSet<BrowserSession>()
+
+        // Main thread only, like the WebViews.
+        private var browser: BrowserSession? = null
+        private var images: BrowserSession? = null
 
         fun get(context: Context): BrowserSession =
-            instance ?: synchronized(this) {
-                instance ?: BrowserSession(context.applicationContext).also { instance = it }
-            }
+            browser ?: BrowserSession(context.applicationContext).also { browser = it }
+
+        fun forImages(context: Context): BrowserSession =
+            images ?: BrowserSession(context.applicationContext).also { images = it }
+
+        /** Closes the pages and forgets them, with their cookies and what the sites stored. */
+        fun clearAll(context: Context) {
+            images?.forgetPage()
+            get(context).run { forgetPage(); clearSiteData() }
+        }
     }
 }
 

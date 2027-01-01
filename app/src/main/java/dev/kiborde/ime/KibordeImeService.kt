@@ -504,7 +504,13 @@ class KibordeImeService : InputMethodService(),
             aboveKeys -> {
                 lp.height = (resources.displayMetrics.heightPixels * if (ui.internalEditor?.compactPanel == true) 0.22f else 0.32f).toInt() + extraHeight
                 panel.visibility = View.VISIBLE
-                kv.visibility = View.VISIBLE
+                if (ui.internalEditor == null && PanelRegistry[ui.panel]?.hidesIdleKeys == true) {
+                    lp.height += kv.heightFor(currentKeyboard())
+                    kv.visibility = View.GONE
+                    kv.cancelAllPointers()
+                } else {
+                    kv.visibility = View.VISIBLE
+                }
             }
             ui.internalEditor != null -> {
                 lp.height = (kv.rowHeightPx * 3.2f).toInt() + extraHeight

@@ -11,9 +11,9 @@ remplacer un clavier comme SwiftKey ou Gboard au quotidien :
 2. **Complet** : AZERTY / QWERTY / BÉPO / QWERTZ, symboles, pavé numérique, appui long pour les
    accents, emoji avec recherche en français, presse-papiers, dictée vocale, édition de texte,
    thèmes, mode une main, etc.
-3. **Bonus** : traducteur, banque de mèmes, mini-navigateur, kaomoji.
+3. **Bonus** : traducteur, recherche d'images, mini-navigateur, kaomoji.
 4. **Respect de la vie privée** : tout le traitement du texte est local. Le réseau n'est utilisé
-   que sur action explicite (traducteur, mèmes, navigateur). Aucun apprentissage dans les champs
+   que sur action explicite (traducteur, recherche d'images, navigateur). Aucun apprentissage dans les champs
    mot de passe ou en mode incognito.
 
 ## Modules Gradle
@@ -76,7 +76,7 @@ dev.kiborde
 │                 appui long / popups, aperçu de touche, glissés (espace, retour arrière, gestes).
 ├── suggestions/  Barre de suggestions et barre d'outils (Compose).
 ├── panel/        Contrat des panneaux (PanelHost, KeyboardPanel, InternalEditor) et registre.
-├── feature/      Un package par panneau : emoji, clipboard, translate, memes, browser,
+├── feature/      Un package par panneau : emoji, clipboard, translate, images, browser,
 │                 textedit, kaomoji. Chaque panneau n'utilise que PanelHost.
 ├── prefs/        Prefs : toutes les clés de réglages au même endroit.
 ├── theme/        KeyboardTheme : couleurs partagées par la vue Canvas et les panneaux Compose.
@@ -99,7 +99,7 @@ dev.kiborde
 ### Panneaux et champs internes
 
 Un clavier ne peut pas taper dans sa propre fenêtre via l'IME système. Les panneaux qui ont
-besoin d'un champ texte (recherche d'emoji, traducteur, recherche de mèmes, barre d'adresse)
+besoin d'un champ texte (recherche d'emoji, traducteur, recherche d'images, barre d'adresse)
 activent un `InternalEditor` : l'IME affiche alors le panneau en mode compact au-dessus des
 touches et redirige les frappes vers ce champ interne.
 

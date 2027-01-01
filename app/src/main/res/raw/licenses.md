@@ -33,9 +33,14 @@ Les dictionnaires et les modèles de prédiction embarqués dans l'application s
 - Notices complètes : https://github.com/KGriss/kiborde/blob/main/licenses/SCOWL.txt
 
 ## Unicode CLDR
-- Noms et mots-clés des emoji en français, utilisés pour la recherche et les suggestions d'emoji.
+- Noms et mots-clés des emoji en français et en anglais, utilisés pour la recherche et les suggestions d'emoji.
 - Données Unicode, licence Unicode License v3 : https://www.unicode.org/license.txt
 - © Unicode, Inc.
+
+## Noto Color Emoji
+- Police de Google, pour les emoji que le téléphone n'a pas.
+- Licence SIL Open Font License 1.1 : https://openfontlicense.org
+- https://github.com/googlefonts/noto-emoji
 
 # Bibliothèques logicielles
 
@@ -50,7 +55,7 @@ OkHttp contient aussi la Public Suffix List de Mozilla (https://publicsuffix.org
 
 # Services en ligne
 
-Les fonctions optionnelles du traducteur, de la banque de mèmes et du mini-navigateur contactent des services tiers uniquement quand vous les utilisez : MyMemory, LibreTranslate, Lingva, Imgflip, Memegen, Lemmy, Reddit, meme-api.com et le moteur de recherche que vous avez choisi. Leurs conditions d'utilisation et leurs politiques de confidentialité s'appliquent.
+Les fonctions optionnelles du traducteur, de la recherche d'images et du mini-navigateur contactent des services tiers uniquement quand vous les utilisez : MyMemory, LibreTranslate, Lingva et les moteurs de recherche que vous avez choisis. Leurs conditions d'utilisation et leurs politiques de confidentialité s'appliquent.
 
 # Texte de la licence Unicode v3
 

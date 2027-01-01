@@ -4,10 +4,11 @@
 Sources (voir README.md) :
   - Unicode emoji-test.txt (ordre CLDR, groupes, statut fully-qualified)
   - CLDR annotations/fr.xml + annotationsDerived/fr.xml (noms et mots-clés français)
+  - CLDR annotations/en.xml + annotationsDerived/en.xml (noms et mots-clés anglais)
   - overrides_fr.tsv (mots-clés d'argot de messagerie ajoutés à la main)
 
 Format de sortie (CONTRAT, lu aussi par le moteur de texte) :
-  emoji<TAB>groupe<TAB>skinToneSupport(0|1)<TAB>nom_fr<TAB>mots-clés_fr (séparés par |)
+  emoji<TAB>groupe<TAB>skinToneSupport(0|1)<TAB>nom_fr<TAB>mots-clés_fr<TAB>mots-clés_en (séparés par |)
 Aucun emoji avec modificateur de teinte de peau n'est écrit : ils sont construits à l'exécution.
 
 Usage : python3 tools/emoji/generate_emoji.py [--refresh]
@@ -31,6 +32,8 @@ SOURCES = {
     "emoji-test.txt": EMOJI_TEST_URL,
     "annotations-fr.xml": f"{CLDR_BASE}/annotations/fr.xml",
     "annotationsDerived-fr.xml": f"{CLDR_BASE}/annotationsDerived/fr.xml",
+    "annotations-en.xml": f"{CLDR_BASE}/annotations/en.xml",
+    "annotationsDerived-en.xml": f"{CLDR_BASE}/annotationsDerived/en.xml",
 }
 
 GROUPS = {
@@ -52,6 +55,7 @@ STOPWORDS = {
     "le", "la", "les", "l", "de", "du", "des", "d", "un", "une", "au", "aux", "avec", "sans", "en",
     "et", "ou", "se", "sur", "sous", "dans", "par", "pour", "a", "à", "qui", "que", "son", "sa", "ses",
 }
+STOPWORDS_EN = {"a", "an", "the", "of", "with", "without", "and", "or", "in", "on", "at", "to", "for", "from", "by", "no", "not"}
 TONES = {chr(c) for c in range(0x1F3FB, 0x1F400)}
 
 
@@ -118,6 +122,23 @@ def parse_annotations(path: Path):
     return kws, tts
 
 
+def keywords(words, name, stopwords):
+    """Mots-clés, puis nom complet et mots du nom ; dédoublonnés, chacun suivi de sa version sans accent."""
+    name = norm_kw(name)
+    words = [*words, name, *(w for w in re.findall(r"[^\W_]+(?:'[^\W_]+)*", name) if w not in stopwords)]
+    final = {}
+    for w in words:
+        w = w.strip()
+        if w and "\t" not in w and "|" not in w:
+            final[w] = final[fold(w)] = None
+    return list(final)
+
+
+def lookup(cps, *tables):
+    """Première entrée de [tables] pour l'une des formes [cps] d'un emoji."""
+    return next((t[c] for c in cps for t in tables if t.get(c)), None)
+
+
 def load_overrides():
     out = {}
     for line in (HERE / "overrides_fr.tsv").read_text(encoding="utf-8").splitlines():
@@ -133,6 +154,8 @@ def main():
     entries = parse_emoji_test(fetch("emoji-test.txt", refresh))
     kw_a, tts_a = parse_annotations(fetch("annotations-fr.xml", refresh))
     kw_d, tts_d = parse_annotations(fetch("annotationsDerived-fr.xml", refresh))
+    en_kw_a, en_tts_a = parse_annotations(fetch("annotations-en.xml", refresh))
+    en_kw_d, en_tts_d = parse_annotations(fetch("annotationsDerived-en.xml", refresh))
     overrides = load_overrides()
 
     # Emoji dont une variante avec teinte existe dans le fichier -> skinToneSupport = 1
@@ -152,38 +175,21 @@ def main():
         k = key(emoji)
         # CLDR retire parfois aussi U+FE0F dans les séquences ZWJ : on essaie plusieurs formes.
         candidates = [k, emoji, emoji.replace(FE0F + ZWJ, ZWJ)]
-        name = kws = None
-        for c in candidates:
-            if name is None:
-                name = tts_a.get(c) or tts_d.get(c)
-            if kws is None:
-                kws = kw_a.get(c) or kw_d.get(c)
+        name = lookup(candidates, tts_a, tts_d)
         if name is None:
             missing += 1
             name = en_name
         name = name.replace("’", "'")
         # Les mots-clés manuels viennent EN PREMIER : le classement de la recherche favorise les
         # mots-clés placés tôt (ex. « mdr » -> 😂 avant 😄).
-        words = list(overrides.get(k, []))
-        words.extend(kws or [])
-        # Mots du nom (et nom complet).
-        name_l = norm_kw(name)
-        words.append(name_l)
-        words.extend(w for w in re.findall(r"[^\W_]+(?:'[^\W_]+)*", name_l) if w not in STOPWORDS)
+        french = keywords([*overrides.get(k, []), *(lookup(candidates, kw_a, kw_d) or [])], name, STOPWORDS)
+        # Ceux de CLDR sont par ordre alphabétique : le nom passe devant, c'est le meilleur.
+        name_en = lookup(candidates, en_tts_a, en_tts_d) or en_name
+        english = keywords([name_en.lower(), *(lookup(candidates, en_kw_a, en_kw_d) or [])], name_en, STOPWORDS_EN)
         if k in overrides:
             used_overrides.add(k)
-        # Dédoublonnage + variantes sans accent.
-        seen, final = set(), []
-        for w in words:
-            w = w.strip()
-            if not w or "\t" in w or "|" in w:
-                continue
-            for variant in (w, fold(w)):
-                if variant not in seen:
-                    seen.add(variant)
-                    final.append(variant)
         tone = 1 if k in toned_bases else 0
-        lines.append("\t".join([emoji, group, str(tone), name, "|".join(final)]))
+        lines.append("\t".join([emoji, group, str(tone), name, "|".join(french), "|".join(english)]))
 
     unused = [o for o in overrides if o not in used_overrides]
     OUT.parent.mkdir(parents=True, exist_ok=True)

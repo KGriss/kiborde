@@ -1,4 +1,4 @@
-package dev.kiborde.feature.memes
+package dev.kiborde.feature.images
 
 import android.content.Context
 import android.content.Intent
@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 /**
  * Transparent trampoline activity: a keyboard cannot show the system Photo Picker itself, so
  * this invisible activity launches it, copies the chosen images into `filesDir/saved_media/`
- * ("Mes images") and finishes. The meme panel observes [MemeStore.mine] and updates by itself.
+ * ("Mes images") and finishes. The image panel observes [ImageStore.mine] and updates by itself.
  */
 class ImportImagesActivity : ComponentActivity() {
 
@@ -24,7 +24,7 @@ class ImportImagesActivity : ComponentActivity() {
         }
         lifecycleScope.launch {
             // Copy while the activity is alive: the picker's URI grants are tied to it.
-            val n = MemeStore.get(applicationContext).importUris(uris)
+            val n = ImageStore.get(applicationContext).importUris(uris)
             val msg = when (n) {
                 0 -> "Aucune image importée"
                 1 -> "1 image importée"

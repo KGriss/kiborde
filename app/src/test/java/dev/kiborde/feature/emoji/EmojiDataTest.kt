@@ -18,7 +18,7 @@ class EmojiDataTest {
 
     @Test fun tsvHasExpectedShape() {
         for (line in File(dir, "emoji.tsv").readLines()) {
-            assertEquals("5 fields: $line", 5, line.split('\t').size)
+            assertEquals("6 fields: $line", 6, line.split('\t').size)
         }
         assertTrue("many emoji", entries.size > 1800)
         assertEquals("all groups present", EmojiGroup.entries.toSet(), entries.map { it.group }.toSet())

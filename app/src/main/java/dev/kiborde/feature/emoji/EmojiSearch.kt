@@ -14,7 +14,8 @@ fun foldText(text: String): String {
 }
 
 /**
- * Search index over French names and keywords. Matching is accent-insensitive; ranking:
+ * Search index over French and English names and keywords; English only comes in after an equal French match.
+ * Matching is accent-insensitive; ranking:
  * exact keyword > keyword prefix > exact word inside a multi-word keyword > prefix of such a word
  * > name contains; within a class, keywords listed earlier (hand-made ones first) rank higher.
  * Several query words must all match; scores are summed. Popular emoji get a small bonus (up to
@@ -27,6 +28,9 @@ class EmojiSearch(private val entries: List<EmojiEntry>) {
         val phrases: Array<String>,
         val words: Array<String>,
         val name: String,
+        /** English name, then keywords. */
+        val english: Array<String>,
+        val englishWords: Array<String>,
     )
 
     private val popularity: IntArray = IntArray(entries.size) { i ->
@@ -36,12 +40,12 @@ class EmojiSearch(private val entries: List<EmojiEntry>) {
     }
 
     private val docs: List<Doc> = entries.map { e ->
-        val phrases = LinkedHashSet<String>()
-        for (k in e.keywords) foldText(k).trim().takeIf { it.isNotEmpty() }?.let(phrases::add)
-        val words = LinkedHashSet<String>()
-        for (p in phrases) for (w in tokenize(p)) words.add(w)
-        Doc(phrases.toTypedArray(), words.toTypedArray(), foldText(e.name))
+        val phrases = e.keywords.map { foldText(it).trim() }.filter { it.isNotEmpty() }.distinct()
+        val english = e.english.map { foldText(it).trim() }.filter { it.isNotEmpty() }.distinct()
+        Doc(phrases.toTypedArray(), wordsOf(phrases), foldText(e.name), english.toTypedArray(), wordsOf(english))
     }
+
+    private fun wordsOf(phrases: List<String>): Array<String> = phrases.flatMap(::tokenize).distinct().toTypedArray()
 
     fun search(query: String, limit: Int = 200): List<EmojiEntry> {
         val tokens = tokenize(foldText(query))
@@ -81,7 +85,15 @@ class EmojiSearch(private val entries: List<EmojiEntry>) {
             }
         }
         if (best == 0 && t.length >= 2 && d.name.contains(t)) best = NAME_CONTAINS
-        return best
+        return maxOf(best, scoreEnglish(d, t))
+    }
+
+    private fun scoreEnglish(d: Doc, t: String): Int = when {
+        d.english.firstOrNull() == t -> ENGLISH_NAME
+        t in d.english -> ENGLISH_EXACT
+        d.english.any { it.startsWith(t) } -> ENGLISH_PREFIX
+        d.englishWords.any { it.startsWith(t) } -> ENGLISH_WORD_PREFIX
+        else -> 0
     }
 
     companion object {
@@ -90,6 +102,11 @@ class EmojiSearch(private val entries: List<EmojiEntry>) {
         private const val WORD_EXACT = 120
         private const val WORD_PREFIX = 100
         private const val NAME_CONTAINS = 60
+        // Each one below its French counterpart. The keywords are alphabetical: no rank among them.
+        private const val ENGLISH_NAME = 164
+        private const val ENGLISH_EXACT = 150
+        private const val ENGLISH_PREFIX = 90
+        private const val ENGLISH_WORD_PREFIX = 70
         /** Earlier keywords rank higher, by up to this many points. */
         private const val MAX_RANK_PENALTY = 15
         /** Bonus of the most popular emoji; must stay below EXACT - MAX_RANK_PENALTY - PREFIX. */

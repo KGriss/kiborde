@@ -629,7 +629,8 @@ class InputLogic(
             doc.replace(1, sep)
             return sep
         }
-        val absorbed = autoSpaced && SmartPunctuation.absorbsAutoSpace(c)
+        val french = settings.language == "fr"
+        val absorbed = autoSpaced && SmartPunctuation.absorbsAutoSpace(c, doc.charBefore(1), french)
         if (absorbed) doc.delete(1)
         if (!smartTyping) {
             doc.insert(sep)
@@ -640,7 +641,6 @@ class InputLogic(
             return sep
         }
         val sb = StringBuilder()
-        val french = settings.language == "fr"
         val noBreakSpaces = french && settings.frenchPunctuationSpacing
         val spaced = french && SmartPunctuation.isSpacedInFrench(c)
         val afterSpacedMark = before.trimEnd { it == ' ' }.lastOrNull()?.let(SmartPunctuation::isSpacedInFrench) == true
@@ -962,10 +962,7 @@ class InputLogic(
         val typed = composing.toString()
         connector.beginBatchEdit()
         if (s.kind == SuggestionKind.EMOJI) {
-            if (composing.isNotEmpty()) {
-                finishComposing()
-                if (doc.charBefore()?.let { TextHelpers.isSpace(it) } != true) doc.insert(" ")
-            }
+            dropWordOfEmoji()
             phantomSpace = false
             doc.insert(s.text)
             doc.insert(" ")
@@ -1010,6 +1007,30 @@ class InputLogic(
         connector.endBatchEdit()
         updateAutoCaps()
         requestSuggestions()
+    }
+
+    /**
+     * The emoji picked in the strip takes the place of its word: the one being written, or the last
+     * one ("pizza |"). Its elision goes too ("j'aime" -> "❤️"). Any other text before the cursor stays.
+     */
+    private fun dropWordOfEmoji() {
+        when {
+            composingFromVoice -> finishComposing() // A whole phrase: only its last word is the emoji's.
+            composing.isNotEmpty() -> {
+                dropComposing()
+                val elision = before.takeLastWhile(TextHelpers::isWordContinuation)
+                if (elision.endsWith('\'') || elision.endsWith('’')) doc.delete(elision.length)
+                return
+            }
+        }
+        if (doc.hasSelection) return
+        val text = before.trimEnd(TextHelpers::isSpace)
+        val word = text.takeLastWhile(TextHelpers::isWordContinuation)
+        if (word.any(TextHelpers::isWordChar)) {
+            doc.delete(before.length - text.length + word.length)
+        } else if (before.isNotEmpty() && !TextHelpers.isSpace(before.last()) && before.last() != '\n') {
+            doc.insert(" ")
+        }
     }
 
     private fun needsSpaceBeforePrediction(): Boolean {

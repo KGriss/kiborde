@@ -4,23 +4,24 @@ import dev.kiborde.engine.text.CharFolding
 
 /**
  * Suggests one or two emoji for a word: a small curated French table first (the obvious
- * choice for frequent words), then the keyword index of [EmojiData] when available.
+ * choice for frequent words), then the keyword index of [EmojiData] when available. A word that
+ * says nothing in French is looked up in English, the same way.
  */
 internal class EmojiSuggester(private val data: EmojiData?) {
 
-    /** Emoji for [word], best first, at most [max]. */
-    fun suggest(word: String, max: Int = 2): List<String> {
-        if (word.length < 2 || CharFolding.skeleton(word) in SMALL_WORDS) return emptyList()
-        val curated = CURATED[CharFolding.skeleton(word)]
-        val fromData = data?.lookup(word).orEmpty()
-        if (curated == null && fromData.isEmpty()) return emptyList()
-        val out = ArrayList<String>(max)
-        for (e in curated.orEmpty() + fromData) {
-            if (out.size == max) break
-            if (e !in out && data?.canDraw?.invoke(e) != false) out += e
-        }
-        return out
+    /** Emoji for [word], best first, at most [max]; [english] tells whether it may be an English word. */
+    fun suggest(word: String, max: Int = 2, english: Boolean = true): List<String> {
+        val skeleton = CharFolding.skeleton(word)
+        if (word.length < 2 || skeleton in SMALL_WORDS) return emptyList()
+        // The obvious English emoji before a distant French one ("dog" is a keyword of the hot dog).
+        val curated = CURATED[skeleton] ?: CURATED_ENGLISH[skeleton].takeIf { english }
+        val french = drawable(curated.orEmpty() + data?.lookup(word).orEmpty(), max)
+        if (french.isNotEmpty() || !english || skeleton in SMALL_ENGLISH_WORDS) return french
+        return drawable(data?.lookupEnglish(word).orEmpty(), max)
     }
+
+    private fun drawable(emojis: List<String>, max: Int): List<String> =
+        emojis.asSequence().distinct().filter { data?.canDraw?.invoke(it) != false }.take(max).toList()
 
     private companion object {
         /** Words of every sentence, that are the keyword of an emoji by accident ("de" is also a dice). */
@@ -30,6 +31,38 @@ internal class EmojiSuggester(private val data: EmojiData?) {
                 "meme tous tout toute toutes a en y dans sur sous vers par pour avec sans contre entre des chez ici la voila est es suis ai as ont " +
                 "sont fait faire dire deux trois fois ans autour cote sens part air sort oh ah bas haut droit dessus derriere"
             ).split(' ').toSet()
+
+        /** The same in English ("no" is also a sign, "well" a fountain). */
+        val SMALL_ENGLISH_WORDS: Set<String> = (
+            "the is it its of be are was were am im an as at by do did does done for from get got go going gone has have had he her here him his how " +
+                "if in into just know like look made make me mean more most my no not now of off on one only or other our out over people right said " +
+                "say see she so some such take tell than that their them then there these they thing think this those three through to too two under " +
+                "up us use very want way we well were what when where which who whole why will with would you your can come could day first four five " +
+                "last long little next new old big place put side small still thought turn uh until wait while down everyone open ready"
+            ).split(' ').toSet()
+
+        /** Where the first emoji of the index is not the obvious one. */
+        val CURATED_ENGLISH: Map<String, List<String>> = mapOf(
+            "dog" to listOf("🐶", "🐕"), "cat" to listOf("🐱", "🐈"), "heart" to listOf("❤️"), "happy" to listOf("😊"),
+            "sad" to listOf("😢"), "angry" to listOf("😡"), "cry" to listOf("😭"), "crying" to listOf("😭"),
+            "fire" to listOf("🔥"), "party" to listOf("🎉", "🥳"), "birthday" to listOf("🎂", "🎉"), "house" to listOf("🏠"),
+            "home" to listOf("🏠"), "sun" to listOf("☀️"), "moon" to listOf("🌙"), "star" to listOf("⭐"),
+            "rain" to listOf("🌧️"), "snow" to listOf("❄️"), "beach" to listOf("🏖️"), "cake" to listOf("🍰", "🎂"),
+            "beer" to listOf("🍺", "🍻"), "food" to listOf("🍽️", "😋"), "sleep" to listOf("😴"), "tired" to listOf("😴", "😩"),
+            "sick" to listOf("🤒", "🤢"), "good" to listOf("👍"), "bad" to listOf("👎"), "nice" to listOf("👍"),
+            "great" to listOf("👍", "🤩"), "sorry" to listOf("🙏", "😔"), "please" to listOf("🙏"), "night" to listOf("🌙"),
+            "morning" to listOf("☀️"), "work" to listOf("💼"), "school" to listOf("🏫"), "money" to listOf("💰", "🤑"),
+            "music" to listOf("🎵"), "phone" to listOf("📱"), "book" to listOf("📖"), "girl" to listOf("👧"),
+            "boy" to listOf("👦"), "man" to listOf("👨"), "king" to listOf("👑", "🤴"), "queen" to listOf("👑", "👸"),
+            "kiss" to listOf("😘", "💋"), "laugh" to listOf("😂"), "funny" to listOf("😂"), "scared" to listOf("😱"),
+            "win" to listOf("🏆"), "strong" to listOf("💪"), "eyes" to listOf("👀"), "hand" to listOf("✋"),
+            "football" to listOf("🏈", "⚽"), "plane" to listOf("✈️"), "flower" to listOf("🌸"), "duck" to listOf("🦆"),
+            "river" to listOf("🏞️"), "gift" to listOf("🎁"), "christmas" to listOf("🎄", "🎅"), "congrats" to listOf("🎉", "👏"),
+            "yes" to listOf("👍"), "water" to listOf("💧"), "time" to listOf("⏰"), "friends" to listOf("👭", "👬"),
+            "luck" to listOf("🍀", "🤞"), "sleepy" to listOf("😴"), "bread" to listOf("🍞"), "mother" to listOf("👩"),
+            "father" to listOf("👨"), "hot" to listOf("🥵", "🔥"), "cold" to listOf("🥶"), "summer" to listOf("☀️", "🏖️"),
+            "winter" to listOf("❄️", "⛄"),
+        )
 
         /** Keyword skeleton ([CharFolding.skeleton]) -> emoji, best first. */
         val CURATED: Map<String, List<String>> = mapOf(

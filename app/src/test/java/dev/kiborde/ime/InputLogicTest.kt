@@ -498,11 +498,28 @@ class InputLogicTest {
     }
 
     @Test
-    fun emojiSuggestionKeepsTheWord() {
-        type("chat")
-        logic.pickSuggestion(Suggestion("🐱", SuggestionKind.EMOJI, 1f))
-        editor.flushUpdates()
-        assertEquals("chat 🐱 ", editor.toString())
+    fun aPickedEmojiReplacesItsWord() {
+        for ((typed, expected) in listOf(
+            "chat" to "🐱 ", "mon chat" to "mon 🐱 ", "mon chat " to "mon 🐱 ",
+            "oui\nchat" to "oui\n🐱 ", "oui, j'aime" to "oui, 🐱 ", "oui, j'aime " to "oui, 🐱 ", "" to "🐱 ",
+        )) {
+            editor.setTextExternally("")
+            start(textField)
+            type(typed)
+            logic.pickSuggestion(Suggestion("🐱", SuggestionKind.EMOJI, 1f))
+            editor.flushUpdates()
+            assertEquals("after \"$typed\"", expected, editor.toString())
+        }
+    }
+
+    @Test
+    fun aSecondEmojiLeavesTheFirstOneAndTheTextAlone() {
+        type("joyeux anniv ")
+        for (emoji in listOf("🎂", "🎉")) {
+            logic.pickSuggestion(Suggestion(emoji, SuggestionKind.EMOJI, 1f))
+            editor.flushUpdates()
+        }
+        assertEquals("joyeux 🎂 🎉 ", editor.toString())
     }
 
     @Test
@@ -671,6 +688,29 @@ class InputLogicTest {
         assertEquals("exemple: pomme", editor.toString())
         type(" et:D'accord")
         assertEquals("exemple: pomme et: D'accord", editor.toString())
+    }
+
+    @Test
+    fun aColonKeepsTheSpaceOfAPickedWord() {
+        for ((mark, expected) in listOf(":" to "bonjour : ", ";" to "bonjour ; ", ":)" to "bonjour :)", "::" to "bonjour :: ", "," to "bonjour, ")) {
+            editor.setTextExternally("")
+            startShipped()
+            type("bonj")
+            logic.pickSuggestion(Suggestion("bonjour", SuggestionKind.COMPLETION, 1f))
+            editor.flushUpdates()
+            type(mark)
+            assertEquals(expected, editor.toString())
+        }
+    }
+
+    @Test
+    fun aColonIsStuckToThePickedWordInEnglish() {
+        start(textField, TypingSettings(language = "en"))
+        type("hel")
+        logic.pickSuggestion(Suggestion("hello", SuggestionKind.COMPLETION, 1f))
+        editor.flushUpdates()
+        type(":")
+        assertEquals("hello: ", editor.toString())
     }
 
     // Addresses

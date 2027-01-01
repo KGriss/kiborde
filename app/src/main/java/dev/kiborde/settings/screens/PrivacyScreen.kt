@@ -49,9 +49,9 @@ fun PrivacyScreen(prefs: Prefs, onBack: () -> Unit) {
             icon = Icons.Outlined.CloudOff,
         )
         InfoCard(
-            "Internet ne sert qu'au traducteur, aux mèmes et au mini-navigateur, quand vous les ouvrez. " +
-                "Le texte à traduire part vers le service de traduction. Une recherche de mèmes est envoyée à Lemmy et à Reddit, " +
-                "et au service de traduction pour chercher aussi en anglais.",
+            "Internet ne sert qu'au traducteur, à la recherche d'images et au mini-navigateur, quand vous les ouvrez. " +
+                "Le texte à traduire part vers le service de traduction. Une recherche d'images est envoyée au moteur choisi, Google par défaut, " +
+                "qui peut déposer des cookies comme dans un navigateur.",
             icon = Icons.Outlined.Language,
         )
         InfoCard(
@@ -61,10 +61,10 @@ fun PrivacyScreen(prefs: Prefs, onBack: () -> Unit) {
         )
 
         SectionHeader("Apprentissage")
-        BoolPrefRow(prefs, prefs::incognito, "Mode incognito", "Tant que ce mode est actif, rien n'est retenu : ni mots, ni textes copiés, ni emoji récents, ni recherches de mèmes. Les champs de mot de passe ne sont jamais appris.")
+        BoolPrefRow(prefs, prefs::incognito, "Mode incognito", "Tant que ce mode est actif, rien n'est retenu : ni mots, ni textes copiés, ni emoji récents, ni recherches d'images. Les champs de mot de passe ne sont jamais appris.")
 
         SectionHeader("Effacer")
-        ActionRow("Effacer les données de navigation", "Cookies et pages du mini-navigateur, images téléchargées. Vos mèmes favoris sont conservés.") { confirm = Wipe.Online }
+        ActionRow("Effacer les données de navigation", "Cookies et pages du mini-navigateur et de la recherche d'images, images téléchargées. Vos images favorites sont conservées.") { confirm = Wipe.Online }
         ActionRow("Effacer les données apprises", "Supprime l'historique des mots et des enchaînements appris. Votre dictionnaire personnel est conservé.") { confirm = Wipe.Learned }
         ActionRow("Effacer l'historique du presse-papiers", "Supprime tous les éléments mémorisés, y compris épinglés.") { confirm = Wipe.Clipboard }
     }

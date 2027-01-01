@@ -1,6 +1,5 @@
 package dev.kiborde.feature.emoji
 
-import android.graphics.Paint
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -411,7 +410,7 @@ object EmojiPanel : KeyboardPanel {
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Text(display, fontSize = 22.sp, maxLines = 1)
+            EmojiText(display, 22.sp)
         }
     }
 
@@ -431,10 +430,9 @@ object EmojiPanel : KeyboardPanel {
         val theme = host.theme.value
         val density = LocalDensity.current
         val options = remember(target) {
-            val paint = Paint()
             (listOf("") + SkinTone.TONES).mapNotNull { t ->
                 val e = SkinTone.apply(target.entry.emoji, t, modifiers)
-                if (paint.hasGlyph(e)) t to e else null
+                if (EmojiFont.canDraw(e)) t to e else null
             }
         }
         val cellPx = with(density) { 44.dp.toPx() }
@@ -470,7 +468,7 @@ object EmojiPanel : KeyboardPanel {
                             )
                             .clickable { host.keyFeedback(); onChoose(t) },
                         contentAlignment = Alignment.Center,
-                    ) { Text(emoji, fontSize = 26.sp, maxLines = 1) }
+                    ) { EmojiText(emoji, 26.sp) }
                 }
             }
         }
@@ -563,7 +561,7 @@ object EmojiPanel : KeyboardPanel {
                                         repo.addRecent(entry.emoji)
                                     },
                                 contentAlignment = Alignment.Center,
-                            ) { Text(display, fontSize = 22.sp, maxLines = 1) }
+                            ) { EmojiText(display, 22.sp) }
                         }
                     }
                 }
