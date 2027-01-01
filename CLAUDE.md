@@ -2,9 +2,9 @@
 
 Clavier Android open-source, pensé d'abord pour le français, destiné à remplacer Microsoft SwiftKey
 au quotidien. Priorité absolue : **l'autocorrection et la barre de suggestions en français**.
-S'y ajoutent un traducteur, une banque de mèmes et un mini-navigateur.
+S'y ajoutent un traducteur, une recherche d'images et un mini-navigateur.
 
-- Dépôt GitHub : `KGriss/kiborde`, branche `main`. Dernière version : **v0.5.3** (25/12/2026).
+- Dépôt GitHub : `KGriss/kiborde`, branche `main`. Dernière version : **v0.6.0** (01/01/2027).
 - Ce fichier contient ce que le code ne dit pas : décisions, préférences, pièges, état des travaux.
   Pour le reste, voir « Où trouver quoi ». Mets-le à jour quand une décision ou l'état change.
 - Notes propres à une personne ou à une machine : `CLAUDE.local.md`, ignoré par Git.
@@ -31,6 +31,12 @@ S'y ajoutent un traducteur, une banque de mèmes et un mini-navigateur.
   une seule espace à la fin (`Quoi ?!? Comme ça`) ; `3,5` et `12:30` restent intacts. Jamais d'espace avant une
   virgule ou un point, même tapée à la main (sauf en début de ligne). En français, toujours une espace avant
   `?` et `!`, sauf après un autre `?` ou `!`.
+- En français, `:` et `;` gardent l'espace ajoutée après un mot choisi dans la barre (`::` reste collé).
+- Un emoji touché dans la barre **remplace** le mot qui l'a fait proposer. Les emojis se cherchent aussi en anglais.
+- Emojis que le téléphone n'a pas : dessinés avec la police livrée (`EmojiText`), environ 10 Mo d'APK. Ne pas passer par
+  `EmojiCompat` : essayé, il ne reconnaissait aucun emoji de cette police.
+- Recherche d'images : **la vraie page du moteur** (Google Images par défaut), pas d'API. Une fois la recherche lancée,
+  les touches laissent leur place aux résultats (`KeyboardPanel.hidesIdleKeys`) ; toucher le champ les ramène.
 - Téléphone en silencieux : ni son **ni vibration** des touches. Le mode vibreur garde les vibrations.
 - Barre d'Android sous le clavier (flèche et globe, navigation par gestes) : **masquée par défaut**, réglage
   « Masquer la barre sous le clavier » (`hideSystemBar`). Visible seulement à partir d'Android 15 : les versions 13 et
@@ -78,7 +84,7 @@ export ANDROID_HOME=~/Android/Sdk   # et JAVA_HOME : un JDK 17 ou plus récent
 
 ### Publier
 
-Voir `docs/RELEASING.md`. Augmenter `versionCode` (actuel : 12) et `versionName`, fusionner, puis pousser
+Voir `docs/RELEASING.md`. Augmenter `versionCode` (actuel : 13) et `versionName`, fusionner, puis pousser
 un tag `vX.Y.Z` : `release.yml` publie un APK universel, un par architecture et `SHA256SUMS.txt`. La
 signature est stable, les mises à jour s'installent par-dessus. Recommander l'APK `arm64-v8a`.
 
@@ -97,7 +103,7 @@ tools/emulator/pref.sh long_press_delay_ms i 300
   capture. Écran 1080×2340 : chiffres y≈1540, `azerty` 1680, `qsdf` 1827, `wxcv` 1975, bas 2122
   (`123` 65, emoji 177, virgule 281, espace 593, point 860, entrée 990). Flèche de la barre d'outils :
   (55, 1404). Barre ouverte, champ vide, y≈1405 : emoji 60, presse-papiers 180, traducteur 300,
-  mèmes 420, navigateur 540, édition 660, micro 780, une main 900, réglages 1020.
+  images 420, navigateur 540, édition 660, micro 780, une main 900, réglages 1020.
 - `am start -S` sur l'application de debug tue l'IME et Android repasse à LatinIME : relancer
   `install.sh` et vérifier `default_input_method` avant de croire un essai.
 - L'historique appris reste entre les essais et influence les suggestions.
@@ -119,7 +125,8 @@ tools/emulator/pref.sh long_press_delay_ms i 300
 | Panneaux | `app/…/panel/PanelHost.kt`, `app/…/feature/*` |
 | Champs internes des panneaux (curseur) | `app/…/panel/TextFieldEditor.kt`, `feature/net/CaretText.kt` |
 | Saisie dans une page web (JavaScript) | `app/…/feature/browser/PageEditor.kt` |
-| Sources de mèmes | `app/…/feature/memes/MemeApis.kt` (Imgflip, Memegen, Reddit, Lemmy) |
+| Recherche d'images | `app/…/feature/images/` (image ouverte dans la page : `PagePicture.kt`) |
+| Emojis : données, police | `tools/emoji/README.md`, `app/…/feature/emoji/EmojiFont.kt` |
 | Tous les réglages | `app/…/prefs/Prefs.kt` (sauvegarde : `settings/data/BackupManager.kt`) |
 
 ## Comment marche la correction
@@ -174,6 +181,8 @@ du français (`FrenchRules`) ; licence GPL 3. Première version publiée dans ce
 v0.5.1 : logo bleu, blanc, rouge.
 v0.5.2 : rangée du bas au-dessus de la barre qu'Android dessine sur le clavier (Xiaomi 14T).
 v0.5.3 : réglage pour masquer cette barre, actif par défaut (Android 15 et plus).
+v0.6.0 : recherche d'images à la place de la banque de mèmes (favoris et images importées conservés) ; emojis en anglais,
+police d'emojis récents, emoji qui remplace son mot ; espace gardée avant `:` et `;`.
 
 **Pas décidé** : zones de touches dynamiques à la Apple, à ne pas commencer sans l'accord du mainteneur. Utile surtout là où l'autocorrection n'agit pas (noms propres, mots
 inconnus, mots de passe).
@@ -195,11 +204,12 @@ pas pareil (eux/euse, al/aux, client/cliente). Détails dans `engine/BENCHMARK.m
 - Anglais court au milieu du français : « so tired » → « si », « too much » → « toi ».
 - Le dernier mot d'un message envoyé sans espace ni ponctuation n'est pas corrigé (voulu).
 - Pas de dictionnaire allemand pour QWERTZ.
-- La recherche de mèmes passe par Lemmy (`rance@jlai.lu` avec la requête telle quelle, communautés
-  anglophones avec sa traduction) et Reddit, qui répond 403 à certaines connexions.
+- Les 9 emojis d'Unicode 18 (2026) manquent à la police livrée : cachés si le téléphone ne les a pas.
+- Recherche d'images : l'image ouverte est reconnue à sa place et à sa taille dans la page. Si un moteur change sa page,
+  l'appui long sur une image reste possible. Seul Google a été essayé.
 
 **Jamais vérifié sur un vrai téléphone** : vitesse du réseau à deux pistes dans un long texte, relecture en fin
-de phrase, silencieux sans vibration (pas testé sur l'émulateur non plus), recherche Reddit, marge du bas sous
+de phrase, silencieux sans vibration (pas testé sur l'émulateur non plus), emojis récents sous Android 10, envoi d'une image trouvée, marge du bas sous
 HyperOS (Xiaomi) en navigation par gestes : la barre « fermer / changer de clavier » qu'Android dessine sur le
 clavier est une `captionBar`, à compter en plus de `navigationBars` (vérifié sur l'émulateur, app plein écran). Son
 masquage (`hideSystemBar`) non plus.
