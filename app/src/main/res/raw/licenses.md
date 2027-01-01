@@ -33,9 +33,14 @@ Les dictionnaires et les modèles de prédiction embarqués dans l'application s
 - Notices complètes : https://github.com/KGriss/kiborde/blob/main/licenses/SCOWL.txt
 
 ## Unicode CLDR
-- Noms et mots-clés des emoji en français, utilisés pour la recherche et les suggestions d'emoji.
+- Noms et mots-clés des emoji en français et en anglais, utilisés pour la recherche et les suggestions d'emoji.
 - Données Unicode, licence Unicode License v3 : https://www.unicode.org/license.txt
 - © Unicode, Inc.
+
+## Noto Color Emoji
+- Police de Google, pour les emoji que le téléphone n'a pas.
+- Licence SIL Open Font License 1.1 : https://openfontlicense.org
+- https://github.com/googlefonts/noto-emoji
 
 # Bibliothèques logicielles
 

@@ -37,9 +37,12 @@ Ils sont dérivés des sources suivantes (voir `tools/corpus/README.md` et `tool
 
 ## Emoji
 
-`emoji.tsv` et `modifier_bases.txt` viennent d'`emoji-test.txt` (Unicode) et des annotations françaises de CLDR,
+`emoji.tsv` et `modifier_bases.txt` viennent d'`emoji-test.txt` (Unicode) et des annotations françaises et anglaises de CLDR,
 complétés de mots-clés ajoutés à la main. Copyright © 1991-2026 Unicode, Inc., distribués selon la
 [Unicode License v3](licenses/Unicode-3.0.txt).
+
+Les emoji que le téléphone n'a pas sont dessinés avec la police [Noto Color Emoji](https://github.com/googlefonts/noto-emoji)
+de Google, livrée par la bibliothèque AndroidX `emoji2-bundled`, sous licence [SIL Open Font License 1.1](licenses/OFL-1.1.txt).
 
 ## Icônes
 

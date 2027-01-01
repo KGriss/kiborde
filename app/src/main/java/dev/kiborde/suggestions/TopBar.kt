@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.kiborde.R
 import dev.kiborde.engine.Suggestion
+import dev.kiborde.feature.emoji.EmojiText
 import dev.kiborde.panel.PanelId
 
 /** Height of the top bar (suggestion strip / toolbar). */
@@ -212,7 +213,7 @@ private fun EmojiChip(emoji: Suggestion, actions: TopBarActions) {
             .combinedClickable(onClick = { actions.onFeedback(); actions.onSuggestionPicked(emoji) }),
         contentAlignment = Alignment.Center,
     ) {
-        Text(emoji.text, fontSize = 20.sp, modifier = Modifier.padding(horizontal = 6.dp))
+        EmojiText(emoji.text, 20.sp, modifier = Modifier.padding(horizontal = 6.dp))
     }
 }
 

@@ -91,8 +91,8 @@ android {
     }
 
     androidResources {
-        // Binary dictionaries are memory-mapped / streamed: keep them uncompressed.
-        noCompress += listOf("kdict", "knlm")
+        // Dictionaries and the emoji font are memory-mapped / streamed: keep them uncompressed.
+        noCompress += listOf("kdict", "knlm", "ttf")
     }
 
     testOptions {
@@ -124,6 +124,7 @@ dependencies {
     implementation(libs.coil.network.okhttp)
     implementation(libs.coil.gif)
     implementation(libs.androidx.webkit)
+    implementation(libs.androidx.emoji2.bundled) // Emoji that the fonts of older phones lack.
 
     testImplementation(libs.junit)
     // Android's org.json is a stub on the JVM: use the real implementation in unit tests.
