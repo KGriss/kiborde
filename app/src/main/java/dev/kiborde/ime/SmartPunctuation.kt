@@ -23,13 +23,20 @@ object SmartPunctuation {
     private const val SMILEY_MOUTHS = ")(/|\\*-[]<>$"
     private const val SMILEY_LETTERS = "DpPoOsSxXc"
 
+    /** French: the space before these is meant ("Exemple : oui", "mot ;)"), even an automatic one. */
+    private const val KEEPS_SPACE_IN_FRENCH = ":;"
+
     /** French typography (setting): narrow no-break space before these. */
     private const val NO_BREAK_SPACED = "?!;:"
 
     private val TOP_LEVEL_DOMAINS = setOf("com", "fr", "org", "net", "io", "eu", "be", "ch", "ca", "gouv", "info", "tv", "gg", "app", "dev")
     private val DOMAIN_ENDS = setOf("com", "fr", "org", "net", "io", "gouv")
 
-    fun absorbsAutoSpace(c: Char) = c in ABSORB_AUTO_SPACE
+
+    /** [previous]: what the automatic space follows ("::" stays whole). */
+    fun absorbsAutoSpace(c: Char, previous: Char?, french: Boolean): Boolean =
+        c in ABSORB_AUTO_SPACE && !(french && c in KEEPS_SPACE_IN_FRENCH && !isSmileyEyes(previous))
+
     fun wantsSpaceAfter(c: Char) = c in AUTO_SPACE_AFTER
     fun isStuckToWord(c: Char) = c in STUCK
     fun isSpacedInFrench(c: Char) = c in SPACED

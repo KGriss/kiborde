@@ -673,6 +673,29 @@ class InputLogicTest {
         assertEquals("exemple: pomme et: D'accord", editor.toString())
     }
 
+    @Test
+    fun aColonKeepsTheSpaceOfAPickedWord() {
+        for ((mark, expected) in listOf(":" to "bonjour : ", ";" to "bonjour ; ", ":)" to "bonjour :)", "::" to "bonjour :: ", "," to "bonjour, ")) {
+            editor.setTextExternally("")
+            startShipped()
+            type("bonj")
+            logic.pickSuggestion(Suggestion("bonjour", SuggestionKind.COMPLETION, 1f))
+            editor.flushUpdates()
+            type(mark)
+            assertEquals(expected, editor.toString())
+        }
+    }
+
+    @Test
+    fun aColonIsStuckToThePickedWordInEnglish() {
+        start(textField, TypingSettings(language = "en"))
+        type("hel")
+        logic.pickSuggestion(Suggestion("hello", SuggestionKind.COMPLETION, 1f))
+        editor.flushUpdates()
+        type(":")
+        assertEquals("hello: ", editor.toString())
+    }
+
     // Addresses
 
     @Test

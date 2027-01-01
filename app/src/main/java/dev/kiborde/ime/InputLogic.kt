@@ -629,7 +629,8 @@ class InputLogic(
             doc.replace(1, sep)
             return sep
         }
-        val absorbed = autoSpaced && SmartPunctuation.absorbsAutoSpace(c)
+        val french = settings.language == "fr"
+        val absorbed = autoSpaced && SmartPunctuation.absorbsAutoSpace(c, doc.charBefore(1), french)
         if (absorbed) doc.delete(1)
         if (!smartTyping) {
             doc.insert(sep)
@@ -640,7 +641,6 @@ class InputLogic(
             return sep
         }
         val sb = StringBuilder()
-        val french = settings.language == "fr"
         val noBreakSpaces = french && settings.frenchPunctuationSpacing
         val spaced = french && SmartPunctuation.isSpacedInFrench(c)
         val afterSpacedMark = before.trimEnd { it == ' ' }.lastOrNull()?.let(SmartPunctuation::isSpacedInFrench) == true
