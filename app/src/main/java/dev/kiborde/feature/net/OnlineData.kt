@@ -10,7 +10,7 @@ object OnlineData {
 
     /** Erases cookies, site data and downloaded images; favorites and own images are kept. */
     suspend fun clear(context: Context) {
-        runCatching { BrowserSession.clearAll(context) }
+        runCatching { BrowserSession.get(context).clearData() }
         Images.loader(context).memoryCache?.clear()
         withContext(Dispatchers.IO) {
             runCatching { Images.loader(context).diskCache?.clear() }

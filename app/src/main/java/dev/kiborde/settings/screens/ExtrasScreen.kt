@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
-import dev.kiborde.feature.images.ImageEngines
 import dev.kiborde.feature.translate.Languages
 import dev.kiborde.prefs.Prefs
 import dev.kiborde.settings.ui.ChoiceRow
@@ -58,8 +57,7 @@ fun ExtrasScreen(prefs: Prefs, onBack: () -> Unit) {
         SearchEngineSection(prefs)
 
         SectionHeader("Recherche d'images")
-        StringChoicePrefRow(prefs, prefs::imageSearchEngine, "Moteur de recherche d'images", ImageEngines.ALL)
-        InfoCard("La page de résultats du moteur s'ouvre dans le clavier. Touchez une image, puis « Envoyer ».")
+        InfoCard("Les images viennent de Bing, ou d'Openverse (images libres) quand Bing ne répond pas. Touchez une image pour la voir en grand, puis « Envoyer ».")
     }
 }
 

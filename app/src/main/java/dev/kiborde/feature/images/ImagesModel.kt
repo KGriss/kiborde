@@ -1,14 +1,16 @@
 package dev.kiborde.feature.images
 
 import android.content.Context
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import dev.kiborde.feature.browser.BrowserSession
-import dev.kiborde.feature.browser.UrlResolver
+import dev.kiborde.feature.net.Http
 import dev.kiborde.feature.net.ImageSender
 import dev.kiborde.feature.net.NetException
 import dev.kiborde.feature.net.SharedMedia
+import dev.kiborde.feature.net.fetchString
+import dev.kiborde.feature.net.private
 import dev.kiborde.panel.PanelHost
 import dev.kiborde.panel.TextFieldEditor
 import dev.kiborde.prefs.Prefs
@@ -17,18 +19,55 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import okhttp3.Protocol
+import okhttp3.Request
+import java.util.Locale
 
 enum class ImageTab { SEARCH, FAVORITES, MINE }
+
+/**
+ * An image shown in large before it is sent.
+ *
+ * @property sources where to get it, best first: addresses, or the path of a stored image.
+ * @property link address to insert as text, null for an image of the gallery.
+ * @property saved the stored image, null for a search result.
+ */
+data class ImagePreview(
+    val id: String,
+    val title: String,
+    val detail: String,
+    val sources: List<String>,
+    val link: String?,
+    val saved: SavedImage? = null,
+) {
+    constructor(image: FoundImage) : this(
+        id = image.url,
+        title = image.title,
+        detail = listOfNotNull(
+            image.site.ifEmpty { null },
+            if (image.width > 0 && image.height > 0) "${image.width} × ${image.height}" else null,
+        ).joinToString(" · "),
+        sources = listOf(image.url, image.reduced),
+        link = image.url,
+    )
+
+    constructor(image: SavedImage) : this(
+        id = image.id,
+        title = image.title,
+        detail = if (image.isFavorite) "Favori" else "Mes images",
+        sources = listOf(image.file.path),
+        link = image.remoteUrl,
+        saved = image,
+    )
+}
 
 /** State of the image panel, kept between its openings. Main thread only. */
 class ImagesModel private constructor(private val appContext: Context, private val prefs: Prefs) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val store = ImageStore.get(appContext)
-    val session = BrowserSession.forImages(appContext)
 
     var tab by mutableStateOf(ImageTab.SEARCH)
     var query by mutableStateOf("")
@@ -37,12 +76,26 @@ class ImagesModel private constructor(private val appContext: Context, private v
     var editing by mutableStateOf(false)
         private set
 
-    /** Image open in the page, offered for sending. */
-    var picture: PagePicture? by mutableStateOf(null)
+    /** Search whose [results] are shown, null before the first one. */
+    var search: ImageSearch? by mutableStateOf(null)
+        private set
+    var results: List<FoundImage> by mutableStateOf(emptyList())
+        private set
+    var loading by mutableStateOf(false)
         private set
 
-    /** Stored image whose actions are shown after a long press. */
-    var selected: SavedImage? by mutableStateOf(null)
+    /** Why the last request failed. */
+    var error: String? by mutableStateOf(null)
+        private set
+    var filter by mutableStateOf(ImageFilter.ALL)
+        private set
+
+    /** Scroll position of the results, found again after a preview. */
+    var grid by mutableStateOf(LazyStaggeredGridState())
+        private set
+
+    /** Image shown in large. */
+    var preview: ImagePreview? by mutableStateOf(null)
 
     /** An image is being downloaded for the app. */
     var sending by mutableStateOf(false)
@@ -52,7 +105,7 @@ class ImagesModel private constructor(private val appContext: Context, private v
     var recentSearches: List<String> by mutableStateOf(prefs.imageRecentSearches.split('\n').filter { it.isNotBlank() })
         private set
 
-    private var lookup: Job? = null
+    private var request: Job? = null
 
     init {
         scope.launch {
@@ -80,7 +133,7 @@ class ImagesModel private constructor(private val appContext: Context, private v
 
         fun start() {
             tab = ImageTab.SEARCH
-            selected = null
+            preview = null
             editing = true
             host.setInternalEditor(this)
         }
@@ -94,11 +147,53 @@ class ImagesModel private constructor(private val appContext: Context, private v
 
     fun search(text: String) {
         query = text.trim()
-        picture = null
-        session.load(UrlResolver.search(query, prefs.imageSearchEngine))
+        start()
         if (prefs.incognito) return
         recentSearches = (listOf(query) + recentSearches.filter { !it.equals(query, ignoreCase = true) }).take(MAX_RECENT_SEARCHES)
         prefs.imageRecentSearches = recentSearches.joinToString("\n")
+    }
+
+    fun filterBy(newFilter: ImageFilter) {
+        if (newFilter == filter) return
+        filter = newFilter
+        // The query of the results: the one in the field may not have been sent.
+        search?.let { start(it.query) }
+    }
+
+    private fun start(text: String = query) {
+        request?.cancel()
+        loading = false
+        results = emptyList()
+        grid = LazyStaggeredGridState()
+        // Over HTTP/2, Bing answers this app with the same first images whatever the page and the filter,
+        // often for the first word only. Over HTTP/1.1, the same request gets the right ones.
+        val client = Http.client(appContext).newBuilder().protocols(listOf(Protocol.HTTP_1_1)).build()
+        search = ImageSearch(text, filter, market()) { address ->
+            client.fetchString(Request.Builder().url(address).private().build())
+        }
+        loadMore()
+    }
+
+    /** Asks for the following results, unless it is being done or there are none left. */
+    fun loadMore() {
+        val current = search ?: return
+        if (loading || current.isComplete) return
+        loading = true
+        error = null
+        request = scope.launch {
+            try {
+                // Reading a page of results takes a while on an old phone.
+                val images = withContext(Dispatchers.Default) { current.more() }
+                results = results + images
+            } catch (e: CancellationException) {
+                throw e // A new search took over: the state is now its own.
+            } catch (e: NetException) {
+                error = e.message
+            } catch (e: Exception) {
+                error = "La recherche a échoué."
+            }
+            loading = false
+        }
     }
 
     fun clearRecentSearches() {
@@ -106,36 +201,13 @@ class ImagesModel private constructor(private val appContext: Context, private v
         prefs.imageRecentSearches = ""
     }
 
-    /** After a touch or a page change: looks for the image the page shows, which takes time to load. */
-    fun lookForPicture() {
-        lookup?.cancel()
-        lookup = scope.launch {
-            for (wait in LOOKUP_DELAYS_MS) {
-                delay(wait)
-                session.evaluate(PagePicture.SCRIPT) { picture = PagePicture.parse(it) }
-            }
-        }
-    }
-
-    /** Long press on any image of the page. */
-    fun pick(url: String) {
-        lookup?.cancel()
-        picture = PagePicture(listOf(url))
-    }
-
-    fun dismissPicture() {
-        lookup?.cancel()
-        picture = null
-    }
+    /** Language and country of the results. */
+    private fun market(): String = Locale.getDefault().let { if (it.country.length == 2) "${it.language}-${it.country}" else "fr-FR" }
 
     // ------------------------------------------------------------------ actions
 
-    fun send(host: PanelHost, picture: PagePicture) = send(host, picture.urls, picture.title, picture.link)
-
-    fun send(host: PanelHost, image: SavedImage) = send(host, listOf(image.file.path), image.title, image.remoteUrl)
-
     /** Downloads the image and hands it to the app; tells the outcome through [host]. */
-    private fun send(host: PanelHost, urls: List<String>, title: String, link: String?) {
+    fun send(host: PanelHost, image: ImagePreview) {
         if (sending) return
         sending = true
         val input = host.inputSession
@@ -143,9 +215,15 @@ class ImagesModel private constructor(private val appContext: Context, private v
             try {
                 reporting(host, "Envoi impossible.") {
                     withContext(Dispatchers.IO) { SharedMedia.cleanOld(appContext) }
-                    val image = ImageSender.prepareFirst(appContext, urls)
-                    if (host.inputSession != input) ImageSender.FIELD_CHANGED
-                    else ImageSender.deliver(host, image, title.ifBlank { "Image" }, link)
+                    val shared = ImageSender.prepareFirst(appContext, image.sources)
+                    if (host.inputSession != input) {
+                        ImageSender.FIELD_CHANGED
+                    } else {
+                        val message = ImageSender.deliver(host, shared, image.title.ifBlank { "Image" }, image.link)
+                        // Done: back to the images.
+                        if (preview == image) preview = null
+                        message
+                    }
                 }
             } finally {
                 sending = false
@@ -153,18 +231,19 @@ class ImagesModel private constructor(private val appContext: Context, private v
         }
     }
 
-    fun toggleFavorite(host: PanelHost, picture: PagePicture) {
-        val known = store.favorites.value.any { it.id == picture.id }
+    fun toggleFavorite(host: PanelHost, image: ImagePreview) {
+        val known = store.favorites.value.any { it.id == image.id }
         scope.launch {
             reporting(host, "Impossible d'ajouter aux favoris.") {
-                if (known) store.remove(picture.id, favorite = true)
-                else store.addFavorite(picture.id, picture.title, picture.urls, picture.link)
+                if (known) store.remove(image.id, favorite = true)
+                else store.addFavorite(image.id, image.title, image.sources, image.link)
                 if (known) "Retirée des favoris" else "Ajoutée aux favoris"
             }
         }
     }
 
     fun remove(host: PanelHost, image: SavedImage) {
+        preview = null
         scope.launch {
             reporting(host, "Suppression impossible.") {
                 store.remove(image.id, image.isFavorite)
@@ -189,9 +268,6 @@ class ImagesModel private constructor(private val appContext: Context, private v
 
     companion object {
         private const val MAX_RECENT_SEARCHES = 8
-
-        /** One after the other: the original replaces its reduced copy once downloaded. */
-        private val LOOKUP_DELAYS_MS = longArrayOf(400, 600, 1000, 2000)
 
         private var instance: ImagesModel? = null
 

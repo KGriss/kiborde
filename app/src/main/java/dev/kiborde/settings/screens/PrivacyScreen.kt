@@ -50,8 +50,8 @@ fun PrivacyScreen(prefs: Prefs, onBack: () -> Unit) {
         )
         InfoCard(
             "Internet ne sert qu'au traducteur, à la recherche d'images et au mini-navigateur, quand vous les ouvrez. " +
-                "Le texte à traduire part vers le service de traduction. Une recherche d'images est envoyée au moteur choisi, Google par défaut, " +
-                "qui peut déposer des cookies comme dans un navigateur.",
+                "Le texte à traduire part vers le service de traduction. Une recherche d'images est envoyée à Bing, " +
+                "ou à Openverse quand Bing ne répond pas ; les images sont chargées depuis leur site.",
             icon = Icons.Outlined.Language,
         )
         InfoCard(
@@ -64,7 +64,7 @@ fun PrivacyScreen(prefs: Prefs, onBack: () -> Unit) {
         BoolPrefRow(prefs, prefs::incognito, "Mode incognito", "Tant que ce mode est actif, rien n'est retenu : ni mots, ni textes copiés, ni emoji récents, ni recherches d'images. Les champs de mot de passe ne sont jamais appris.")
 
         SectionHeader("Effacer")
-        ActionRow("Effacer les données de navigation", "Cookies et pages du mini-navigateur et de la recherche d'images, images téléchargées. Vos images favorites sont conservées.") { confirm = Wipe.Online }
+        ActionRow("Effacer les données de navigation", "Cookies et pages du mini-navigateur, images téléchargées. Vos images favorites sont conservées.") { confirm = Wipe.Online }
         ActionRow("Effacer les données apprises", "Supprime l'historique des mots et des enchaînements appris. Votre dictionnaire personnel est conservé.") { confirm = Wipe.Learned }
         ActionRow("Effacer l'historique du presse-papiers", "Supprime tous les éléments mémorisés, y compris épinglés.") { confirm = Wipe.Clipboard }
     }

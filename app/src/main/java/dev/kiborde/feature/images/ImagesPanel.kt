@@ -1,10 +1,11 @@
 package dev.kiborde.feature.images
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +17,10 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -29,7 +34,9 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.PhotoLibrary
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +47,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,8 +58,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import dev.kiborde.feature.browser.PageProgress
-import dev.kiborde.feature.browser.PageView
+import coil3.request.CachePolicy
+import coil3.request.ImageRequest
 import dev.kiborde.feature.net.FakeTextField
 import dev.kiborde.feature.net.Images
 import dev.kiborde.feature.net.PanelButton
@@ -65,9 +73,8 @@ import dev.kiborde.panel.PanelHost
 import dev.kiborde.panel.PanelId
 
 /**
- * Image search: the results page of the user's engine (Google Images by default), above the keys.
- * Opening an image there offers to send it to the app. Also the images kept from earlier, and those
- * imported from the gallery.
+ * Image search: a grid of results drawn by the keyboard. Touching an image shows it in large, and it
+ * is sent from there. Also the images kept from earlier, and those imported from the gallery.
  */
 object ImagesPanel : KeyboardPanel {
     override val id = PanelId.IMAGES
@@ -78,35 +85,19 @@ object ImagesPanel : KeyboardPanel {
     override fun Content(host: PanelHost, compact: Boolean) {
         val model = remember { ImagesModel.get(host) }
         val editor = remember(host) { model.SearchEditor(host) }
-        val session = model.session
         DisposableEffect(model) {
-            session.onMessage = host::showMessage
-            session.onTouchEnd = model::lookForPicture
-            // The search box of the page: ours does the same, and the keys reach it.
-            session.onFieldFocus = { focused ->
-                if (focused) {
-                    session.leaveField()
-                    editor.start()
-                }
-            }
-            if (model.query.isBlank() && model.tab == ImageTab.SEARCH) editor.start()
+            if (model.search == null && model.tab == ImageTab.SEARCH) editor.start()
             onDispose {
                 editor.stop()
-                session.onMessage = {}
-                session.onTouchEnd = {}
-                session.onFieldFocus = {}
-                model.selected = null
-                session.detach()
+                model.preview = null
             }
-        }
-        // Back to the results, or on to another page: the image is no longer there.
-        LaunchedEffect(session.url, session.loading) { if (model.picture != null) model.lookForPicture() }
-        LaunchedEffect(session.target) {
-            session.target?.let { if (it.isImage) model.pick(it.url) }
-            session.target = null
         }
 
         Column(Modifier.fillMaxSize().background(Color(host.theme.value.background))) {
+            model.preview?.let {
+                Preview(host, model, it)
+                return@Column
+            }
             TopRow(host, model, editor)
             if (model.editing && model.recentSearches.isNotEmpty()) RecentSearches(host, model, editor)
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -122,18 +113,11 @@ object ImagesPanel : KeyboardPanel {
     @Composable
     private fun TopRow(host: PanelHost, model: ImagesModel, editor: ImagesModel.SearchEditor) {
         val theme = host.theme.value
-        val session = model.session
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!model.editing && model.tab == ImageTab.SEARCH && session.canGoBack) {
-                PanelButton(host, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Page précédente") {
-                    model.dismissPicture()
-                    session.goBack()
-                }
-            }
             FakeTextField(
                 host = host,
                 text = model.query,
@@ -167,7 +151,7 @@ object ImagesPanel : KeyboardPanel {
             selected = open,
         ) {
             editor.stop()
-            model.selected = null
+            model.preview = null
             model.tab = if (open) ImageTab.SEARCH else tab
         }
     }
@@ -195,67 +179,184 @@ object ImagesPanel : KeyboardPanel {
 
     @Composable
     private fun SearchResults(host: PanelHost, model: ImagesModel) {
-        if (model.session.isBlank) {
-            Hint(host, "Tapez votre recherche, puis touchez une image pour l'envoyer.")
+        val search = model.search
+        if (search == null) {
+            Hint(host, "Tapez votre recherche, puis touchez une image pour la voir en grand.")
             return
         }
         Column {
-            PageProgress(host, model.session)
-            Box(Modifier.weight(1f)) { PageView(host, model.session) }
-            model.picture?.let { picture ->
-                val favorites by model.store.favorites.collectAsState()
-                ActionBar(host, model, picture.urls.last(), picture.title, picture.link, onSend = { model.send(host, picture) }, onClose = model::dismissPicture) {
-                    val starred = favorites.any { it.id == picture.id }
-                    PanelButton(
-                        host,
-                        icon = if (starred) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                        contentDescription = if (starred) "Retirer des favoris" else "Ajouter aux favoris",
-                        selected = starred,
-                    ) { model.toggleFavorite(host, picture) }
-                }
+            if (!model.editing) Filters(host, model)
+            when {
+                model.results.isNotEmpty() -> ResultGrid(host, model, search)
+                model.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Spinner(host) }
+                model.error != null -> Failure(host, model, Modifier.fillMaxSize())
+                else -> Hint(host, "Aucune image pour « ${search.query} ».")
             }
         }
     }
 
-    /** What can be done with an image; [extra] is the button that depends on where it is. */
     @Composable
-    private fun ActionBar(
-        host: PanelHost,
-        model: ImagesModel,
-        thumbnail: Any,
-        title: String,
-        link: String?,
-        onSend: () -> Unit,
-        onClose: () -> Unit,
-        extra: @Composable () -> Unit,
-    ) {
-        val theme = host.theme.value
-        Row(
-            Modifier.fillMaxWidth().background(Color(theme.background)).padding(6.dp),
+    private fun Filters(host: PanelHost, model: ImagesModel) {
+        LazyRow(
+            Modifier.fillMaxWidth().padding(bottom = 4.dp),
+            contentPadding = PaddingValues(horizontal = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            AsyncImage(
-                model = thumbnail,
-                contentDescription = null,
-                imageLoader = Images.loader(host.context),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(theme.keyColor()),
-            )
-            Text(
-                title, color = theme.textColor(), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            extra()
-            if (link != null) {
-                PanelButton(host, icon = Icons.Filled.Link, contentDescription = "Insérer le lien") { host.commitText(link) }
+            items(ImageFilter.entries) { filter ->
+                PanelChip(host, filter.label, selected = filter == model.filter) { model.filterBy(filter) }
             }
-            PanelButton(
-                host, label = if (model.sending) "Envoi…" else "Envoyer", icon = Icons.AutoMirrored.Filled.Send,
-                primary = true, enabled = !model.sending, onClick = onSend,
-            )
-            PanelButton(host, icon = Icons.Filled.Close, contentDescription = "Fermer", onClick = onClose)
         }
+    }
+
+    @Composable
+    private fun ResultGrid(host: PanelHost, model: ImagesModel, search: ImageSearch) {
+        val grid = model.grid
+        // The next results are asked for before the end is in sight.
+        LaunchedEffect(grid, search) {
+            snapshotFlow {
+                val last = grid.layoutInfo.visibleItemsInfo.maxOfOrNull { it.index } ?: 0
+                // An error waits for the user: no endless retries.
+                !model.loading && model.error == null && last >= model.results.size - PRELOAD
+            }.collect { if (it) model.loadMore() }
+        }
+        LazyVerticalStaggeredGrid(
+            columns = StaggeredGridCells.Adaptive(104.dp),
+            state = grid,
+            contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalItemSpacing = 6.dp,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (search.isFallback) {
+                item(span = StaggeredGridItemSpan.FullLine) {
+                    Text("Bing ne répond pas : images libres d'Openverse.", color = host.theme.value.hintColor(), fontSize = 12.sp)
+                }
+            }
+            items(model.results, key = { it.url }) { image ->
+                val ratio = if (image.width > 0 && image.height > 0) image.width.toFloat() / image.height else 1f
+                Tile(host, image.thumbnail, image.title, ratio.coerceIn(MIN_RATIO, MAX_RATIO)) { model.preview = ImagePreview(image) }
+            }
+            if (model.loading) {
+                item(span = StaggeredGridItemSpan.FullLine) {
+                    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) { Spinner(host) }
+                }
+            } else if (model.error != null) {
+                item(span = StaggeredGridItemSpan.FullLine) { Failure(host, model, Modifier.fillMaxWidth()) }
+            }
+        }
+    }
+
+    @Composable
+    private fun Tile(host: PanelHost, model: Any, title: String, ratio: Float, onClick: () -> Unit) {
+        AsyncImage(
+            model = imageRequest(host, model),
+            contentDescription = title.ifBlank { "Image" },
+            imageLoader = Images.loader(host.context),
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(ratio)
+                .clip(RoundedCornerShape(12.dp))
+                .background(host.theme.value.keyColor())
+                .clickable { host.keyFeedback(); onClick() },
+        )
+    }
+
+    /** In incognito, nothing of what was looked at stays on the disk. */
+    private fun imageRequest(host: PanelHost, data: Any): ImageRequest = ImageRequest.Builder(host.context)
+        .data(data)
+        .diskCachePolicy(if (host.prefs.incognito) CachePolicy.DISABLED else CachePolicy.ENABLED)
+        .build()
+
+    @Composable
+    private fun Spinner(host: PanelHost) {
+        CircularProgressIndicator(Modifier.size(28.dp), color = host.theme.value.accentColor(), strokeWidth = 3.dp)
+    }
+
+    @Composable
+    private fun Failure(host: PanelHost, model: ImagesModel, modifier: Modifier) {
+        Column(
+            modifier.padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        ) {
+            Text(model.error.orEmpty(), color = host.theme.value.hintColor(), fontSize = 13.sp, textAlign = TextAlign.Center)
+            PanelButton(host, label = "Réessayer", icon = Icons.Filled.Refresh) { model.loadMore() }
+        }
+    }
+
+    // ================================================================== preview
+
+    /** The image in large, and what can be done with it. */
+    @Composable
+    private fun Preview(host: PanelHost, model: ImagesModel, image: ImagePreview) {
+        val theme = host.theme.value
+        Column(Modifier.fillMaxSize().padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PanelButton(host, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour aux images") { model.preview = null }
+                Column(Modifier.weight(1f)) {
+                    if (image.title.isNotBlank()) {
+                        Text(image.title, color = theme.textColor(), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(image.detail, color = theme.hintColor(), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            Box(
+                Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(theme.keyColor()),
+                contentAlignment = Alignment.Center,
+            ) {
+                // The reduced copy is there at once; the original covers it when it arrives, if it does.
+                var complete by remember(image) { mutableStateOf(false) }
+                if (!complete) {
+                    image.sources.drop(1).forEach { LargeImage(host, it, null) {} }
+                }
+                LargeImage(host, image.saved?.file ?: image.sources.first(), image.title.ifBlank { "Image" }) { complete = true }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (image.saved == null) FavoriteButton(host, model, image) else DeleteButton(host, model, image.saved)
+                image.link?.let { link ->
+                    PanelButton(host, icon = Icons.Filled.Link, contentDescription = "Insérer le lien") { host.commitText(link) }
+                }
+                PanelButton(
+                    host, label = if (model.sending) "Envoi…" else "Envoyer", icon = Icons.AutoMirrored.Filled.Send,
+                    primary = true, enabled = !model.sending, modifier = Modifier.weight(1f),
+                ) { model.send(host, image) }
+            }
+        }
+    }
+
+    @Composable
+    private fun LargeImage(host: PanelHost, data: Any, description: String?, onLoaded: () -> Unit) {
+        AsyncImage(
+            model = imageRequest(host, data),
+            contentDescription = description,
+            imageLoader = Images.loader(host.context),
+            contentScale = ContentScale.Fit,
+            onSuccess = { onLoaded() },
+            modifier = Modifier.fillMaxSize(),
+        )
+    }
+
+    @Composable
+    private fun FavoriteButton(host: PanelHost, model: ImagesModel, image: ImagePreview) {
+        val favorites by model.store.favorites.collectAsState()
+        val starred = favorites.any { it.id == image.id }
+        PanelButton(
+            host,
+            icon = if (starred) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            contentDescription = if (starred) "Retirer des favoris" else "Ajouter aux favoris",
+            selected = starred,
+        ) { model.toggleFavorite(host, image) }
+    }
+
+    /** Nothing brings the image back: a second tap confirms. */
+    @Composable
+    private fun DeleteButton(host: PanelHost, model: ImagesModel, image: SavedImage) {
+        var confirming by remember(image) { mutableStateOf(false) }
+        PanelButton(
+            host, label = if (confirming) "Supprimer ?" else null, icon = Icons.Filled.DeleteOutline,
+            contentDescription = "Supprimer", selected = confirming,
+        ) { if (confirming) model.remove(host, image) else confirming = true }
     }
 
     // ================================================================== stored images
@@ -264,50 +365,19 @@ object ImagesPanel : KeyboardPanel {
     private fun SavedImages(host: PanelHost, model: ImagesModel, favorites: Boolean) {
         val images by (if (favorites) model.store.favorites else model.store.mine).collectAsState()
         if (favorites && images.isEmpty()) {
-            Hint(host, "Aucun favori pour l'instant.\nOuvrez une image trouvée, puis touchez son cœur.")
+            Hint(host, "Aucun favori pour l'instant.\nTouchez une image trouvée, puis son cœur.")
             return
         }
-        Column {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(96.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
-            ) {
-                if (!favorites) item { ImportTile(host) }
-                items(images, key = { it.id }) { image ->
-                    AsyncImage(
-                        model = image.file,
-                        contentDescription = image.title.ifBlank { "Image" },
-                        imageLoader = Images.loader(host.context),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(host.theme.value.keyColor())
-                            .combinedClickable(
-                                onLongClick = { host.keyFeedback(); model.selected = image },
-                                onClick = { host.keyFeedback(); model.send(host, image) },
-                            ),
-                    )
-                }
-            }
-            model.selected?.let { image ->
-                ActionBar(host, model, image.file, image.title, image.remoteUrl, onSend = { model.send(host, image) }, onClose = { model.selected = null }) {
-                    // Nothing brings the image back: a second tap confirms.
-                    var confirming by remember(image.id) { mutableStateOf(false) }
-                    PanelButton(
-                        host, label = if (confirming) "Supprimer ?" else null, icon = Icons.Filled.DeleteOutline,
-                        contentDescription = "Supprimer", selected = confirming,
-                    ) {
-                        if (confirming) {
-                            model.selected = null
-                            model.remove(host, image)
-                        } else {
-                            confirming = true
-                        }
-                    }
-                }
+        LazyVerticalGrid(
+            columns = GridCells.Adaptive(104.dp),
+            contentPadding = PaddingValues(start = 6.dp, end = 6.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            if (!favorites) item { ImportTile(host) }
+            items(images, key = { it.id }) { image ->
+                Tile(host, image.file, image.title, ratio = 1f) { model.preview = ImagePreview(image) }
             }
         }
     }
@@ -320,7 +390,7 @@ object ImagesPanel : KeyboardPanel {
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color(theme.keyBackgroundPressed))
-                .combinedClickable { host.keyFeedback(); ImportImagesActivity.launch(host.context) },
+                .clickable { host.keyFeedback(); ImportImagesActivity.launch(host.context) },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
         ) {
@@ -335,4 +405,10 @@ object ImagesPanel : KeyboardPanel {
             Text(message, color = host.theme.value.hintColor(), fontSize = 13.sp, textAlign = TextAlign.Center)
         }
     }
+    /** Results left below the screen when the next ones are asked for. */
+    private const val PRELOAD = 12
+
+    /** A panorama or a long strip is cropped: it would fill the grid alone. */
+    private const val MIN_RATIO = 0.5f
+    private const val MAX_RATIO = 2f
 }

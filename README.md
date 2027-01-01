@@ -57,7 +57,7 @@ voyez [Confidentialité](#confidentialité).
 - **Presse-papiers** : historique, éléments épinglés, collage rapide.
 - **Traducteur** : écrivez en français, insérez la traduction (MyMemory, puis Lingva en secours, ou votre serveur
   LibreTranslate).
-- **Images** : recherche sur Google Images (ou Bing, DuckDuckGo, Qwant) sans quitter le clavier, favoris et images à envoyer.
+- **Images** : recherche dans une grille intégrée au clavier (images, GIF, dessins), aperçu avant l'envoi, favoris et images à envoyer.
 - **Mini-navigateur** : trouvez une page et insérez son lien sans quitter la conversation.
 - **Édition** : flèches, sélection, copier, couper, coller. **Dictée** avec le service vocal du téléphone.
 
@@ -87,7 +87,7 @@ doigts ([détails et limites](engine/BENCHMARK.md)).
 - Pas de publicité, pas de compte, pas de statistiques d'usage.
 - Internet ne sert qu'aux panneaux que vous ouvrez :
   - le **traducteur** envoie au service de traduction le texte à traduire ;
-  - la **recherche d'images** ouvre la page du moteur choisi (Google Images par défaut), comme un navigateur ;
+  - la **recherche d'images** interroge Bing, ou Openverse quand Bing ne répond pas, puis charge les images depuis leur site ;
   - le **navigateur** visite les pages que vous demandez.
 - La **dictée** passe par le service vocal du téléphone, qui peut envoyer votre voix à son éditeur.
 

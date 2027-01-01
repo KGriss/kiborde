@@ -2,7 +2,6 @@ package dev.kiborde.prefs
 
 import android.content.Context
 import android.content.SharedPreferences
-import dev.kiborde.feature.images.ImageEngines
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -124,9 +123,6 @@ class Prefs private constructor(context: Context) {
     var libreTranslateUrl by StringPref(K.LIBRETRANSLATE_URL, "https://libretranslate.com")
     var libreTranslateApiKey by StringPref(K.LIBRETRANSLATE_API_KEY, "")
     var browserSearchEngine by StringPref(K.BROWSER_SEARCH_ENGINE, "https://duckduckgo.com/?q=%s")
-    /** Address of the results page of the image search, with %s for the query. */
-    var imageSearchEngine by StringPref(K.IMAGE_SEARCH_ENGINE, ImageEngines.DEFAULT)
-
     /** Last image searches, most recent first, separated by newlines. */
     var imageRecentSearches by StringPref(K.IMAGE_RECENT_SEARCHES, "")
     var skinTone by StringPref(K.SKIN_TONE, "")
@@ -190,7 +186,6 @@ class Prefs private constructor(context: Context) {
         const val LIBRETRANSLATE_URL = "libretranslate_url"
         const val LIBRETRANSLATE_API_KEY = "libretranslate_api_key"
         const val BROWSER_SEARCH_ENGINE = "browser_search_engine"
-        const val IMAGE_SEARCH_ENGINE = "image_search_engine"
         const val IMAGE_RECENT_SEARCHES = "image_recent_searches"
         const val SKIN_TONE = "skin_tone"
         const val ONBOARDING_DONE = "onboarding_done"
@@ -227,8 +222,8 @@ class Prefs private constructor(context: Context) {
 
         /** Stored here too, but not settings: nobody has to rebuild the keyboard for them. */
         private val HISTORIES = setOf("emoji_recents", "kaomoji_recents", K.IMAGE_RECENT_SEARCHES)
-        /** Settings of the meme bank, removed in v0.6. */
-        private val OBSOLETE = listOf("meme_subreddits", "meme_recent_searches")
+        /** Settings of the meme bank, removed in v0.6, and engine of the image search of v0.6.0. */
+        private val OBSOLETE = listOf("meme_subreddits", "meme_recent_searches", "image_search_engine")
 
         @Volatile
         private var instance: Prefs? = null
