@@ -10,16 +10,12 @@ object OnlineData {
 
     /** Erases cookies, site data and downloaded images; favorites and own images are kept. */
     suspend fun clear(context: Context) {
-        runCatching { BrowserSession.get(context).clearData() }
+        runCatching { BrowserSession.clearAll(context) }
         Images.loader(context).memoryCache?.clear()
         withContext(Dispatchers.IO) {
             runCatching { Images.loader(context).diskCache?.clear() }
             runCatching { Http.client(context).cache?.evictAll() }
-            context.cacheDir.resolve(MEME_TEMPLATES).deleteRecursively()
             SharedMedia.dir(context).deleteRecursively()
         }
     }
-
-    /** Images opened in the meme creator, in the cache folder. */
-    const val MEME_TEMPLATES = "meme_templates"
 }

@@ -55,7 +55,7 @@ OkHttp contient aussi la Public Suffix List de Mozilla (https://publicsuffix.org
 
 # Services en ligne
 
-Les fonctions optionnelles du traducteur, de la banque de mèmes et du mini-navigateur contactent des services tiers uniquement quand vous les utilisez : MyMemory, LibreTranslate, Lingva, Imgflip, Memegen, Lemmy, Reddit, meme-api.com et le moteur de recherche que vous avez choisi. Leurs conditions d'utilisation et leurs politiques de confidentialité s'appliquent.
+Les fonctions optionnelles du traducteur, de la recherche d'images et du mini-navigateur contactent des services tiers uniquement quand vous les utilisez : MyMemory, LibreTranslate, Lingva et les moteurs de recherche que vous avez choisis. Leurs conditions d'utilisation et leurs politiques de confidentialité s'appliquent.
 
 # Texte de la licence Unicode v3
 

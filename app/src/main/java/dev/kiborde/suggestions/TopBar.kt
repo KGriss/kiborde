@@ -37,7 +37,7 @@ import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.EmojiEmotions
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.Public
@@ -368,7 +368,7 @@ private fun iconFor(item: ToolbarAction): ImageVector = when (item) {
     ToolbarAction.EMOJI -> Icons.Outlined.EmojiEmotions
     ToolbarAction.CLIPBOARD -> Icons.Outlined.ContentPaste
     ToolbarAction.TRANSLATE -> Icons.Outlined.Translate
-    ToolbarAction.MEMES -> Icons.Outlined.Image
+    ToolbarAction.IMAGES -> Icons.Outlined.ImageSearch
     ToolbarAction.BROWSER -> Icons.Outlined.Public
     ToolbarAction.TEXT_EDIT -> Icons.Outlined.OpenWith
     ToolbarAction.KAOMOJI -> Icons.Outlined.TagFaces
@@ -381,7 +381,7 @@ private fun labelFor(item: ToolbarAction): String = stringResource(
         ToolbarAction.EMOJI -> R.string.panel_emoji
         ToolbarAction.CLIPBOARD -> R.string.panel_clipboard
         ToolbarAction.TRANSLATE -> R.string.panel_translate
-        ToolbarAction.MEMES -> R.string.panel_memes
+        ToolbarAction.IMAGES -> R.string.panel_images
         ToolbarAction.BROWSER -> R.string.panel_browser
         ToolbarAction.TEXT_EDIT -> R.string.panel_text_edit
         ToolbarAction.KAOMOJI -> R.string.panel_kaomoji
@@ -395,7 +395,7 @@ private fun panelTitle(panel: PanelId): String = when (panel) {
     PanelId.EMOJI -> stringResource(R.string.panel_emoji)
     PanelId.CLIPBOARD -> stringResource(R.string.panel_clipboard)
     PanelId.TRANSLATE -> stringResource(R.string.panel_translate)
-    PanelId.MEMES -> stringResource(R.string.panel_memes)
+    PanelId.IMAGES -> stringResource(R.string.panel_images)
     PanelId.BROWSER -> stringResource(R.string.panel_browser)
     PanelId.TEXT_EDIT -> stringResource(R.string.panel_text_edit)
     PanelId.KAOMOJI -> stringResource(R.string.panel_kaomoji)

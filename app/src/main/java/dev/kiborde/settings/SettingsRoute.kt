@@ -30,7 +30,7 @@ enum class SettingsRoute(
     Gestures("Gestes", "Saisie gestuelle, curseur sur la barre d'espace", Icons.Outlined.Gesture, Home),
     Toolbar("Barre d'outils", "Choisir et ordonner les raccourcis", Icons.Outlined.ViewModule, Home),
     Clipboard("Presse-papiers", "Historique et durée de conservation", Icons.Outlined.ContentPaste, Home),
-    Extras("Traducteur, mèmes et navigateur", "Fournisseurs et moteur de recherche", Icons.Outlined.Translate, Home),
+    Extras("Traducteur, images et navigateur", "Fournisseurs et moteur de recherche", Icons.Outlined.Translate, Home),
     Dictionary("Dictionnaire personnel", "Mots, liste noire et raccourcis de texte", Icons.AutoMirrored.Outlined.MenuBook, Home),
     Privacy("Confidentialité", "Données locales, mode incognito, effacement", Icons.Outlined.Lock, Home),
     Backup("Sauvegarde", "Exporter et importer vos réglages", Icons.Outlined.Backup, Home),

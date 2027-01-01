@@ -34,7 +34,7 @@ import dev.kiborde.panel.PanelHost
 import dev.kiborde.theme.KeyboardTheme
 
 /*
- * Small UI atoms shared by the online panels (translator, memes, browser).
+ * Small UI atoms shared by the online panels (translator, images, browser).
  * They are deliberately compact (no 48 dp minimum touch target padding) because panels live in
  * a ~260 dp tall keyboard area, and they play the keyboard's key feedback on every tap.
  */

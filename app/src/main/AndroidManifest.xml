@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Network is only used on explicit user action: translator, memes, mini browser. -->
+    <!-- Network is only used on explicit user action: translator, image search, mini browser. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Voice typing (asked at runtime, only when the user taps the microphone). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
@@ -61,9 +61,9 @@
             </intent-filter>
         </activity>
 
-        <!-- Invisible trampoline that shows the system Photo Picker for the meme bank ("Mes images"). -->
+        <!-- Invisible trampoline that shows the system Photo Picker for the image panel ("Mes images"). -->
         <activity
-            android:name=".feature.memes.ImportImagesActivity"
+            android:name=".feature.images.ImportImagesActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity=""

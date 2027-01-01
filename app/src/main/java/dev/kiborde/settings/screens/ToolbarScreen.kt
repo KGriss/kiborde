@@ -13,7 +13,7 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.EmojiEmotions
-import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.ImageSearch
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.SentimentSatisfied
@@ -43,7 +43,7 @@ private val AllItems = listOf(
     ToolbarItem("EMOJI", "Emoji", Icons.Outlined.EmojiEmotions),
     ToolbarItem("CLIPBOARD", "Presse-papiers", Icons.Outlined.ContentPaste),
     ToolbarItem("TRANSLATE", "Traducteur", Icons.Outlined.Translate),
-    ToolbarItem("MEMES", "Mèmes", Icons.Outlined.Image),
+    ToolbarItem("IMAGES", "Recherche d'images", Icons.Outlined.ImageSearch),
     ToolbarItem("BROWSER", "Navigateur", Icons.Outlined.Language),
     ToolbarItem("TEXT_EDIT", "Édition de texte", Icons.Outlined.TextFields),
     ToolbarItem("KAOMOJI", "Kaomoji", Icons.Outlined.SentimentSatisfied),

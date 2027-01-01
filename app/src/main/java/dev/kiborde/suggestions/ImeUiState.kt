@@ -10,14 +10,14 @@ import dev.kiborde.panel.PanelRegistry
 import dev.kiborde.theme.KeyboardTheme
 
 /** Entries of the toolbar (pref `toolbarItems`). */
-enum class ToolbarAction { EMOJI, CLIPBOARD, TRANSLATE, MEMES, BROWSER, TEXT_EDIT, KAOMOJI, VOICE;
+enum class ToolbarAction { EMOJI, CLIPBOARD, TRANSLATE, IMAGES, BROWSER, TEXT_EDIT, KAOMOJI, VOICE;
 
     /** The panel opened by this action, null for actions (VOICE). */
     val panel: PanelId? get() = when (this) {
         EMOJI -> PanelId.EMOJI
         CLIPBOARD -> PanelId.CLIPBOARD
         TRANSLATE -> PanelId.TRANSLATE
-        MEMES -> PanelId.MEMES
+        IMAGES -> PanelId.IMAGES
         BROWSER -> PanelId.BROWSER
         TEXT_EDIT -> PanelId.TEXT_EDIT
         KAOMOJI -> PanelId.KAOMOJI
@@ -68,7 +68,7 @@ class ImeUiState {
 
     /** Nothing typed before the cursor: the toolbar is shown instead of an empty strip. */
     var contextEmpty by mutableStateOf(true)
-    var toolbarItems by mutableStateOf(ToolbarAction.parse("EMOJI,CLIPBOARD,TRANSLATE,MEMES,BROWSER,TEXT_EDIT,VOICE"))
+    var toolbarItems by mutableStateOf(ToolbarAction.parse("EMOJI,CLIPBOARD,TRANSLATE,IMAGES,BROWSER,TEXT_EDIT,VOICE"))
     var panel by mutableStateOf(PanelId.KEYBOARD)
     var internalEditor by mutableStateOf<InternalEditor?>(null)
     var voiceListening by mutableStateOf(false)

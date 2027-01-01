@@ -1,29 +1,12 @@
 package dev.kiborde.settings.screens
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.InputChip
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
+import dev.kiborde.feature.images.ImageEngines
 import dev.kiborde.feature.translate.Languages
 import dev.kiborde.prefs.Prefs
 import dev.kiborde.settings.ui.ChoiceRow
@@ -32,7 +15,6 @@ import dev.kiborde.settings.ui.SectionHeader
 import dev.kiborde.settings.ui.SettingsPage
 import dev.kiborde.settings.ui.StringChoicePrefRow
 import dev.kiborde.settings.ui.TextFieldRow
-import dev.kiborde.settings.ui.csv
 import dev.kiborde.settings.ui.observed
 
 private val Providers = listOf(
@@ -56,8 +38,8 @@ private const val CUSTOM_ENGINE = "custom"
 @Composable
 fun ExtrasScreen(prefs: Prefs, onBack: () -> Unit) {
     val provider = prefs::translatorProvider.observed(prefs)
-    SettingsPage("Traducteur, mèmes et navigateur", onBack) {
-        InfoCard("Ces fonctions utilisent Internet uniquement quand vous les ouvrez et lancez une action (traduire, chercher un mème, charger une page).")
+    SettingsPage("Traducteur, images et navigateur", onBack) {
+        InfoCard("Ces fonctions utilisent Internet uniquement quand vous les ouvrez et lancez une action (traduire, chercher une image, charger une page).")
 
         SectionHeader("Traducteur")
         StringChoicePrefRow(prefs, prefs::translatorProvider, "Fournisseur", Providers)
@@ -75,9 +57,9 @@ fun ExtrasScreen(prefs: Prefs, onBack: () -> Unit) {
         SectionHeader("Mini-navigateur")
         SearchEngineSection(prefs)
 
-        SectionHeader("Banque de mèmes")
-        InfoCard("Modèles : Imgflip et Memegen. Fil du jour et recherche : plusieurs communautés Lemmy, et les subreddits ci-dessous (par meme-api.com quand Reddit refuse).")
-        SubredditsSection(prefs)
+        SectionHeader("Recherche d'images")
+        StringChoicePrefRow(prefs, prefs::imageSearchEngine, "Moteur de recherche d'images", ImageEngines.ALL)
+        InfoCard("La page de résultats du moteur s'ouvre dans le clavier. Touchez une image, puis « Envoyer ».")
     }
 }
 
@@ -102,44 +84,5 @@ private fun SearchEngineSection(prefs: Prefs) {
             supporting = if ("%s" in url) "%s sera remplacé par la recherche." else "L'adresse doit contenir %s à l'endroit de la recherche.",
             keyboardType = KeyboardType.Uri,
         )
-    }
-}
-
-private val SubredditRegex = Regex("^[A-Za-z0-9_]{2,21}$")
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SubredditsSection(prefs: Prefs) {
-    val subs = prefs::memeSubreddits.observed(prefs).csv()
-    var input by rememberSaveable { mutableStateOf("") }
-    fun save(list: List<String>) { prefs.memeSubreddits = list.joinToString(",") }
-    fun add() {
-        val name = input.trim().removePrefix("/").removePrefix("r/").trim()
-        if (SubredditRegex.matches(name) && subs.none { it.equals(name, ignoreCase = true) }) {
-            save(subs + name); input = ""
-        }
-    }
-    FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        subs.forEach { s ->
-            InputChip(
-                selected = false, onClick = { save(subs - s) },
-                label = { Text("r/$s") },
-                trailingIcon = { Icon(Icons.Filled.Close, contentDescription = "Retirer r/$s") },
-            )
-        }
-    }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        OutlinedTextField(
-            value = input, onValueChange = { input = it }, singleLine = true,
-            label = { Text("Ajouter un subreddit") }, prefix = { Text("r/") },
-            modifier = Modifier.weight(1f),
-        )
-        IconButton(onClick = ::add) { Icon(Icons.Filled.Add, contentDescription = "Ajouter") }
-    }
-    TextButton(onClick = { prefs.memeSubreddits = Prefs.DEFAULT_MEME_SUBREDDITS }, Modifier.padding(horizontal = 8.dp)) {
-        Text("Rétablir la liste par défaut")
     }
 }
