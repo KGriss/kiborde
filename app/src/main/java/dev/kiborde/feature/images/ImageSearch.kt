@@ -13,6 +13,7 @@ import java.net.URLEncoder
  * @property reduced copy kept by the search engine: serves when the site of [url] refuses to give it.
  * @property width size of the original, 0 when unknown (so is [height]).
  * @property page address of the page the image is in.
+ * @property animated copy of a GIF kept by the search engine, moving unlike [thumbnail] and [reduced].
  */
 data class FoundImage(
     val url: String,
@@ -22,7 +23,10 @@ data class FoundImage(
     val width: Int,
     val height: Int,
     val page: String,
+    val animated: String? = null,
 ) {
+    val isGif: Boolean get() = animated != null || url.substringBefore('?').endsWith(".gif", ignoreCase = true)
+
     /** "example.org". */
     val site: String get() = runCatching { URI(page).host }.getOrNull().orEmpty().removePrefix("www.")
 }
@@ -77,6 +81,7 @@ internal class Bing(private val market: String) : ImageSource {
             width = WIDTH.find(details)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
             height = HEIGHT.find(details)?.groupValues?.get(1)?.toIntOrNull() ?: 0,
             page = o.optString("purl"),
+            animated = secure(o.optString("bmurl")).takeIf { it.startsWith("https://") },
         )
     }
 
@@ -143,7 +148,8 @@ class ImageSearch internal constructor(
     suspend fun more(): List<FoundImage> {
         if (isComplete) return emptyList()
         val page = source?.let { load(it, next!!) } ?: firstPage()
-        val images = page.images.filter { known.add(it.url) }
+        // Bing also gives a few still images for the GIF filter.
+        val images = page.images.filter { (filter != ImageFilter.GIF || it.isGif) && known.add(it.url) }
         next = page.next
         // Past its last result, Bing gives the last ones again.
         isComplete = next == null || images.isEmpty()

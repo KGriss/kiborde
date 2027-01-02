@@ -3,6 +3,8 @@
 
     <!-- Network is only used on explicit user action: translator, image search, mini browser. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- GIFs only move in the image results off mobile data. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Voice typing (asked at runtime, only when the user taps the microphone). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.VIBRATE" />
