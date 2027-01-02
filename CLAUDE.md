@@ -35,8 +35,12 @@ S'y ajoutent un traducteur, une recherche d'images et un mini-navigateur.
 - Un emoji touché dans la barre **remplace** le mot qui l'a fait proposer. Les emojis se cherchent aussi en anglais.
 - Emojis que le téléphone n'a pas : dessinés avec la police livrée (`EmojiText`), environ 10 Mo d'APK. Ne pas passer par
   `EmojiCompat` : essayé, il ne reconnaissait aucun emoji de cette police.
-- Recherche d'images : **la vraie page du moteur** (Google Images par défaut), pas d'API. Une fois la recherche lancée,
-  les touches laissent leur place aux résultats (`KeyboardPanel.hidesIdleKeys`) ; toucher le champ les ramène.
+- Recherche d'images : **grille dessinée par le clavier**, jamais la page web d'un moteur (essayée en v0.6.0, refusée).
+  Un appui ouvre l'aperçu, l'envoi se fait depuis l'aperçu. Une fois la recherche lancée, les touches laissent leur place
+  aux résultats (`KeyboardPanel.hidesIdleKeys`) ; toucher le champ les ramène.
+- Source : Bing (`/images/async`, pas une API officielle), Openverse en secours. **En HTTP/1.1 seulement** : en HTTP/2, Bing
+  ignore la page, le filtre et souvent tout sauf le premier mot, sur Android (pas depuis un PC). L'application s'annonce sous
+  son nom, pas comme un navigateur. Essayer toute source **depuis l'application**, pas seulement depuis le PC.
 - Téléphone en silencieux : ni son **ni vibration** des touches. Le mode vibreur garde les vibrations.
 - Barre d'Android sous le clavier (flèche et globe, navigation par gestes) : **masquée par défaut**, réglage
   « Masquer la barre sous le clavier » (`hideSystemBar`). Visible seulement à partir d'Android 15 : les versions 13 et
@@ -125,7 +129,7 @@ tools/emulator/pref.sh long_press_delay_ms i 300
 | Panneaux | `app/…/panel/PanelHost.kt`, `app/…/feature/*` |
 | Champs internes des panneaux (curseur) | `app/…/panel/TextFieldEditor.kt`, `feature/net/CaretText.kt` |
 | Saisie dans une page web (JavaScript) | `app/…/feature/browser/PageEditor.kt` |
-| Recherche d'images | `app/…/feature/images/` (image ouverte dans la page : `PagePicture.kt`) |
+| Recherche d'images | `app/…/feature/images/` (sources et lecture des réponses : `ImageSearch.kt`) |
 | Emojis : données, police | `tools/emoji/README.md`, `app/…/feature/emoji/EmojiFont.kt` |
 | Tous les réglages | `app/…/prefs/Prefs.kt` (sauvegarde : `settings/data/BackupManager.kt`) |
 
@@ -183,6 +187,7 @@ v0.5.2 : rangée du bas au-dessus de la barre qu'Android dessine sur le clavier 
 v0.5.3 : réglage pour masquer cette barre, actif par défaut (Android 15 et plus).
 v0.6.0 : recherche d'images à la place de la banque de mèmes (favoris et images importées conservés) ; emojis en anglais,
 police d'emojis récents, emoji qui remplace son mot ; espace gardée avant `:` et `;`.
+Depuis, pas encore publié : résultats de la recherche d'images dans une grille du clavier, avec aperçu.
 
 **Pas décidé** : zones de touches dynamiques à la Apple, à ne pas commencer sans l'accord du mainteneur. Utile surtout là où l'autocorrection n'agit pas (noms propres, mots
 inconnus, mots de passe).
@@ -205,8 +210,8 @@ pas pareil (eux/euse, al/aux, client/cliente). Détails dans `engine/BENCHMARK.m
 - Le dernier mot d'un message envoyé sans espace ni ponctuation n'est pas corrigé (voulu).
 - Pas de dictionnaire allemand pour QWERTZ.
 - Les 9 emojis d'Unicode 18 (2026) manquent à la police livrée : cachés si le téléphone ne les a pas.
-- Recherche d'images : l'image ouverte est reconnue à sa place et à sa taille dans la page. Si un moteur change sa page,
-  l'appui long sur une image reste possible. Seul Google a été essayé.
+- Recherche d'images : si Bing change ses pages, `Bing.parse` ne trouve rien et la recherche passe à Openverse (peu de
+  résultats).
 
 **Jamais vérifié sur un vrai téléphone** : vitesse du réseau à deux pistes dans un long texte, relecture en fin
 de phrase, silencieux sans vibration (pas testé sur l'émulateur non plus), emojis récents sous Android 10, envoi d'une image trouvée, marge du bas sous

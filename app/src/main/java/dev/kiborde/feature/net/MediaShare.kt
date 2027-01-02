@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Bitmap
-import android.util.Base64
 import androidx.core.content.FileProvider
 import dev.kiborde.panel.PanelHost
 import kotlinx.coroutines.Dispatchers
@@ -91,7 +90,6 @@ object ImageSender {
      * under a unique name, detecting its real type. Failures are [NetException]s.
      */
     suspend fun prepareFrom(context: Context, urlOrPath: String): SharedImage {
-        if (urlOrPath.startsWith(DATA_SCHEME)) return withContext(Dispatchers.IO) { fromDataUrl(context, urlOrPath) }
         val remote = urlOrPath.startsWith("http://") || urlOrPath.startsWith("https://")
         return if (remote) {
             val tmp = SharedMedia.newFile(context, "tmp")
@@ -121,15 +119,6 @@ object ImageSender {
         throw error ?: NetException(NetError.UNKNOWN, "Image introuvable.")
     }
 
-    /** An image written in the page itself: `data:image/jpeg;base64,...`. */
-    private fun fromDataUrl(context: Context, url: String): SharedImage {
-        val header = url.substringBefore(',')
-        val bytes = if (header.endsWith(";base64")) runCatching { Base64.decode(url.substringAfter(','), Base64.DEFAULT) }.getOrNull() else null
-        val tmp = SharedMedia.newFile(context, "tmp")
-        tmp.writeBytes(bytes ?: throw NetException(NetError.BAD_RESPONSE, "Ce fichier n'est pas une image."))
-        return finalize(context, tmp, header.removePrefix(DATA_SCHEME).substringBefore(';'), "")
-    }
-
     /** Renames [tmp] with the right extension, detecting the type from header / extension. */
     private fun finalize(context: Context, tmp: File, contentType: String?, name: String): SharedImage {
         val header = ByteArray(16)
@@ -150,7 +139,6 @@ object ImageSender {
         return SharedImage(dest, mime)
     }
 
-    private const val DATA_SCHEME = "data:"
     private const val TRANSCODE_SIDE = 2048
 
     /** Re-encodes a still image as PNG (for editors that accept PNG but not the original type). */

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -30,12 +31,14 @@ import androidx.compose.material.icons.filled.Title
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,12 +46,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import dev.kiborde.feature.net.FakeTextField
 import dev.kiborde.feature.net.ImageSender
 import dev.kiborde.feature.net.NetException
 import dev.kiborde.feature.net.PanelButton
+import dev.kiborde.feature.net.accentColor
 import dev.kiborde.feature.net.hintColor
 import dev.kiborde.feature.net.textColor
 import dev.kiborde.panel.InternalEditor
@@ -71,6 +77,8 @@ import kotlinx.coroutines.withContext
 object BrowserPanel : KeyboardPanel {
     override val id = PanelId.BROWSER
     override val aboveKeys = true
+
+    private val ErrorColor = Color(0xFFE57373)
 
     /** Address bar text while editing; the first keystroke replaces the whole URL (like "select all"). */
     private class AddressEditor(private val onSubmit: (String) -> Unit) : TextFieldEditor() {
@@ -261,13 +269,40 @@ object BrowserPanel : KeyboardPanel {
                 }
             }
 
-            PageProgress(host, session)
+            if (session.loading && session.progress < 100) {
+                LinearProgressIndicator(
+                    progress = { session.progress / 100f },
+                    modifier = Modifier.fillMaxWidth().height(2.dp),
+                    color = theme.accentColor(),
+                    trackColor = Color.Transparent,
+                )
+            } else {
+                Box(Modifier.height(2.dp))
+            }
 
             // ---- the page
             Box(Modifier.weight(1f).fillMaxWidth()) {
-                PageView(host, session)
+                val dark = theme.isDark
+                key(session.generation) {
+                    AndroidView(
+                        factory = { session.obtain(dark) },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
                 LaunchedEffect(session) {
                     if (session.isBlank) session.load(UrlResolver.home(host.prefs.browserSearchEngine))
+                }
+
+                session.error?.let { msg ->
+                    Column(
+                        Modifier.fillMaxSize().background(Color(theme.background)).padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Text(msg, color = ErrorColor, fontSize = 13.sp, textAlign = TextAlign.Center)
+                        Box(Modifier.height(8.dp))
+                        PanelButton(host, label = "Réessayer", icon = Icons.Filled.Refresh) { session.reload() }
+                    }
                 }
 
                 session.target?.let { t ->
