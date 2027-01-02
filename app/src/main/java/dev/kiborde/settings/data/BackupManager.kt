@@ -49,6 +49,7 @@ object BackupManager {
         K.TOOLBAR_ITEMS to PrefType.STRING, K.VOICE_INPUT to PrefType.BOOL, K.TRANSLATOR_PROVIDER to PrefType.STRING,
         K.TRANSLATOR_SOURCE_LANG to PrefType.STRING, K.TRANSLATOR_TARGET_LANG to PrefType.STRING,
         K.LIBRETRANSLATE_URL to PrefType.STRING, K.BROWSER_SEARCH_ENGINE to PrefType.STRING,
+        K.GIFS_ON_MOBILE_DATA to PrefType.BOOL,
         K.SKIN_TONE to PrefType.STRING,
     )
 

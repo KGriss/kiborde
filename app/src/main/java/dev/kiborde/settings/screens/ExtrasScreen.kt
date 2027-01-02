@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
 import dev.kiborde.feature.translate.Languages
 import dev.kiborde.prefs.Prefs
+import dev.kiborde.settings.ui.BoolPrefRow
 import dev.kiborde.settings.ui.ChoiceRow
 import dev.kiborde.settings.ui.InfoCard
 import dev.kiborde.settings.ui.SectionHeader
@@ -58,6 +59,10 @@ fun ExtrasScreen(prefs: Prefs, onBack: () -> Unit) {
 
         SectionHeader("Recherche d'images")
         InfoCard("Les images viennent de Bing, ou d'Openverse (images libres) quand Bing ne répond pas. Touchez une image pour la voir en grand, puis « Envoyer ».")
+        BoolPrefRow(
+            prefs, prefs::gifsOnMobileData, "Animer les GIF en données mobiles",
+            "Dans la grille de résultats. Un écran de GIF pèse environ 20 Mo. En Wi-Fi, ils sont toujours animés.",
+        )
     }
 }
 
