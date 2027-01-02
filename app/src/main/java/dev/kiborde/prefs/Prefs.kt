@@ -124,6 +124,8 @@ class Prefs private constructor(context: Context) {
     var libreTranslateApiKey by StringPref(K.LIBRETRANSLATE_API_KEY, "")
     var browserSearchEngine by StringPref(K.BROWSER_SEARCH_ENGINE, "https://duckduckgo.com/?q=%s")
     /** Last image searches, most recent first, separated by newlines. */
+    /** Else the GIFs found only move in the grid of results off mobile data. */
+    var gifsOnMobileData by BoolPref(K.GIFS_ON_MOBILE_DATA, false)
     var imageRecentSearches by StringPref(K.IMAGE_RECENT_SEARCHES, "")
     var skinTone by StringPref(K.SKIN_TONE, "")
     var onboardingDone by BoolPref(K.ONBOARDING_DONE, false)
@@ -186,6 +188,7 @@ class Prefs private constructor(context: Context) {
         const val LIBRETRANSLATE_URL = "libretranslate_url"
         const val LIBRETRANSLATE_API_KEY = "libretranslate_api_key"
         const val BROWSER_SEARCH_ENGINE = "browser_search_engine"
+        const val GIFS_ON_MOBILE_DATA = "gifs_on_mobile_data"
         const val IMAGE_RECENT_SEARCHES = "image_recent_searches"
         const val SKIN_TONE = "skin_tone"
         const val ONBOARDING_DONE = "onboarding_done"

@@ -4,7 +4,7 @@ Clavier Android open-source, pensé d'abord pour le français, destiné à rempl
 au quotidien. Priorité absolue : **l'autocorrection et la barre de suggestions en français**.
 S'y ajoutent un traducteur, une recherche d'images et un mini-navigateur.
 
-- Dépôt GitHub : `KGriss/kiborde`, branche `main`. Dernière version : **v0.6.1** (02/01/2027).
+- Dépôt GitHub : `KGriss/kiborde`, branche `main`. Dernière version : **v0.6.2** (02/01/2027).
 - Ce fichier contient ce que le code ne dit pas : décisions, préférences, pièges, état des travaux.
   Pour le reste, voir « Où trouver quoi ». Mets-le à jour quand une décision ou l'état change.
 - Notes propres à une personne ou à une machine : `CLAUDE.local.md`, ignoré par Git.
@@ -42,7 +42,7 @@ S'y ajoutent un traducteur, une recherche d'images et un mini-navigateur.
   ignore la page, le filtre et souvent tout sauf le premier mot, sur Android (pas depuis un PC). L'application s'annonce sous
   son nom, pas comme un navigateur. Essayer toute source **depuis l'application**, pas seulement depuis le PC.
 - GIF trouvés : pris dans la copie animée de Bing (`bmurl`), puis sur leur site. Les miniatures de Bing sont toujours fixes : la
-  grille charge donc les GIF entiers (1 à 5 Mo pièce), sauf en données mobiles. **Jamais d'image fixe envoyée à la place d'un
+  grille charge donc les GIF entiers (1 à 5 Mo pièce), sauf en données mobiles (réglage `gifsOnMobileData`, désactivé par défaut). **Jamais d'image fixe envoyée à la place d'un
   GIF sans le dire** : si le site le refuse, le bouton devient « Envoyer l'image fixe ».
 - Téléphone en silencieux : ni son **ni vibration** des touches. Le mode vibreur garde les vibrations.
 - Barre d'Android sous le clavier (flèche et globe, navigation par gestes) : **masquée par défaut**, réglage
@@ -91,7 +91,7 @@ export ANDROID_HOME=~/Android/Sdk   # et JAVA_HOME : un JDK 17 ou plus récent
 
 ### Publier
 
-Voir `docs/RELEASING.md`. Augmenter `versionCode` (actuel : 14) et `versionName`, fusionner, puis pousser
+Voir `docs/RELEASING.md`. Augmenter `versionCode` (actuel : 15) et `versionName`, fusionner, puis pousser
 un tag `vX.Y.Z` : `release.yml` publie un APK universel, un par architecture et `SHA256SUMS.txt`. La
 signature est stable, les mises à jour s'installent par-dessus. Recommander l'APK `arm64-v8a`.
 
@@ -191,7 +191,7 @@ v0.5.3 : réglage pour masquer cette barre, actif par défaut (Android 15 et plu
 v0.6.0 : recherche d'images à la place de la banque de mèmes (favoris et images importées conservés) ; emojis en anglais,
 police d'emojis récents, emoji qui remplace son mot ; espace gardée avant `:` et `;`.
 v0.6.1 : résultats de la recherche d'images dans une grille du clavier, avec aperçu (essayée sur un vrai téléphone) ; Bing en HTTP/1.1.
-Depuis, pas encore publié : GIF animés dans la grille et envoyés animés.
+v0.6.2 : GIF animés dans la grille et envoyés animés ; réglage pour les animer aussi en données mobiles.
 
 **Pas décidé** : zones de touches dynamiques à la Apple, à ne pas commencer sans l'accord du mainteneur. Utile surtout là où l'autocorrection n'agit pas (noms propres, mots
 inconnus, mots de passe).

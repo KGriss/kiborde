@@ -214,8 +214,8 @@ object ImagesPanel : KeyboardPanel {
     @Composable
     private fun ResultGrid(host: PanelHost, model: ImagesModel, search: ImageSearch) {
         val grid = model.grid
-        // A screen of GIFs weighs some 20 MB: they only move in the grid on an unlimited network.
-        val animate = remember(search) { !Http.isMetered(host.context) }
+        // A screen of GIFs weighs some 20 MB: on mobile data, they only move in the grid if asked to.
+        val animate = remember(search) { host.prefs.gifsOnMobileData || !Http.isMetered(host.context) }
         // The next results are asked for before the end is in sight.
         LaunchedEffect(grid, search) {
             snapshotFlow {
