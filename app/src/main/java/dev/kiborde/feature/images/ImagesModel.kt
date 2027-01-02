@@ -33,6 +33,8 @@ enum class ImageTab { SEARCH, FAVORITES, MINE }
  * @property sources where to get it, best first: addresses, or the path of a stored image.
  * @property link address to insert as text, null for an image of the gallery.
  * @property saved the stored image, null for a search result.
+ * @property still copy to show until the image arrives.
+ * @property isGif its [sources] are then all animated: a still copy is never sent in its place.
  */
 data class ImagePreview(
     val id: String,
@@ -41,6 +43,8 @@ data class ImagePreview(
     val sources: List<String>,
     val link: String?,
     val saved: SavedImage? = null,
+    val still: String? = null,
+    val isGif: Boolean = false,
 ) {
     constructor(image: FoundImage) : this(
         id = image.url,
@@ -49,9 +53,15 @@ data class ImagePreview(
             image.site.ifEmpty { null },
             if (image.width > 0 && image.height > 0) "${image.width} × ${image.height}" else null,
         ).joinToString(" · "),
-        sources = listOf(image.url, image.reduced),
+        // The copy of a GIF comes first: it is quicker, and there when the site of the original is not.
+        sources = if (image.isGif) listOfNotNull(image.animated, image.url) else listOf(image.url, image.reduced),
         link = image.url,
+        still = image.reduced,
+        isGif = image.isGif,
     )
+
+    /** The still copy alone, for a GIF that cannot be had. */
+    fun asStill() = copy(sources = listOfNotNull(still), isGif = false)
 
     constructor(image: SavedImage) : this(
         id = image.id,
@@ -221,7 +231,7 @@ class ImagesModel private constructor(private val appContext: Context, private v
                     } else {
                         val message = ImageSender.deliver(host, shared, image.title.ifBlank { "Image" }, image.link)
                         // Done: back to the images.
-                        if (preview == image) preview = null
+                        if (preview?.id == image.id) preview = null
                         message
                     }
                 }

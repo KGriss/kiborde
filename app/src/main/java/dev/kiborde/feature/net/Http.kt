@@ -1,6 +1,7 @@
 package dev.kiborde.feature.net
 
 import android.content.Context
+import android.net.ConnectivityManager
 import dev.kiborde.BuildConfig
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Cache
@@ -35,6 +36,10 @@ object Http {
         instance ?: synchronized(this) {
             instance ?: build(context.applicationContext).also { instance = it }
         }
+
+    /** True on mobile data, or when the phone does not say. */
+    fun isMetered(context: Context): Boolean =
+        context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
 
     private fun build(context: Context): OkHttpClient =
         OkHttpClient.Builder()

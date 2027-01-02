@@ -44,6 +44,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -61,6 +62,7 @@ import coil3.compose.AsyncImage
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 import dev.kiborde.feature.net.FakeTextField
+import dev.kiborde.feature.net.Http
 import dev.kiborde.feature.net.Images
 import dev.kiborde.feature.net.PanelButton
 import dev.kiborde.feature.net.PanelChip
@@ -71,6 +73,7 @@ import dev.kiborde.feature.net.textColor
 import dev.kiborde.panel.KeyboardPanel
 import dev.kiborde.panel.PanelHost
 import dev.kiborde.panel.PanelId
+import kotlinx.coroutines.delay
 
 /**
  * Image search: a grid of results drawn by the keyboard. Touching an image shows it in large, and it
@@ -211,6 +214,8 @@ object ImagesPanel : KeyboardPanel {
     @Composable
     private fun ResultGrid(host: PanelHost, model: ImagesModel, search: ImageSearch) {
         val grid = model.grid
+        // A screen of GIFs weighs some 20 MB: they only move in the grid on an unlimited network.
+        val animate = remember(search) { !Http.isMetered(host.context) }
         // The next results are asked for before the end is in sight.
         LaunchedEffect(grid, search) {
             snapshotFlow {
@@ -234,7 +239,13 @@ object ImagesPanel : KeyboardPanel {
             }
             items(model.results, key = { it.url }) { image ->
                 val ratio = if (image.width > 0 && image.height > 0) image.width.toFloat() / image.height else 1f
-                Tile(host, image.thumbnail, image.title, ratio.coerceIn(MIN_RATIO, MAX_RATIO)) { model.preview = ImagePreview(image) }
+                Box {
+                    Tile(host, image.thumbnail, image.title, ratio.coerceIn(MIN_RATIO, MAX_RATIO)) { model.preview = ImagePreview(image) }
+                    if (image.isGif) {
+                        if (animate) MovingCopy(host, image, Modifier.matchParentSize())
+                        GifBadge(Modifier.align(Alignment.BottomStart))
+                    }
+                }
             }
             if (model.loading) {
                 item(span = StaggeredGridItemSpan.FullLine) {
@@ -259,6 +270,30 @@ object ImagesPanel : KeyboardPanel {
                 .clip(RoundedCornerShape(12.dp))
                 .background(host.theme.value.keyColor())
                 .clickable { host.keyFeedback(); onClick() },
+        )
+    }
+
+    /** Covers the still thumbnail of a GIF once loaded. */
+    @Composable
+    private fun MovingCopy(host: PanelHost, image: FoundImage, modifier: Modifier) {
+        // Not for the tiles that only pass by.
+        var settled by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { delay(SETTLE_MS); settled = true }
+        if (!settled) return
+        AsyncImage(
+            model = imageRequest(host, image.animated ?: image.url),
+            contentDescription = null,
+            imageLoader = Images.loader(host.context),
+            contentScale = ContentScale.Crop,
+            modifier = modifier.clip(RoundedCornerShape(12.dp)),
+        )
+    }
+
+    @Composable
+    private fun GifBadge(modifier: Modifier) {
+        Text(
+            "GIF", color = Color.White, fontSize = 10.sp,
+            modifier = modifier.padding(6.dp).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp),
         )
     }
 
@@ -291,6 +326,11 @@ object ImagesPanel : KeyboardPanel {
     @Composable
     private fun Preview(host: PanelHost, model: ImagesModel, image: ImagePreview) {
         val theme = host.theme.value
+        var complete by remember(image) { mutableStateOf(false) }
+        var source by remember(image) { mutableIntStateOf(0) }
+        val missing = image.isGif && source >= image.sources.size
+        // What the buttons act on: a GIF that no site gives can only be sent still, and the button says so.
+        val available = if (missing) image.asStill() else image
         Column(Modifier.fillMaxSize().padding(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 PanelButton(host, icon = Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour aux images") { model.preview = null }
@@ -305,36 +345,50 @@ object ImagesPanel : KeyboardPanel {
                 Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(theme.keyColor()),
                 contentAlignment = Alignment.Center,
             ) {
-                // The reduced copy is there at once; the original covers it when it arrives, if it does.
-                var complete by remember(image) { mutableStateOf(false) }
-                if (!complete) {
-                    image.sources.drop(1).forEach { LargeImage(host, it, null) {} }
+                // The reduced copy is there at once; the image covers it when it arrives, from the first source that has it.
+                if (!complete) image.still?.let { LargeImage(host, it, null) }
+                image.sources.getOrNull(source)?.let {
+                    LargeImage(host, image.saved?.file ?: it, image.title.ifBlank { "Image" }, onFailed = { source++ }) { complete = true }
                 }
-                LargeImage(host, image.saved?.file ?: image.sources.first(), image.title.ifBlank { "Image" }) { complete = true }
+                if (image.isGif && !complete) GifStatus(missing, Modifier.align(Alignment.BottomCenter))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (image.saved == null) FavoriteButton(host, model, image) else DeleteButton(host, model, image.saved)
+                if (image.saved == null) FavoriteButton(host, model, available) else DeleteButton(host, model, image.saved)
                 image.link?.let { link ->
                     PanelButton(host, icon = Icons.Filled.Link, contentDescription = "Insérer le lien") { host.commitText(link) }
                 }
                 PanelButton(
-                    host, label = if (model.sending) "Envoi…" else "Envoyer", icon = Icons.AutoMirrored.Filled.Send,
+                    host, label = if (model.sending) "Envoi…" else if (missing) "Envoyer l'image fixe" else "Envoyer", icon = Icons.AutoMirrored.Filled.Send,
                     primary = true, enabled = !model.sending, modifier = Modifier.weight(1f),
-                ) { model.send(host, image) }
+                ) { model.send(host, available) }
             }
         }
     }
 
     @Composable
-    private fun LargeImage(host: PanelHost, data: Any, description: String?, onLoaded: () -> Unit) {
+    private fun LargeImage(host: PanelHost, data: Any, description: String?, onFailed: () -> Unit = {}, onLoaded: () -> Unit = {}) {
         AsyncImage(
             model = imageRequest(host, data),
             contentDescription = description,
             imageLoader = Images.loader(host.context),
             contentScale = ContentScale.Fit,
             onSuccess = { onLoaded() },
+            onError = { onFailed() },
             modifier = Modifier.fillMaxSize(),
         )
+    }
+
+    /** Without it, the still copy would pass for a GIF that does not move. */
+    @Composable
+    private fun GifStatus(missing: Boolean, modifier: Modifier) {
+        Row(
+            modifier.padding(10.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (!missing) CircularProgressIndicator(Modifier.size(14.dp), color = Color.White, strokeWidth = 2.dp)
+            Text(if (missing) "Le site ne donne pas ce GIF." else "Chargement du GIF…", color = Color.White, fontSize = 12.sp)
+        }
     }
 
     @Composable
@@ -407,6 +461,9 @@ object ImagesPanel : KeyboardPanel {
     }
     /** Results left below the screen when the next ones are asked for. */
     private const val PRELOAD = 12
+
+    /** Time a GIF stays in sight before its moving copy is asked for. */
+    private const val SETTLE_MS = 400L
 
     /** A panorama or a long strip is cropped: it would fill the grid alone. */
     private const val MIN_RATIO = 0.5f

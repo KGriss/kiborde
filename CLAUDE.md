@@ -41,6 +41,9 @@ S'y ajoutent un traducteur, une recherche d'images et un mini-navigateur.
 - Source : Bing (`/images/async`, pas une API officielle), Openverse en secours. **En HTTP/1.1 seulement** : en HTTP/2, Bing
   ignore la page, le filtre et souvent tout sauf le premier mot, sur Android (pas depuis un PC). L'application s'annonce sous
   son nom, pas comme un navigateur. Essayer toute source **depuis l'application**, pas seulement depuis le PC.
+- GIF trouvés : pris dans la copie animée de Bing (`bmurl`), puis sur leur site. Les miniatures de Bing sont toujours fixes : la
+  grille charge donc les GIF entiers (1 à 5 Mo pièce), sauf en données mobiles. **Jamais d'image fixe envoyée à la place d'un
+  GIF sans le dire** : si le site le refuse, le bouton devient « Envoyer l'image fixe ».
 - Téléphone en silencieux : ni son **ni vibration** des touches. Le mode vibreur garde les vibrations.
 - Barre d'Android sous le clavier (flèche et globe, navigation par gestes) : **masquée par défaut**, réglage
   « Masquer la barre sous le clavier » (`hideSystemBar`). Visible seulement à partir d'Android 15 : les versions 13 et
@@ -188,6 +191,7 @@ v0.5.3 : réglage pour masquer cette barre, actif par défaut (Android 15 et plu
 v0.6.0 : recherche d'images à la place de la banque de mèmes (favoris et images importées conservés) ; emojis en anglais,
 police d'emojis récents, emoji qui remplace son mot ; espace gardée avant `:` et `;`.
 v0.6.1 : résultats de la recherche d'images dans une grille du clavier, avec aperçu (essayée sur un vrai téléphone) ; Bing en HTTP/1.1.
+Depuis, pas encore publié : GIF animés dans la grille et envoyés animés.
 
 **Pas décidé** : zones de touches dynamiques à la Apple, à ne pas commencer sans l'accord du mainteneur. Utile surtout là où l'autocorrection n'agit pas (noms propres, mots
 inconnus, mots de passe).

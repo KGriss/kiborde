@@ -50,6 +50,19 @@ class ImageSearchTest {
     }
 
     @Test
+    fun aGifIsSentFromItsMovingCopyAndNeverStill() = runBlocking {
+        val copy = "https://www.bing.com/th/id/OGC.1?pid=1.7&rurl=x"
+        val gif = result("a").replace("&quot;turl", "&quot;bmurl&quot;:&quot;${copy.replace("&", "&amp;")}&quot;,&quot;turl")
+        val original = result("b").replace("b.jpg", "b.gif")
+        val found = ImageSearch("x", ImageFilter.GIF, "fr-FR") { gif + original + result("c") }.more()
+        assertEquals("The still image is left out", listOf("a", "b"), found.map { it.title })
+        assertEquals(listOf(copy, found[0].url), ImagePreview(found[0]).sources)
+        assertEquals(listOf(found[1].url), ImagePreview(found[1]).sources)
+        val photo = bing.parse(result("c"), 1).images.single()
+        assertEquals(listOf(photo.url, photo.reduced), ImagePreview(photo).sources)
+    }
+
+    @Test
     fun pagesFollowWithoutRepeatingAnImage() = runBlocking {
         val bodies = ArrayDeque(listOf(result("a") + result("b"), result("b") + result("c"), result("c")))
         val asked = mutableListOf<String>()
